@@ -685,6 +685,106 @@ test('update: a different fingerprint is announced; closing it keeps it quiet fo
   assert.equal(offline.latest(), null);
 });
 
+test('update: quietly, no notice; the new version comes in once the page is out of sight with nothing unsaved', async () => {
+  let clock = 0;
+  const notices = [];
+  let applied = 0;
+  let listener = null;
+  const doc = {
+    visibilityState: 'visible',
+    activeElement: null,
+    querySelectorAll: () => [],
+    addEventListener: (type, fn) => { if (type === 'visibilitychange') listener = fn; },
+    removeEventListener: () => {},
+  };
+  const leave = () => { doc.visibilityState = 'hidden'; listener(); };
+  const watcher = watchUpdates({
+    onUpdate: (server) => notices.push(server.version),
+    fetch: async () => ({ ok: true, json: async () => ({ version: 'bbb' }) }),
+    loadLocal: async () => ({ version: 'aaa' }),
+    timers: fakeTimers(), doc, now: () => clock, every: 1000, host: async () => null, framed: false,
+    quietly: true, apply: () => { applied += 1; },
+  });
+  assert.equal(await watcher.check(), true);
+  assert.deepEqual(notices, [], 'quietly: nothing to press');
+  assert.equal(applied, 0, 'in sight: it waits');
+
+  // Out of sight with text in the field that has the focus: still waits.
+  doc.activeElement = { tagName: 'TEXTAREA', value: 'half a task' };
+  leave();
+  assert.equal(applied, 0, 'something typed: not now');
+  // Out of sight with nothing typed: in.
+  doc.visibilityState = 'visible';
+  doc.activeElement = { tagName: 'INPUT', type: 'checkbox', value: 'on' };
+  leave();
+  assert.equal(applied, 1, 'out of sight, nothing unsaved: in');
+
+  // Found by the timer while out of sight: in at once.
+  await watcher.check();
+  assert.equal(applied, 2);
+
+  // Asked by hand: the notice, as always.
+  await watcher.check({ announce: true });
+  assert.deepEqual(notices, ['bbb']);
+  // A day without a quiet moment: the notice after all.
+  doc.visibilityState = 'visible';
+  clock += 24 * 60 * 60 * 1000;
+  await watcher.check();
+  assert.deepEqual(notices, ['bbb', 'bbb'], 'a day later, the notice');
+  watcher.stop();
+});
+
+test('update: without quietly, leaving the page brings nothing in', async () => {
+  let applied = 0;
+  let listener = null;
+  const doc = {
+    visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
+    addEventListener: (type, fn) => { if (type === 'visibilitychange') listener = fn; }, removeEventListener: () => {},
+  };
+  const watcher = watchUpdates({
+    onUpdate: () => {},
+    fetch: async () => ({ ok: true, json: async () => ({ version: 'bbb' }) }),
+    loadLocal: async () => ({ version: 'aaa' }),
+    timers: fakeTimers(), doc, host: async () => null, framed: false, apply: () => { applied += 1; },
+  });
+  await watcher.check();
+  doc.visibilityState = 'hidden';
+  listener();
+  assert.equal(applied, 0);
+  watcher.stop();
+});
+
+test('update: unsaved text is a module’s hold, the focused field with text, or an open dialog’s field with text, also in a frame', async () => {
+  const { unsavedText, holdUpdates } = await import('../web/update.js');
+  const page = (activeElement = null, fields = []) => ({ activeElement, querySelectorAll: () => fields });
+  assert.equal(unsavedText(page()), false);
+  assert.equal(unsavedText(null), false);
+  assert.equal(unsavedText(page({ tagName: 'INPUT', type: 'text', value: '   ' })), false, 'blank');
+  assert.equal(unsavedText(page({ tagName: 'INPUT', type: 'text', value: 'Pan' })), true);
+  assert.equal(unsavedText(page({ tagName: 'INPUT', type: 'text', value: 'Pan', readOnly: true })), false, 'nothing written there');
+  assert.equal(unsavedText(page({ tagName: 'INPUT', type: 'range', value: '5' })), false, 'not text');
+  assert.equal(unsavedText(page({ tagName: 'DIV', isContentEditable: true, textContent: 'A note' })), true, 'an editor');
+  assert.equal(unsavedText(page({ tagName: 'BUTTON' })), false);
+  assert.equal(unsavedText(page(null, [{ tagName: 'TEXTAREA', value: 'A new task' }])), true, 'an open dialog half filled in');
+  assert.equal(unsavedText(page(null, [{ tagName: 'TEXTAREA', value: '' }])), false);
+  const frame = { tagName: 'IFRAME', contentDocument: page({ tagName: 'TEXTAREA', value: 'inside' }) };
+  assert.equal(unsavedText(page(frame)), true, 'the focus in a frame of the page');
+  const foreign = { tagName: 'IFRAME', get contentDocument() { throw new Error('another origin'); } };
+  assert.equal(unsavedText(page(foreign)), false);
+
+  let dirty = true;
+  const release = holdUpdates(() => dirty);
+  assert.equal(unsavedText(page()), true, 'a module says so');
+  dirty = false;
+  assert.equal(unsavedText(page()), false);
+  const broken = holdUpdates(() => { throw new Error('no idea'); });
+  assert.equal(unsavedText(page()), true, 'a hold that fails counts as unsaved');
+  broken();
+  release();
+  dirty = true;
+  assert.equal(unsavedText(page()), false, 'taken away');
+});
+
 test('update: in a host with one worker, the whole app’s version, and no notice in a frame of a host’s page', async () => {
   const asked = [];
   const notices = [];
