@@ -17,7 +17,7 @@ const root = $('#admin');
 const state = {
   config: null, me: null, catalog: null, organizations: false, invitations: false, data: false, notices: false, affiliates: false, connector: false,
   creatorInvitations: false,
-  affiliateMinimum: null, usersQuery: '',
+  affiliateMinimum: null, usersQuery: '', leftOutOpen: false,
 };
 
 const TABS = [
@@ -826,7 +826,7 @@ async function paintCounts(box, details, user) {
     }
   });
   const always = why.filter((w) => w !== 'chosen').map((w) => t(`admin.metrics.why.${w}Always`));
-  clear(box).append(
+  append(clear(box),
     el('label', { class: 'kit-check' }, check, el('span', { text: t('admin.metrics.ignoreThis') })),
     always.length ? el('p', { class: 'kit-hint', text: always.join(' ') }) : null);
   nowOf(details, nowText());
@@ -2336,6 +2336,8 @@ async function renderMetrics(main) {
     try {
       await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored });
       toast(t(ignored ? 'admin.metrics.ignoredOne' : 'admin.metrics.countedOne', { name: user.display_name }));
+      // Drawn anew with the fold still open, where the change was made.
+      state.leftOutOpen = true;
       show();
     } catch (err) { fail(err); }
   };
@@ -2351,7 +2353,7 @@ async function renderMetrics(main) {
     if (!user) { toast(t('admin.metrics.noSuchAccount', { query: who.value.trim() })); return; }
     setCounts(user, true);
   };
-  const outFold = slidingDetails(el('details', { class: 'kit-fold' },
+  const outFold = slidingDetails(el('details', { class: 'kit-fold', open: Boolean(state.leftOutOpen) },
     el('summary', {}, el('span', { text: t('admin.metrics.leftOut') }),
       el('small', { class: 'kit-fold__now', text: t('admin.metrics.excludedShort', { n: leftOut.length }) }),
       icon('chevron-down', { className: 'kit-fold__chevron' })),
