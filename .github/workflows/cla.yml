@@ -23,4 +23,4 @@ jobs:
       pull-requests: write   # comments on the pull request
       actions: write         # runs the check again after a signature
       statuses: write
-    uses: cronumstudio/.github/.github/workflows/cla.yml@2aeb556f70b37813200c117fb25103f417b8b86d # cronumstudio/.github#13
+    uses: cronumstudio/.github/.github/workflows/cla.yml@2aeb556f70b37813200c117fb25103f417b8b86d
