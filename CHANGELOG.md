@@ -3,6 +3,18 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.353.0 — 2026-11-30
+
+- **/admin › Usage: accounts left out by hand** (`metrics.js`, suite migration 43). Besides
+  administrators and the test accounts of `ADMIN_MCP_TEST_EMAILS`, the admin can leave any account
+  out of the usage figures (their own, a store's reviewer…) and take it back in: a box in the new
+  account's form, a box in each account's dialog («Usage figures»), and in the Usage tab a fold with
+  every account left out and why, where one more is added by its email or @username and a chosen one
+  counts again. What a left-out account does is still kept, so taken back in its figures come back.
+  `GET /api/admin/metrics/ignored`, `PUT /api/admin/metrics/ignored/:id { ignored }` (in the
+  activity log as `admin.metrics.ignore`); an account that goes takes its mark. New keys in the five
+  catalogs (`admin.metrics.*`, `admin.actions.admin_metrics_ignore`, `fields.ignored`).
+
 ## 0.352.0 — 2026-11-30
 
 - **/admin › Usage: how much the app is used, by week** (`metrics.js`, `web/metrics-beat.js`, suite

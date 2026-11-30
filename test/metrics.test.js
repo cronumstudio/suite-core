@@ -157,6 +157,35 @@ test('the figures by week: accounts made and active, each module’s opens, minu
   assert.equal(metrics.report({ weeks: 4, modules: [] }).accounts.weeks.at(-1).web, 1);
 });
 
+test('accounts the administrator leaves out: out of every figure with why, back in with all they did, gone with the account', (t) => {
+  const { database, accounts, metrics, made } = setup(t);
+  const ana = made('ana', '2026-11-24T09:00:00Z');
+  const bea = made('bea', '2026-11-24T09:00:00Z', { role: 'admin' });
+  const tester = made('tester', '2026-11-24T09:00:00Z', { email: 'martin+1@example.com' });
+  metrics.beat(ana.id, { module: 'tasks', opened: true, seconds: 60 });
+  const opens = () => metrics.report({ weeks: 4, modules: [{ mount: 'tasks', name: 'Tasks' }] }).modules[0].weeks.at(-1).opens;
+  assert.equal(opens(), 1);
+  assert.deepEqual(metrics.leftOut().map((u) => [u.username, u.why]), [['bea', ['admin']], ['tester', ['test']]]);
+
+  assert.equal(metrics.ignore(ana.id, true), true);
+  assert.equal(metrics.ignore(bea.id, true), true);
+  assert.equal(metrics.ignore(ana.id, true), true, 'twice is once');
+  assert.equal(metrics.ignore(9999, true), false, 'no such account');
+  assert.deepEqual(metrics.leftOut().map((u) => [u.username, u.why]), [['ana', ['chosen']], ['bea', ['admin', 'chosen']], ['tester', ['test']]]);
+  assert.equal(opens(), 0, 'left out of the figures');
+  assert.equal(metrics.report({ weeks: 4 }).excluded, 3);
+  assert.equal(database.get('SELECT COUNT(*) AS n FROM usage_days WHERE user_id = ?', ana.id).n, 1, 'its counters still kept');
+
+  metrics.ignore(ana.id, false);
+  assert.equal(opens(), 1, 'back in, with what it did');
+  metrics.ignore(bea.id, false);
+  assert.deepEqual(metrics.leftOut().find((u) => u.id === bea.id).why, ['admin'], 'an administrator stays out');
+
+  metrics.ignore(ana.id, true);
+  accounts.remove(ana.id);
+  assert.equal(database.get('SELECT COUNT(*) AS n FROM metrics_ignored').n, 0);
+});
+
 test('counters older than the days kept go', (t) => {
   const { database, metrics, made, clock } = setup(t);
   const ana = made('ana', '2025-01-01T09:00:00Z');
@@ -222,4 +251,20 @@ test('an app that counts its use: the beat for whoever is signed in, the figures
   assert.deepEqual(data.modules.map((m) => [m.mount, m.weeks.at(-1).opens, m.weeks.at(-1).minutes]), [['demo', 1, 1]], 'the tester left out');
   assert.equal(data.accounts.total, 1);
   assert.equal(data.excluded, 2);
+
+  // Ana left out by the admin, and back in: the admin's alone, in the activity log.
+  const anaId = suite.accounts.byUsername('ana').id;
+  assert.equal((await ana('PUT', `/api/admin/metrics/ignored/${anaId}`, { ignored: true })).status, 403);
+  assert.equal((await admin('PUT', `/api/admin/metrics/ignored/${anaId}`, { ignored: 'yes' })).status, 400);
+  assert.equal((await admin('PUT', '/api/admin/metrics/ignored/9999', { ignored: true })).status, 404);
+  const put = await admin('PUT', `/api/admin/metrics/ignored/${anaId}`, { ignored: true });
+  assert.deepEqual([put.status, put.data], [200, { id: anaId, ignored: true, why: ['chosen'] }]);
+  assert.equal((await ana('GET', '/api/admin/metrics/ignored')).status, 403);
+  const listed = await admin('GET', '/api/admin/metrics/ignored');
+  assert.deepEqual(listed.data.accounts.map((u) => [u.username, u.why]), [['admin', ['admin']], ['ana', ['chosen']], ['tester', ['test']]]);
+  assert.deepEqual((await admin('GET', '/api/admin/metrics?weeks=4')).data.modules[0].weeks.at(-1).opens, 0);
+  assert.deepEqual({ ...suite.database.get(`SELECT action, target_id, meta FROM audit_log WHERE action = 'admin.metrics.ignore'`) },
+    { action: 'admin.metrics.ignore', target_id: String(anaId), meta: '{"ignored":true}' });
+  assert.equal((await admin('PUT', `/api/admin/metrics/ignored/${anaId}`, { ignored: false })).data.why.length, 0);
+  assert.equal((await admin('GET', '/api/admin/metrics?weeks=4')).data.modules[0].weeks.at(-1).opens, 1);
 });
