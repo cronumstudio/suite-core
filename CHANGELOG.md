@@ -3,6 +3,20 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.351.0 — 2026-11-30
+
+- **A new version can come in by itself, with no notice to press** (`update.js`, `watchUpdates` and
+  `watchAppVersion` `quietly`). When the page goes out of sight (another app, another tab, the
+  phone locked) and nothing typed is unsaved, it brings the new version in as the notice's button
+  did, so it is already there when the person comes back; a check that finds it while the page is
+  out of sight does the same. Unsaved means: a module's own hold says so (`holdUpdates(() =>
+  unsaved)`, new), the field with the focus has text in it, or an open dialog has a field with
+  text in it, in the page or a frame of it of the same origin (`unsavedText()`, new). If the person
+  is back, and writing, by the time the new worker took over, the page isn't reloaded, and the next
+  time it goes out of sight tries again (`applyQuietly()`, new). The notice shows only when asked
+  for by hand (About's Check) or after a day without such a moment. Off by default: the apps on
+  their own keep the notice as it was.
+
 ## 0.350.0 — 2026-11-26
 
 - **New accounts accept the install's terms and privacy policy, once, and the account keeps the
