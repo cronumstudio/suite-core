@@ -1,7 +1,7 @@
 /**
  * A host's own MCP tools (the links, the calendar) and its modules' prompts go by the plan and by
  * the modules someone uses when they are called by their name too, not only in tools/list
- * (host.js hostMcp, mcp.js callTool; audit of 6/11, sc-mcp-14). Over HTTP, in host.test.js.
+ * (host.js hostMcp, mcp.js callTool). Over HTTP, in host.test.js.
  *
  *   npm test
  */

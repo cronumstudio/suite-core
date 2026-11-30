@@ -1,8 +1,8 @@
 /**
  * Settings in a host (web/settings.js), without a browser: another module's catalog, which names
  * its sections and About's card, is asked for once while Settings are open, even when it fails, and
- * each one that comes paints the list again once (sc-ui-1). About's cards get their line when it
- * comes, with nothing thrown (sc-ui-4).
+ * each one that comes paints the list again once. About's cards get their line when it
+ * comes, with nothing thrown.
  *
  *   npm test
  */
@@ -56,7 +56,7 @@ async function openWith({ start = null, catalog, ms }) {
   return { root, asked, settings };
 }
 
-test('two or more catalogs that fail are asked for once each while Settings are open, and the page goes on (sc-ui-1)', { timeout: 20000 }, async () => {
+test('two or more catalogs that fail are asked for once each while Settings are open, and the page goes on', { timeout: 20000 }, async () => {
   globalThis.window = { location: { origin: 'https://work.example', assign: () => {} } };
   Object.assign(document, { addEventListener: () => {}, removeEventListener: () => {} });
   try {
@@ -94,7 +94,7 @@ test('two or more catalogs that fail are asked for once each while Settings are 
   }
 });
 
-test('About opened while the other modules\' catalogs are on their way: each card gets its line when it comes, with nothing thrown (sc-ui-4)', { timeout: 20000 }, async () => {
+test('About opened while the other modules\' catalogs are on their way: each card gets its line when it comes, with nothing thrown', { timeout: 20000 }, async () => {
   globalThis.window = { location: { origin: 'https://work.example', assign: () => {} } };
   Object.assign(document, { addEventListener: () => {}, removeEventListener: () => {} });
   const thrown = [];

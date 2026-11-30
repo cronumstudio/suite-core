@@ -122,7 +122,7 @@ const TOKEN = /^[\w-]{16,64}$/;
 const quote = (name) => `"${String(name).replaceAll('"', '""')}"`;
 /**
  * Preferences of the whole account, not of a module: whichever module's copy comes in, an account
- * already here keeps its own (audit portable-14: importing Projects' copy turned Carla's Work from
+ * already here keeps its own (importing Projects' copy turned Carla's Work from
  * Italian and Rome to Spanish and Madrid).
  */
 export const ACCOUNT_PREFS = Object.freeze(['lang', 'lang_seen', 'tz']);
@@ -214,8 +214,8 @@ export function dataImportsSchema(d) {
  *
  * A table renamed since copies were made says the names it had, `was: ['projects']`,
  * and a copy that has it under one of them still comes in. A column dropped since says so,
- * `dropped: ['merged_into_id']`: a copy that still carries it comes in without it (v0.295.0,
- * audit portable-18); it can't be a column the table has.
+ * `dropped: ['merged_into_id']`: a copy that still carries it comes in without it (v0.295.0);
+ * it can't be a column the table has.
  *
  * A reference to a table declared later, or to the same one, is set after
  * every row exists, so its column must allow NULL. Every table needs a NOT NULL
@@ -334,7 +334,7 @@ export function describeData(database, declaration = {}, { organizationRoles } =
         errors.push(`${name}.onePerOrganization: a table with an integer id and one NOT NULL reference to organizations`);
       } else onePer = toGroups[0].column;
     }
-    // Columns gone since copies were made: still in old copies, read past (portable-18).
+    // Columns gone since copies were made: still in old copies, read past.
     const dropped = new Set();
     if (spec.dropped != null) {
       if (!Array.isArray(spec.dropped)) errors.push(`${name}.dropped: a list of columns`);
@@ -654,7 +654,7 @@ const ROWS_AT_ONCE = 2000;
 
 /**
  * selectRows(), one step at a time: it yields after each table and every ROWS_AT_ONCE rows, so
- * whoever drives it can let the process answer others in between (an export, perf-srv-14), and
+ * whoever drives it can let the process answer others in between (an export), and
  * returns what selectRows() returns.
  */
 export function* selectingRows(model, rowsOf, inside, { account = null, organizations = () => false } = {}) {
@@ -744,7 +744,7 @@ const countsOf = (kept) => Object.fromEntries([...kept].filter(([, rows]) => row
 /**
  * The JSON of a table's rows in a copy, as `JSON.stringify(rows.map(map), null, 1)` writes it, byte
  * for byte, but a slice of rows at a time, letting the process answer others in between: a table
- * of tens of thousands of rows was one long stop (perf-srv-14).
+ * of tens of thousands of rows was one long stop.
  */
 export async function jsonOfRows(rows, map = (row) => row) {
   if (!rows.length) return '[]';
@@ -809,7 +809,7 @@ function openReader(file) {
 /**
  * An app's `limits` with the install's ceiling on what an import takes over HTTP (config.js
  * `install.importMaxMb`, IMPORT_MAX_MB): what stands before the server may cut a bigger request
- * with a page of its own (Cloudflare, at 100 MB), which said nothing of the size (audit prod-14).
+ * with a page of its own (Cloudflare, at 100 MB), which said nothing of the size.
  * The lower of the two wins; without one, the app's as they are.
  */
 export function withImportCeiling(limits = {}, mb = null) {
@@ -884,10 +884,10 @@ export function createPortability({
     // Organizations in one copy: someone's own import makes one for each it doesn't map.
     organizations: byWho(limits.organizations, 100, 1_000_000),
     // What every account's pending imports may take of the disk together (DATA_DIR/imports): a
-    // full disk stops SQLite writing for everyone (audit sc-data-13). The administrator's aren't counted.
+    // full disk stops SQLite writing for everyone. The administrator's aren't counted.
     pending: limits.pending ?? 2048 * MB,
     // Bytes in a copy that none of its rows refers to (a zip made again, a folder's leftovers): past
-    // this, the copy carries padding and is refused (audit portable-11).
+    // this, the copy carries padding and is refused.
     unreferenced: limits.unreferenced ?? 4 * MB,
   };
   const iso = () => new Date(clock()).toISOString();
@@ -904,7 +904,7 @@ export function createPortability({
    * points at a row already kept. Those are all that can belong to the copy
    * or concern it; the rest of the install stays in the database. Reading
    * every table whole made one person's copy cost, in time with the server
-   * stopped and in memory, as much as everybody's data (x-stability-1).
+   * stopped and in memory, as much as everybody's data.
    */
   const rowsNear = (userIds, organizationIds = [], from = database) => (name, ids) => {
     const table = model.byName.get(name);
@@ -963,7 +963,7 @@ export function createPortability({
    * added a task to them), the people whose rows theirs hang from (who shared a list with it, whose
    * list it has a task in), and the other members of its groups. Read before anything is handed
    * over or deleted. Telling everyone connected made every tab of every person reload all it shows
-   * for one person's erase (audit of 6/11, perf-srv-11). → Set of user ids.
+   * for one person's erase. → Set of user ids.
    */
   function peopleNear(userId) {
     const people = new Set([Number(userId)]);
@@ -1118,8 +1118,8 @@ export function createPortability({
   const installKey = (install) => `suite.install_import:${install}`;
   /**
    * Where an account of that install went here, as the first module's copy of the run took it: the
-   * others' copies of the run put theirs into the same account, even one without an email (audit
-   * portable-13: four modules made admin2…admin5 and gave a plan four times).
+   * others' copies of the run put theirs into the same account, even one without an email (otherwise
+   * four modules would make admin2…admin5 and give a plan four times).
    */
   const userOriginKey = (install, userId) => `suite.user_origin:${install}:${userId}`;
   /** The install a whole install's copy says it is from, when it says one the suite would write. */
@@ -1192,7 +1192,7 @@ export function createPortability({
    * its own (WAL: the copy is of one moment, whatever is written meanwhile). On the app's own
    * connection, a request coming in between would have run inside the export's transaction.
    * Exporting the whole install stopped everyone for over a second, and a big account's for a
-   * quarter of one (audit of 6/11, perf-srv-14). Without a file to open a second connection on
+   * quarter of one. Without a file to open a second connection on
    * (`:memory:`), it reads at once, as prepareExport() does.
    */
   async function prepareExportAsync(options) {
@@ -1269,7 +1269,7 @@ export function createPortability({
         { account: scope === 'account' ? userId : null, organizations: (id) => orgIds.has(id) }));
       if (scope === 'install' && from.columnsOf('entitlement_grants').length) {
         // Every source, not only the administrator's: a paid plan moves with its account,
-        // which the new install numbers anew (audit sc-data-48).
+        // which the new install numbers anew.
         grants = from.all(`SELECT subject_id, plan, feature, value, quantity, source, external_ref, starts_at, ends_at,
           created_at, note FROM entitlement_grants WHERE subject_type = 'user' AND revoked_at IS NULL ORDER BY id`);
         // And a group's (a trial, a family's Pro), each saying so: a grant without a type is an account's.
@@ -1279,7 +1279,7 @@ export function createPortability({
             WHERE subject_type = 'organization' AND revoked_at IS NULL ORDER BY id`).filter((g) => orgIds.has(g.subject_id)));
         }
       }
-      // Whoever asked for no more invitations by email still wants none after a move (audit sc-data-19).
+      // Whoever asked for no more invitations by email still wants none after a move.
       if (scope === 'install' && from.columnsOf('mail_suppressions').length) {
         suppressions = from.all('SELECT email, created_at FROM mail_suppressions ORDER BY email');
       }
@@ -1689,7 +1689,7 @@ export function createPortability({
   /**
    * A copy is its manifest, its data and the files its rows name: anything else in it waited a day
    * in DATA_DIR/imports for nothing, and let anyone park up to a copy's size of whatever they liked
-   * there, ten times a quarter of an hour (audits sc-data-13, portable-11). A little is let through,
+   * there, ten times a quarter of an hour. A little is let through,
    * for a zip someone made again on another computer.
    */
   function refuseUnreferenced(zip, tables) {
@@ -2301,7 +2301,7 @@ export function createPortability({
           const sets = {};
           if (typeof source.display_name === 'string' && source.display_name.trim()) sets.display_name = source.display_name.trim().slice(0, 80);
           // The account's language, time zone and look are the whole account's (in Work, every module's):
-          // a module's copy brings them only to an account it makes (audit portable-14).
+          // a module's copy brings them only to an account it makes.
           if (isNew && typeof source.theme === 'string' && model.userColumns.includes('theme')) sets.theme = source.theme.slice(0, 20);
           if (isNew && source.locale !== undefined && model.userColumns.includes('locale')) sets.locale = source.locale ? String(source.locale).slice(0, 16) : null;
           // An empty one keeps what the account has: the app's columns may not allow it.
@@ -2360,7 +2360,7 @@ export function createPortability({
         }
 
         // Who each account is at the payment provider, under its id here: a renewal finds them by it,
-        // not by the id the copy had, which here may be someone else's (audit sc-data-48).
+        // not by the id the copy had, which here may be someone else's.
         let billingImported = 0;
         if (mode === 'install' && database.columnsOf('billing_customers').length) {
           const refunded = database.columnsOf('billing_subscriptions').includes('refunded_until');
@@ -2543,7 +2543,7 @@ export function createPortability({
     return bytes;
   }
 
-  /** The pending imports of this person in this mode but `keep`: one waits at a time (sc-data-13). */
+  /** The pending imports of this person in this mode but `keep`: one waits at a time. */
   function forgetOthers({ mode, user }, keep) {
     let names = [];
     try { names = fs.readdirSync(importsDir); } catch { return; }
@@ -2558,7 +2558,7 @@ export function createPortability({
   }
 
   // Uploads under way, one per person (and one for the install): its slot in `begin` is taken only
-  // once the file is on disk, or a slow upload held one of the three for everyone (sc-data-25).
+  // once the file is on disk, or a slow upload held one of the three for everyone.
   const uploading = new Set();
 
   /**
@@ -2682,7 +2682,7 @@ export function createPortability({
  * install, whose apply takes `{ accounts: [decisions] }`. `POST /api/me/erase`
  * empties someone's own data, asked again who they are (`confirm`, api.js
  * identityCheck), and so does an import that replaces (`{ replace: true }`
- * empties the same before it brings the copy in, audit authz-9).
+ * empties the same before it brings the copy in).
  */
 export function registerPortabilityApi(router, {
   portability, audit = null, limiter = null, confirm = null, log = console.log,

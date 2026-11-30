@@ -1,5 +1,5 @@
 /**
- * The share dialog, the same in every app (audit 2026-10-23, A6): who has
+ * The share dialog, the same in every app: who has
  * something, and, for its owner, inviting by email or picking the people one
  * already shares with (people.js), changing what each may do and taking it
  * back; anyone else sees who has it and may leave it. It is Notes' dialog
@@ -61,8 +61,8 @@ const online = () => !(typeof navigator !== 'undefined' && navigator?.onLine ===
  *   back (a manager's, for another manager); one's own row always is.
  * @param {Function} [options.confirmRemove]  (share) → the question to ask before taking it back,
  *   or nothing to take it back at once. By default someone who accepted it is asked about, as
- *   Settings › Sharing asks («¿Quitárselo a X?», «X dejará de tener «Y».»), and an invitation not
- *   answered yet goes at once (Martin, 10/11).
+ *   Settings › Sharing asks (`kit.share.takeBack`), and an invitation not
+ *   answered yet goes at once.
  * @param {Element} [options.parent]  where the dialog and its questions hang, as openDialog's (a
  *   module that keeps its dialogs in its own place, its window in Cronum Work).
  * @param {Function} [options.load]  () → Promise<{ role, owner, shares, manage? }>.

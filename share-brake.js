@@ -1,5 +1,5 @@
 /**
- * The brake on invitations, for sharing.js (audit 2026-10-23, A3).
+ * The brake on invitations, for sharing.js.
  *
  * Sharing by email is open to every account that shares. Without a brake anyone
  * could try addresses to see who has an account, and make the app ring someone's
@@ -84,7 +84,7 @@ export function createShareBrake({ clock = () => Date.now(), offersPerHour = OFF
 
 /**
  * The suite's one brake (suite.shareBrake): every module of the install counts against it, so a
- * person's offers are limited across all of Work, not four times over (audit sc-data-22). Notes
+ * person's offers are limited across all of Work, not four times over. Notes
  * kept 40 an hour on its own, the others 20: the install's limit is Notes'.
  */
 export const SUITE_OFFERS_PER_HOUR = 40;

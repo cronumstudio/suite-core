@@ -33,8 +33,8 @@
  *   - `pending` until `confirmDays` after the payment, then `confirmed` by the hourly `sweep()`;
  *     a refund before that makes it `reversed`. A refund after: a creator's earns a negative entry
  *     (`adjustment`), taken from the next payout; a referral's month already given stays, and the
- *     refund is only noted (`refunded_at`), as Martin decided (19/11/2026: taking it back costs
- *     more than it saves, and annoys)
+ *     refund is only noted (`refunded_at`): taking it back costs
+ *     more than it saves, and annoys
  *   - `paid`: a creator's, once a payout covered everything confirmed
  *
  * A referral's month (`affiliate_rewards`), queued when its commission is confirmed, as billing.js
@@ -71,7 +71,7 @@ import { iso } from './time.js';
 
 const DAY = 24 * 3600 * 1000;
 
-/** The cookie a code's link leaves in the browser (CONTRACT.md §3): the web's pages set it too. */
+/** The cookie a code's link leaves in the browser: the web's pages set it too. */
 export const REF_COOKIE = 'cw_ref';
 /** A code: uppercase letters and digits, as the provider takes it (Paddle has no dashes in codes). */
 export const CODE_PATTERN = /^[A-Z0-9]{3,32}$/;
@@ -137,7 +137,7 @@ const legalProblem = (value) => {
 export const INVITATION_DEFAULTS = Object.freeze({ days: 30, proMonths: 12, google: false, terms: null, privacy: null });
 
 /**
- * suite.config.js `affiliates`, resolved over the program's defaults (CONTRACT.md §4). `appId` gives
+ * suite.config.js `affiliates`, resolved over the program's defaults `appId` gives
  * the referral codes' prefix when the app names none (`work` → `WORK7KQ2`). → { affiliates, errors }
  */
 export function resolveAffiliates(given, { appId = 'app' } = {}) {
@@ -409,7 +409,7 @@ const csvCell = (value) => {
  * @param {object} options.database
  * @param {object} [options.billing]       from createBilling(): its source, its catalog, its hooks
  * @param {object} [options.provider]      billing's adapter, for createDiscount, setDiscountActive,
- *   postponeRenewal (all optional, CONTRACT.md §1); null when billing is off
+ *   postponeRenewal (all optional); null when billing is off
  * @param {string} [options.discountKey]   which of the provider's accounts a discount id belongs to
  *   (`paddle:sandbox`, `paddle:production`); by default the provider's id
  * @param {object} options.entitlements

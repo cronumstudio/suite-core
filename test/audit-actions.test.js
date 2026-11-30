@@ -1,7 +1,7 @@
 /**
  * The admin's Activity (web/admin.js): every action the suite writes to the log reads as a sentence
- * in every language, not as its code (audit sc-auth-11), and the log is read by action through its
- * index, not whole (sc-auth-12).
+ * in every language, not as its code, and the log is read by action through its
+ * index, not whole.
  *
  *   npm test
  */
@@ -41,9 +41,9 @@ function recordedActions() {
   return [...found].sort();
 }
 
-test('every action the suite records is a sentence in Activity, in every language (audit sc-auth-11)', () => {
+test('every action the suite records is a sentence in Activity, in every language', () => {
   const actions = recordedActions();
-  // The reading itself: the ones the audit found missing, and some of every kind of call.
+  // The reading itself: the ones that were once missing, and some of every kind of call.
   for (const known of ['auth.revoke_everything', 'oauth.connection.revoke', 'billing.customer_unvouched',
     'billing.customer_conflict', 'auth.login', 'org.leave', 'org.member.remove', 'calendar_feed.renewed',
     'billing.organization.stop', 'mcp.tool', 'device.web_session_failed']) {
@@ -57,7 +57,7 @@ test('every action the suite records is a sentence in Activity, in every languag
   }
 });
 
-test('the log is read by action through its index (audit sc-auth-12)', () => {
+test('the log is read by action through its index', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-audit-'));
   const database = openDatabase({ dataDir: dir, name: 'audit' });
   migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });

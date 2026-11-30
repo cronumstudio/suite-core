@@ -14,7 +14,7 @@
  * `appAccountToken` and Google Play as `obfuscatedAccountId`, so the people who bought can stay
  * the same when the adapter changes.
  *
- * A store adapter (the hosted suite's is RevenueCat's, registered from outside this repository;
+ * A store adapter (a deployment's may be RevenueCat's, registered from outside this repository;
  * Apple's and Google's own server APIs could take its place):
  *   {
  *     id: 'revenuecat', kind: 'store',

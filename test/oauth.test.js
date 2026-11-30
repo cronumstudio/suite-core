@@ -149,7 +149,7 @@ try {
   check('Values in texts are escaped and put in bold', html.includes('<strong>Client</strong>'));
   check('Its CSP allows going back to the client only',
     /form-action 'self' https:\/\/client\.example/.test(screen.headers.get('content-security-policy') || ''));
-  // sc-oauth-mcp-1: anyone can register a client whose redirect is theirs. A link to /oauth/authorize
+  // anyone can register a client whose redirect is theirs. A link to /oauth/authorize
   // with a request that can't go on must not bounce the person there with no click of theirs.
   const evil = await (await fetch(`${base}/oauth/register`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -174,7 +174,7 @@ try {
   check('"Cancel", a person’s own click, still goes back with access_denied and the state',
     cancelled.status === 302 && cancelledTo.origin === 'https://client.example'
     && cancelledTo.searchParams.get('error') === 'access_denied' && cancelledTo.searchParams.get('state') === 's1');
-  // sc-oauth-mcp-3 (audit 23/10): without a session, a form posted by another site's page could
+  // without a session, a form posted by another site's page could
   // sign this browser in to the account whose name and password that page chose.
   for (const [what, headers] of [['Sec-Fetch-Site: cross-site', { 'Sec-Fetch-Site': 'cross-site' }],
     ['Sec-Fetch-Site: same-site', { 'Sec-Fetch-Site': 'same-site' }], ['another Origin', { Origin: 'https://evil.example' }]]) {
@@ -208,7 +208,7 @@ try {
     asUser.status === 200 && (await asUser.json()).user === 'ada');
   check('Tokens are stored only as hashes', !adapter.get(
     'SELECT 1 FROM oauth_tokens WHERE token_hash = ?', tokens.access_token));
-  // sc-oauth-mcp-6: the grant's last use is written once a minute at most, not on every call.
+  // the grant's last use is written once a minute at most, not on every call.
   adapter.run("UPDATE oauth_grants SET last_used_at = '2000-01-01 00:00:00'");
   await mcp(tokens.access_token);
   const used = adapter.get('SELECT last_used_at FROM oauth_grants ORDER BY id DESC LIMIT 1').last_used_at;
@@ -217,7 +217,7 @@ try {
   await mcp(tokens.access_token);
   check('…and the next one within the minute writes nothing',
     adapter.get('SELECT last_used_at FROM oauth_grants ORDER BY id DESC LIMIT 1').last_used_at === '2999-01-01 00:00:00');
-  // sc-oauth-mcp-5: a Basic header that doesn't decode is a wrong credential, not a 500.
+  // a Basic header that doesn't decode is a wrong credential, not a 500.
   const badBasic = await post('/oauth/token', { grant_type: 'refresh_token', refresh_token: 'x' },
     { Authorization: `Basic ${Buffer.from('%:x').toString('base64')}` });
   check('A Basic header that doesn’t decode is invalid_client (401)', badBasic.status === 401
@@ -229,7 +229,7 @@ try {
   check('Refreshing rotates the pair', /^mcpat_/.test(refreshed.access_token)
     && refreshed.refresh_token !== tokens.refresh_token);
   check('The old access token stops working', (await mcp(tokens.access_token)).status === 401);
-  // sc-oauth-mcp-7: the one exchanged is kept a week to tell a copy, not the 60 days it had left.
+  // the one exchanged is kept a week to tell a copy, not the 60 days it had left.
   const usedRow = adapter.get("SELECT expires_at FROM oauth_tokens WHERE kind = 'refresh' AND used_at IS NOT NULL ORDER BY rowid DESC LIMIT 1");
   const weekAhead = new Date(Date.now() + 8 * 86400 * 1000).toISOString().replace('T', ' ').slice(0, 19);
   check('A refresh token once used is kept a week, not 60 days', usedRow && usedRow.expires_at < weekAhead, usedRow?.expires_at);
@@ -264,7 +264,7 @@ try {
   const byHttp = await fetch(`${base}/oauth/authorize?${form({ ...params, client_id: 'http://127.0.0.1:1/client.json' })}`);
   check('An http client_id is not a document: it is an unknown client',
     byHttp.status === 400 && (await byHttp.text()).includes('[oauth.error.client_unknown]'));
-  // sc-oauth-mcp-4: each document this server goes out to read counts against the address, and
+  // each document this server goes out to read counts against the address, and
   // one that couldn't be read isn't fetched again for a minute.
   let reads = 0;
   let open = true;

@@ -1,7 +1,7 @@
 /**
  * The sign-in screen (signin.js `signIn`, which loads this file when it is drawn): the product's
  * colour large, the form beside it, and "by Cronum Studio" under it. Everything signin.js says of
- * it holds here; only where it lives changed (0.285.0, audit of 6/11, perf-web-4).
+ * it holds here; only where it lives changed (0.285.0).
  */
 import { el, clear } from './dom.js';
 import { t, formatDateTime } from './i18n.js';
@@ -243,7 +243,7 @@ export async function signIn({ app, config = null, root = document.body }) {
      */
     function takeBack(ticket, when) {
       // This card is the first one: leaving it for the usual one is someone choosing to, not a page
-      // to skip (audit sc-auth-5: AuthKit, its session still open, would bring them straight back here).
+      // to skip (AuthKit, its session still open, would bring them straight back here).
       first = false;
       dropParam('account_deletion');
       dropParam('until');

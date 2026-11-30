@@ -74,7 +74,7 @@ test('the link to stop them: by a token, never the address; for good, whoever in
   assert.equal(strangers.check('Quiet@example.com', confirmed(2)), 'unsubscribed');
 });
 
-test('only to a bare address: a name around one is nobody, and an older row stops the address it reached (audit sc-data-7)', async () => {
+test('only to a bare address: a name around one is nobody, and an older row stops the address it reached', async () => {
   const { strangers, database } = setup();
   const { token } = strangers.record('victim@example.com', 1, 'list');
   strangers.suppress(token);
@@ -102,7 +102,7 @@ test('only to a bare address: a name around one is nobody, and an older row stop
   assert.equal(strangers.check('old@example.com', confirmed(4)), 'unsubscribed');
 });
 
-test('what an older release wrote another way blocks and counts as the address it reached (audit sc-data-7)', () => {
+test('what an older release wrote another way blocks and counts as the address it reached', () => {
   const sentAt = '2026-10-29T10:00:00.000Z';
   const { database, strangers } = setup({
     limits: { perAddressMonth: 2 },
@@ -224,7 +224,7 @@ test('sharing tells an address without an account through notify.stranger, and a
   assert.deepEqual(Object.keys(known).sort(), Object.keys(unknown).sort());
 });
 
-test('whoever invited may go and the email they sent stays; one that never went counts no more; a year, then gone (sc-data-18, sc-data-20, #56)', async () => {
+test('whoever invited may go and the email they sent stays; one that never went counts no more; a year, then gone', async () => {
   const { database, strangers, clock } = setup();
   database.exec('PRAGMA foreign_keys = ON');
   strangerInvitesKeepSchema(database);

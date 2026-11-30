@@ -19,8 +19,8 @@
  * removed then.
  *
  * The screen itself is signin-form.js, loaded when it is drawn: a page with a session, every
- * module mounted in Cronum Work, never draws it, and evaluated it whole on every start (audit of
- * 6/11, perf-web-4). What signing out needs, and confirming an email, stay here.
+ * module mounted in Cronum Work, never draws it, and evaluated it whole on every start.
+ * What signing out needs, and confirming an email, stay here.
  */
 import { t } from './i18n.js';
 import { api, errorMessage, Offline, SessionExpired } from './api.js';
@@ -51,7 +51,7 @@ const STRAIGHT = 'suite.signInStraight';
 
 /**
  * Whether the provider's sign-in can open at once, without this site's card and its button first
- * (Martin, 5/11: a card of the app, then the provider's page of another colour, read as one
+ * (a card of the app, then the provider's page of another colour, read as one
  * redirection too many). Not in a frame (a host's page signs the whole window in), not
  * inside the suite's app (its button hands off to the phone's browser), not just after signing out
  * here (`leave` leaves a mark: whoever left sees the card, not the provider's page), and not twice
@@ -87,7 +87,7 @@ export function straightToProvider({ storage = null, now = Date.now(), framed = 
   if (signedOutInBrowser(cookies)) return false;
   try {
     // Read here and not as the default: with the site's data blocked, merely naming sessionStorage
-    // throws (SecurityError), and the card must stay as before rather than signIn() failing (audit sc-auth-5).
+    // throws (SecurityError), and the card must stay as before rather than signIn() failing.
     const box = storage ?? globalThis.sessionStorage;
     if (box.getItem(SIGNED_OUT)) {
       box.removeItem(SIGNED_OUT);
@@ -225,7 +225,7 @@ export async function leave({ answer = null, local = null } = {}) {
  * Signing out, from wherever it is asked. Cronum Work's one-document shell has one way out for all
  * its modules (the registry's `signOut`): each window saves first, every module's queue is counted,
  * and what the shell keeps goes with the rest. A module's Settings used to sign out on its own and
- * delete the others' queues without a word (audit of 6/11, work-web-1). `local` and `before` are
+ * delete the others' queues without a word. `local` and `before` are
  * the module's, and `before` still runs only once the server has heard. A module in a frame of the
  * shell goes the same way; on any other page, `signOutHere`.
  */
@@ -275,7 +275,7 @@ export async function signOutHere({ local = null, ask = false, before = null, fo
   }
   await before?.();
   // In a host nobody else shares the browser's subscription: let go, so nothing here says this
-  // device still gets notices the server no longer sends (pwa-3). The same person signing in again
+  // device still gets notices the server no longer sends. The same person signing in again
   // gets them back without a tap (settings.js renewNotices).
   if (forgetPush) await letGoOfPush().catch(() => {});
   await leave({ answer, local });

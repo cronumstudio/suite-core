@@ -44,7 +44,7 @@
  * completing one side completes the other in the same transaction.
  *
  * A link is written on both its sides: whoever only sees one of them didn't put it there and can't
- * change it (audit of 6/11, sc-feat-2: someone with a list shared to view removed its owner's links,
+ * change it (someone with a list shared to view removed its owner's links,
  * turned «done together» on so that a tick of the owner's completed a project task they can't even
  * open, and hung chips of their own on the owner's tasks). Linking, and «done together», need to be
  * able to change both sides; adding something new from a side, that side; unlinking, to have made
@@ -84,7 +84,7 @@ export function parseRef(ref) {
 export const formatRef = ({ module, type, id }) => `${module}:${type}:${id}`;
 /**
  * What someone typed, for `LIKE ? ESCAPE '\'`: inside it, anywhere, `%`, `_` and `\` as
- * themselves. (Tasks', Projects' and Next's cards.js had it three times: audit of 6/11, sc-feat-14.)
+ * themselves.
  */
 export const likeOf = (text) => `%${String(text ?? '').replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
 const sameRef = (a, b) => a.module === b.module && a.type === b.type && String(a.id) === String(b.id);
@@ -257,7 +257,7 @@ export function createLinks({
    * Remembers the titles of some links' sides, for when one is gone: every side read at once, and
    * a title written only where it changed. Only its maker is shown that title (present), so with
    * `userOf` it is read as they see it: a side they no longer see keeps the last title they saw,
-   * and a rename after it never reaches them once it is deleted (audit of 6/11, sc-feat-16). A
+   * and a rename after it never reaches them once it is deleted. A
    * link whose maker's account went keeps none to show.
    */
   function remember(rows) {
@@ -300,7 +300,7 @@ export function createLinks({
 
   /**
    * Links two things someone can see; each pair once. → `{ link, existed }`: `existed` when the
-   * pair was linked already, and `link` is that one, as it was (audit of 6/11, sc-feat-11).
+   * pair was linked already, and `link` is that one, as it was.
    */
   function connect(user, fromValue, toValue, { together = false } = {}) {
     const from = refOf(fromValue, 'from');
@@ -308,7 +308,7 @@ export function createLinks({
     if (sameRef(from, to)) throw badRequest('field_invalid', { field: 'to' });
     if (!visible(user, from)) throw notFound();
     if (!visible(user, to)) throw notFound();
-    // Written on both: only by whoever may change both (sc-feat-2).
+    // Written on both: only by whoever may change both.
     if (!editable(user, from) || !editable(user, to)) throw forbidden('forbidden');
     const [a, b] = ordered(from, to);
     const existing = database.get(`SELECT * FROM host_links WHERE a_module = ? AND a_type = ? AND a_id = ?
@@ -379,7 +379,7 @@ export function createLinks({
    * What someone may link in a module: its search, and where it may create something. Only "Add
    * to…" shows those, and they cost the module a query or two for each list or notebook: asked at
    * every key of "Link existing…" they were never shown, so that one says `places: false` and gets
-   * `places: []` (audit of 6/11, sc-feat-15).
+   * `places: []`.
    */
   function search(user, module, type, text, { places: withPlaces = true } = {}) {
     const ref = refOf({ module, type, id: 'x' }, 'module');

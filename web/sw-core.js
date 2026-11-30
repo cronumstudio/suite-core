@@ -290,7 +290,7 @@ function suiteWorker(options) {
     caches.open(version).then(function (cache) {
       // A host's copy is one release, whole (`codeFirst`): the network's answer only fills a hole
       // in it, never replaces what it holds, which may be the next release's while this worker is
-      // still the one in charge: the shell of one with the kit of the other opened blank (sc-shell-9).
+      // still the one in charge: the shell of one with the kit of the other opened blank.
       if (!codeFirst) return cache.put(key || request, copy);
       return cache.match(key || request).then(function (kept) { return kept ? undefined : cache.put(key || request, copy); });
     });
@@ -382,7 +382,7 @@ function suiteWorker(options) {
           ? previous().then(function (old) {
             return bringAll(cache, old).then(function (left) {
               // What is only nice to have comes the same way, from the old copy while its hash is the
-              // same: the catalogs and notice icons travelled whole with every release (sc-shell-13).
+              // same: the catalogs and notice icons travelled whole with every release.
               // One that doesn't come is left out, and the note below doesn't name it.
               return suiteInTurns(optional, function (url) {
                 return bring(cache, old, url).then(function (verdict) { if (verdict !== 'kept') left.push(url); },
@@ -543,7 +543,7 @@ function suiteWorker(options) {
   });
 
   // The browser (or its push service) renewed the subscription: the server is told the new one,
-  // or the notices stopped with nobody knowing (audit of 6/11, pwa-3). The session's cookie goes
+  // or the notices stopped with nobody knowing. The session's cookie goes
   // with it; without one the server refuses and the next start of a page renews it.
   self.addEventListener('pushsubscriptionchange', function (event) {
     var old = event.oldSubscription;
@@ -643,7 +643,7 @@ function suiteOpenModule(clients, target, data, moduleOf, holds) {
     if (!mine.some(top)) {
       // The module of the notice installed as an app of its own (its page left the mark): its own
       // page, which opens in that app. `/?open=` is outside its scope: an iPhone showed the whole
-      // of Work in a sheet over it, and Android the browser (pwa-7).
+      // of Work in a sheet over it, and Android the browser.
       return suiteAloneHere(moduleOf(new URL(target, origin).pathname)).then(function (alone) {
         return self.clients.openWindow(alone ? target : holds[0] + '?open=' + encodeURIComponent(target));
       });

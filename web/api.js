@@ -30,7 +30,7 @@
  * `api.with(options)` gives the same client with those options on every call.
  *
  * A plan's barrier (a 402) met by any call is kept for a moment by its sentence: the notice that
- * then says it (ui.js `toast`, whichever module shows it) carries «Ver planes», which opens what
+ * then says it (ui.js `toast`, whichever module shows it) carries "See plans", which opens what
  * `setPlanOpener` was given (createShell: Settings › Plan). Without an opener, the words alone.
  *
  * An account that has yet to accept the install's terms gets 403 `terms_required` from every route
@@ -146,7 +146,7 @@ async function request(method, path, body, options = {}) {
   if (cut) return noSignal();
   if (res.ok) return text ? { data, text: raw } : data;
   // A 413 without the server's code is what stands before it (Cloudflare cuts a request over
-  // 100 MB with a page of its own): too big, said as such rather than as a failure (audit prod-14).
+  // 100 MB with a page of its own): too big, said as such rather than as a failure.
   const code = data?.error || (res.status === 413 ? 'upload_too_large' : 'generic');
   if (res.status === 401) throw new SessionExpired(401, code, data);
   if (res.status === 403 && code === 'terms_required' && toTerms()) return new Promise(() => {});
@@ -263,19 +263,19 @@ export function errorMessage(err) {
   if (err instanceof Offline) return t('errors.offline');
   const data = { ...(err?.data || {}) };
   if (data.field) data.field = t(`fields.${data.field}`);
-  // The plan by its name in the language («Gratis»), as Settings and the web say it (audit billing-11).
+  // The plan by its name in the language ("Free"), as Settings and the web say it.
   if (data.plan_name) data.plan_name = t(String(data.plan_name));
-  // A plan's limit says what it limits: «permite 20 listas», «50 MB de espacio», not a bare number.
+  // A plan's limit says what it limits: "allows 20 lists", "50 MB of space" (`errors.plan_limit`), not a bare number.
   if (err?.code === 'plan_limit' && data.limit != null) {
     const counted = COUNTED[data.feature];
     if (counted && Number.isFinite(Number(data.limit))) data.limit = t(`kit.usage.counted.${counted}`, { n: Number(data.limit) });
     else if (data.feature === 'storage.mb') data.limit = t('kit.usage.counted.storage', { size: data.limit });
   }
   let code = err?.code || 'generic';
-  // Closing what isn't yours asks its owner to close it, not to remove it (audit ownership-15).
+  // Closing what isn't yours asks its owner to close it, not to remove it.
   if (code === 'not_yours' && data.action === 'close') code = 'not_yours_close';
   // A password refused says the shortest it takes (a server from before took 8), and why WorkOS
-  // refused it, when it was WorkOS (audit sc-auth-7): «at least 8» to whoever typed 9 said nothing.
+  // refused it, when it was WorkOS: «at least 8» to whoever typed 9 said nothing.
   if (code === 'password_rejected' && data.n == null) data.n = 8;
   const sentence = t(`errors.${code}`, data);
   if (sentence === `errors.${code}`) return t('errors.generic');

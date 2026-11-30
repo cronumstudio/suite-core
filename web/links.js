@@ -308,7 +308,7 @@ export function linksRow({
         ? { label, iconName: 'external', onClick: () => openWith(shell, card.url, { from: mount }) }
         : { label, iconName: 'external', href: card.url });
     }
-    // Unlinking and «together» only for whoever may change the link (sc-feat-2); a host from before says nothing.
+    // Unlinking and «together» only for whoever may change the link; a host from before says nothing.
     const changes = link.can_change !== false;
     if (changes && reachable(card)) {
       items.push({
@@ -408,7 +408,7 @@ export function linksRow({
       const ask = ++asked;
       let found;
       try {
-        // No places: this dialog never shows them, and each key would ask them again (sc-feat-15).
+        // No places: this dialog never shows them, and each key would ask them again.
         found = await call('GET', `/api/links/search?module=${encodeURIComponent(kind.module)}&type=${encodeURIComponent(kind.type)}`
           + `&q=${encodeURIComponent(query.value.trim())}&places=0`);
       } catch (err) {

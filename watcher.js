@@ -1,9 +1,9 @@
 /**
  * Hot reload by polling (HOT_RELOAD=true), for installs that run the code
- * mounted from the project folder, like the NAS.
+ * mounted from the project folder.
  *
  * `node --watch` doesn't work there: the code is edited from another machine
- * over SMB, and the "file changed" notice travels through inotify, which never
+ * over a network share, and the "file changed" notice travels through inotify, which never
  * reaches the container from the desktop. So instead of waiting for the bell
  * this looks at the clock: every two seconds the size and date of the server's
  * files are checked, and if anything changed an orderly shutdown is requested.

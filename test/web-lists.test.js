@@ -54,7 +54,7 @@ test('one size of title for a list\'s empty place and a view\'s', () => {
   assert.doesNotMatch(kit, /\.kit-blank h2 \{[^}]*title3/);
 });
 
-test('addBar: a +, the field, the module\'s tools and «Añadir»; onAdd gets what was typed', () => {
+test('addBar: a +, the field, the module\'s tools and "Add"; onAdd gets what was typed', () => {
   const tool = document.createElement('button');
   const added = [];
   const bar = addBar({ placeholder: 'Añadir una tarea', tools: [tool], onAdd: (text) => added.push(text), className: 'add-task', id: 'f', input: { id: 'i', maxlength: '500' } });

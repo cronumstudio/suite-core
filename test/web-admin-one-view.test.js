@@ -1,7 +1,7 @@
 /**
  * The admin panel (web/admin.js) asked for a view while another is on its way, as a tab chosen
  * after another or two saves of an account one after the other do: the page shows one view, the
- * last one asked for, never two one under the other (sc-ui-5). On a fake page, with the core's
+ * last one asked for, never two one under the other. On a fake page, with the core's
  * English catalog. A file of its own: admin.js starts the page as it is imported.
  *
  *   npm test

@@ -30,8 +30,8 @@
  * `id`, `title`, `where` and `url` say what they say in the calendar (calendar.js). Anything else
  * an item carries (`mine`, a `time` of day) is left out: no page reads it.
  *
- * `limit` came with 0.291.0 (audit of 6/11, sc-feat-14): a module that sees it in its args knows
- * the host also takes `{ items, overdueTotal }`; one before it took only the list (sc-feat-5).
+ * `limit` came with 0.291.0: a module that sees it in its args knows
+ * the host also takes `{ items, overdueTotal }`; one before it took only the list.
  *
  * Only the modules the person uses are asked, all at once and in their zone. One that fails is
  * left out and named (`failed`), never the whole answer, as in the calendar.
@@ -42,7 +42,7 @@ import { readPrefs } from './prefs.js';
 
 /**
  * The most kept of a module for one list: its oldest overdue things, its things for today (all of
- * them, up to this: the overdue never push them out, audit of 6/11, sc-feat-5) and its latest of
+ * them, up to this: the overdue never push them out) and its latest of
  * what was done. Passed to the modules as `limit`.
  */
 export const DAY_MODULE_MAX = 200;
@@ -66,7 +66,7 @@ export const DAY_WINDOW_MINUTES = 180;
 /**
  * How long the notices sent are remembered, in days before today in UTC: past any day still being
  * asked about (every zone's today is within a day of UTC's), and a couple more to see what went.
- * Forgotten once a day. It was 60 days, read every minute (audit of 6/11, sc-feat-1).
+ * Forgotten once a day. It was 60 days, read every minute.
  */
 export const DAY_LOG_DAYS = 3;
 const TITLE_MAX = 300;
@@ -220,7 +220,7 @@ export function createDay({ modules, uses = () => true, icon = (m) => m.config.a
   const kept = (user, part, m) => dayPrefsOf(user?.prefs)[DAY_PARTS[part]].modules[m.mount] !== false;
   /**
    * Whether someone uses each module, asked once a module for one summary or notice: GET /api/day
-   * asked it of every module three times over (audit of 6/11, sc-host-11).
+   * asked it of every module three times over.
    */
   const usingOf = (user) => {
     const known = new Map();
@@ -348,12 +348,14 @@ const cut = (text) => (text.length > NOTICE_TITLE_MAX ? `${text.slice(0, NOTICE_
  * What a notice says, in the language of `t` (`lang` for its lists), from the lists of the
  * summary; null when there is nothing to say, and nothing is sent.
  *
- * - morning: «☀️ Mira lo que tienes para hacer hoy», «3 vencidas · 5 para hoy: «A», «B» y 3 más»,
+ * - morning: "☀️ Here’s what you have to do today", "3 overdue · 5 for today: “A”, “B” and 3 more"
+ *   (`kit.day.notice.morningTitle`, `kit.day.notice.morningBody`),
  *   the titles named being today's, or the overdue ones when nothing is for today;
- * - evening: «🌙 Lo que has hecho hoy», «7 tareas, 2 pasos en Next y 1 nota», the steps by module.
+ * - evening: "🌙 What you did today", "7 tasks, 2 steps in Next and 1 note" (`kit.day.notice.eveningTitle`),
+ *   the steps by module.
  *
  * The overdue are counted as `overdueTotal` says when it is more than those listed (a module
- * that gave its oldest only: audit of 6/11, sc-feat-5).
+ * that gave its oldest only).
  *
  * `page` is the host's page of the summary (`/today/`): the evening opens it on what was done.
  */
@@ -460,8 +462,8 @@ export function createDayNotices({
 
   /**
    * The accounts a notice could reach: with push.peopleWithDevices(), only those with a device
-   * (a person without one was read, and asked for devices, every minute of both their windows:
-   * audit of 6/11, sc-feat-1); without it, every account on, as before. Their rows, by id.
+   * (a person without one was read, and asked for devices, every minute of both their windows);
+   * without it, every account on, as before. Their rows, by id.
    */
   function candidates() {
     if (typeof push.peopleWithDevices !== 'function') {
@@ -484,7 +486,7 @@ export function createDayNotices({
     // Whose notice is due now, each on their own day and at their own time.
     const due = [];
     // The minute and the day of `now` in each zone, read once a zone rather than once a person:
-    // with every account in one stretch each minute, that was most of it (audit of 6/11, perf-srv-1).
+    // with every account in one stretch each minute, that was most of it.
     const clockOf = new Map();
     const inZone = (zone) => {
       if (!clockOf.has(zone)) clockOf.set(zone, { minute: minuteIn(zone, now), day: dayIn(zone, now) });

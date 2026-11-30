@@ -142,7 +142,7 @@ test('an offer by email: waiting, told once, the same answer as an address witho
   assert.deepEqual(notices, [['email', 'board', 'Plans', 1, 2, 'view']]);
   assert.deepEqual(events, [['offered', 2, 'view', true]]);
 
-  // Offered again before it is accepted, it answers as offering an address without an account again (#693).
+  // Offered again before it is accepted, it answers as offering an address without an account again.
   const again = sharing.share('board', 1, 10, { email: 'ben@example.com', permission: 'edit' });
   const ghostAgain = sharing.share('board', 1, 10, { email: 'nobody@example.com', permission: 'edit' });
   assert.equal(again.invited, true, 'offered again, still waiting: invited, as anyone else');
@@ -182,7 +182,7 @@ test('by id only one of one\'s people, answering as an id nobody has; by usernam
   assert.equal(codeOf(() => sharing.share('board', 1, 10, { user_id: 999 })), '404 email_not_found');
   sharing.share('board', 1, 10, { email: 'cris@example.com' });
   // Only offered something by email, Cris is no one Ana may name by id yet: trying ids after an
-  // offer by email told whether the address has an account, and which (audit sc-data-1).
+  // offer by email told whether the address has an account, and which.
   assert.equal(codeOf(() => sharing.share('board', 1, 11, { user_id: 3 })), '404 email_not_found');
   assert.equal(codeOf(() => sharing.share('board', 1, 11, { user_id: 5 })), '404 email_not_found', 'the same as anyone else');
   sharing.accept('board', 3, 10);
@@ -226,7 +226,7 @@ test('the brake: new offers and unknown addresses count, then 429; one notice pe
   assert.deepEqual(notices.map((n) => n[4]), [2, 3, 2], 'a day later, once more');
 
   // By email, an offer not accepted yet counts each time, as an address without an account does:
-  // the limit doesn't tell one from the other (#693).
+  // the limit doesn't tell one from the other.
   for (const email of ['ben@example.com', 'nobody@example.com']) {
     const tight = setup({ brake: createShareBrake({ clock: () => 0, offersPerHour: 2 }) }).sharing;
     tight.share('board', 1, 10, { email });
@@ -290,7 +290,7 @@ test('accepting is only one\'s own; leaving and taking back', () => {
   assert.deepEqual(events.at(-1), ['removed', 2]);
 
   // A kind with strictRemove: false answers as if it went, and tells nobody: nothing went. Its hooks
-  // told whoever the id named, and Tasks' tabs reload on that notice (audit sc-data-6).
+  // told whoever the id named, and Tasks' tabs reload on that notice.
   const told = events.length;
   sharing.remove('list', 1, 30, 3);
   assert.equal(events.length, told, 'no hook for a share that isn\'t there');
@@ -299,7 +299,7 @@ test('accepting is only one\'s own; leaving and taking back', () => {
   assert.deepEqual(events.at(-1), ['removed', 3], 'one that is there, as always');
 });
 
-test('every notice a removal sends is for a share an offer made: the brake bounds them (audit sc-data-6)', () => {
+test('every notice a removal sends is for a share an offer made: the brake bounds them', () => {
   const brake = createShareBrake({ clock: () => 0, offersPerHour: 3 });
   const { sharing, events } = setup({ brake });
   // "Taking back" one's list from every account there is: nothing went, nobody hears of it.
@@ -315,7 +315,7 @@ test('every notice a removal sends is for a share an offer made: the brake bound
   assert.equal(events.filter(([what]) => what === 'removed').length, 3, 'one per offer, none past the brake');
 });
 
-test('an offer or a change to someone who hasn\'t accepted counts each time, by id as by email; a member\'s doesn\'t (audit sc-data-6)', () => {
+test('an offer or a change to someone who hasn\'t accepted counts each time, by id as by email; a member\'s doesn\'t', () => {
   const brake = createShareBrake({ clock: () => 0, offersPerHour: 3 });
   const { db, sharing, events } = setup({ brake });
   // Ben offered Ana something: she may name him by id. Hers is the only count that matters here.
@@ -373,8 +373,8 @@ test('who has it, and one\'s people of every kind', () => {
   assert.deepEqual(owner.shares.map((s) => [s.user.name, s.user.email, s.accepted]), [['Ben', 'ben@example.com', true], ['cris@example.com', 'cris@example.com', false]]);
   const guest = sharing.list('board', 2, 10);
   assert.deepEqual(guest.shares.map((s) => s.user), [{ id: 2, name: 'Ben' }], 'no emails, nothing unanswered');
-  // Cris hasn't accepted anything: none of Ana's people yet, by name or by address (#693, audit
-  // sc-data-1); and nobody's email, which is theirs.
+  // Cris hasn't accepted anything: none of Ana's people yet, by name or by address;
+  // and nobody's email, which is theirs.
   assert.deepEqual(sharing.peopleOf(1), [{ id: 2, name: 'Ben' }]);
   assert.deepEqual([...sharing.knownTo(1)], [2]);
   sharing.accept('list', 3, 30);
@@ -415,7 +415,7 @@ test('what waits for someone, newest first, of the kinds that say how', () => {
   ]);
 });
 
-test('an offer by email takes a bare address only, before anything is made or counted (audit sc-data-7)', () => {
+test('an offer by email takes a bare address only, before anything is made or counted', () => {
   const brake = createShareBrake({ clock: () => 0, offersPerHour: 1 });
   const { db, sharing, notices } = setup({ brake });
   for (const email of ['"Win a phone" <ben@example.com>', 'Ben <ben@example.com>', '<ben@example.com>',
@@ -427,7 +427,7 @@ test('an offer by email takes a bare address only, before anything is made or co
   assert.equal(sharing.share('board', 1, 10, { email: '  Ben@Example.com ' }).invited, true, 'the brake had counted none of them');
 });
 
-test('with the addresses its offers wait under: an account by its name, never its email; one behind an address, by that offer only (audit next-1)', () => {
+test('with the addresses its offers wait under: an account by its name, never its email; one behind an address, by that offer only', () => {
   const { db, sharing } = setup({ addresses: true });
   // Ana and Cris both have Ben's board: Ana knows Cris by her name, never by her email.
   sharing.share('board', 2, 20, { email: 'ana@example.com' });
@@ -543,7 +543,7 @@ function memoryUsers(withColour) {
     run: (sql, ...params) => database.prepare(sql).run(...params),
   };
 }
-test('every step of sharing is in the audit log, from a route with its request, never a name or an email (authz-8)', async () => {
+test('every step of sharing is in the audit log, from a route with its request, never a name or an email', async () => {
   const lines = [];
   const all = [];
   const audit = { record: (line) => { lines.push(line); all.push(line); } };

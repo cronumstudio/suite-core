@@ -16,7 +16,7 @@ test('addresses and messages: encoded where needed, never broken into', () => {
   assert.deepEqual(parseAddress('ana@example.com'), { name: '', address: 'ana@example.com' });
   assert.equal(parseAddress('not an address'), null);
   assert.equal(parseAddress('ana@example.com\r\nBcc: someone@evil.example'), null);
-  // What someone types to invite: a bare address only, in lower case (audit sc-data-7).
+  // What someone types to invite: a bare address only, in lower case.
   assert.equal(bareAddress(' Ana@Example.com '), 'ana@example.com');
   for (const text of ['"Win a phone" <ana@example.com>', 'Ana <ana@example.com>', '<ana@example.com>', 'ana@example.com, b@example.com',
     'ana @example.com', 'ana@example', '', null, `${'a'.repeat(250)}@example.com`]) {
@@ -154,7 +154,7 @@ test('SMTP: sign-in with LOGIN, and every refusal said', async (t) => {
     .send({ to: 'b@example.com', subject: 's', text: 't' }), MailError);
 });
 
-test('SMTP: STARTTLS that goes quiet ends in time, and nothing in clear rides past it (audit sc-host-2)', async (t) => {
+test('SMTP: STARTTLS that goes quiet ends in time, and nothing in clear rides past it', async (t) => {
   // Says "go ahead" and then nothing: the TLS handshake never gets an answer.
   const silent = await fakeSmtp(t, { offer: ['STARTTLS'], onStarttls: (say) => say('220 2.0.0 Ready to start TLS') });
   const config = { provider: 'smtp', host: '127.0.0.1', port: silent.port, secure: 'starttls', from: 'a@example.com' };

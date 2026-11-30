@@ -24,7 +24,7 @@ export function auditSchema(d) {
 }
 
 /**
- * The log by action (migration 31, audit sc-auth-12): Activity's list of the actions there are
+ * The log by action (migration 31): Activity's list of the actions there are
  * (`actions()`) and one action's newest entries (`list({ action, exact })`) read this index, not the
  * whole table, which grows with every assistant's call (`mcp.tool`) and is kept a year.
  */

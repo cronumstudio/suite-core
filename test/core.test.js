@@ -91,7 +91,7 @@ test('database: pragmas, helpers and app_meta', () => {
   }
 });
 
-test('database: a statement kept prepared answers as a new one would (perf-srv-6)', () => {
+test('database: a statement kept prepared answers as a new one would', () => {
   const { database, dir } = tempDb();
   try {
     database.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)');
@@ -358,7 +358,7 @@ test('client address: X-Forwarded-For only as far as the trusted proxies go', ()
   assert.equal(clientIp(req, { trustProxy: false }), '10.0.0.2', 'no trusted proxy: the socket');
   assert.equal(clientIp(req, { trustProxy: undefined }), '10.0.0.2');
   assert.equal(clientIp(req, { trustProxy: 'true' }), '203.0.113.9', 'one proxy: the entry it appended');
-  assert.equal(clientIp(req, { trustProxy: '2' }), '6.6.6.6', 'two proxies (say Cloudflare and the NAS)');
+  assert.equal(clientIp(req, { trustProxy: '2' }), '6.6.6.6', 'two proxies (say Cloudflare and a reverse proxy)');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '10.0.0.2' } }, { trustProxy: true }), '10.0.0.2');
 
   // Behind Cloudflare, Traefik writes Cloudflare's address: the client is in CF-Connecting-IP.

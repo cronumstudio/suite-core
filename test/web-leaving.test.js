@@ -1,5 +1,5 @@
 /**
- * Changes made without a signal, and leaving the device (audit of 30/10): whose each queued change
+ * Changes made without a signal, and leaving the device: whose each queued change
  * is (outbox.js `owner`), how many wait in every app's copy (signin.js `pendingChanges`), and
  * signing out, which asks first when some wait and lets go of nothing when the server can't hear it.
  *

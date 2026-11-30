@@ -215,7 +215,7 @@ test('the backdrop: a tap on it closes; a press that began inside and ended on i
   assert.equal(dialog.open, false);
 });
 
-test('what is written in a form stays: a tap outside only puts the keyboard away, Escape asks (audit of 6/11, ux-acciones-5)', async () => {
+test('what is written in a form stays: a tap outside only puts the keyboard away, Escape asks', async () => {
   const { dialog } = formDialog({ title: 'Log progress', content: [el('input', { name: 'done' }), el('textarea', { name: 'next' })] });
   const [input] = dialog.find('input');
   const [area] = dialog.find('textarea');
@@ -511,7 +511,7 @@ test('dialogs: one look from the kit, no line under the title nor over the butto
   }
 });
 
-test('a dialog opened from a menu gives the focus back to the menu\'s button once closed (ui-dialogos-16)', () => {
+test('a dialog opened from a menu gives the focus back to the menu\'s button once closed', () => {
   const focused = [];
   const anchor = el('button', { type: 'button' });
   anchor.focus = () => { focused.push('anchor'); document.activeElement = anchor; };

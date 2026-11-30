@@ -1,7 +1,7 @@
 /**
  * «Is there a signal again?»: the light question a page asks the server while it has none.
  *
- * Every module found out the same way, each with its own copy (audit of 6/11, sc-shell-22): once
+ * Every module found out the same way, each with its own copy: once
  * a request finds no signal, nothing waits for the server, and a question to `/version` (never a
  * copy, sw-core.js) now and then says when it is back: first after a moment, then twice as long
  * each time up to a ceiling, and at once when someone asks (`check()`: the browser's `online`, the

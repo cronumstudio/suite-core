@@ -151,7 +151,7 @@ test('an app\'s own functions and words, without an email field: chips only, or 
   closeAll();
 });
 
-test('one chip invited is said by the chip\'s name, whatever the answer calls them (audit ui-dialogos-15)', async () => {
+test('one chip invited is said by the chip\'s name, whatever the answer calls them', async () => {
   // As Notes' and Next's answered a chip until they showed accounts by name: with the email in its place.
   const options = {
     name: 'Plans', me: 1, email: false, people: [{ id: 3, name: 'Cris' }],

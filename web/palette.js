@@ -1,6 +1,6 @@
 /**
  * The colours and the icons that name a collection in every module: a list, a notebook, a
- * project, a group of them (audit of 6/11, ui-dialogos-9). Tasks had 13 colours, Notes 12,
+ * project, a group of them. Tasks had 13 colours, Notes 12,
  * Projects 10 and Next 8 by name, in other orders and other blues; a list and a notebook of the
  * same job could hardly match. Now one palette, here, and the pickers that offer it (pickers.js).
  *
@@ -67,7 +67,7 @@ export function suggestedColor(used = [], { as = 'hex', except = [] } = {}) {
 
 /**
  * The icons in view: the twenty a collection is named with most (work, home, shopping, studies,
- * travel). The rest wait behind «Más…».
+ * travel). The rest wait behind "More…".
  */
 export const KIT_ICONS = Object.freeze([
   '📁', '📋', '✅', '📝', '🎯', '📅', '💼', '🏠', '🛒', '💡',
@@ -75,7 +75,7 @@ export const KIT_ICONS = Object.freeze([
 ]);
 
 /**
- * Behind «Más…»: Tasks' emojis (they were all in view there, 164 of them), by theme: work and the
+ * Behind "More…": Tasks' emojis (they were all in view there, 164 of them), by theme: work and the
  * office, computers and tools, home, and the rest. The twenty in view are not repeated.
  */
 export const KIT_MORE_ICONS = Object.freeze([

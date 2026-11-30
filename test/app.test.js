@@ -48,7 +48,7 @@ test('the configuration: defaults, the environment, and every mistake named', ()
   assert.equal(hosted.install.mcpOAuth, false, 'with WorkOS, AuthKit is the authorization server');
   assert.equal(hosted.install.hotReload, true);
   // Without an audience, a token AuthKit issued for another app of the environment would open this MCP.
-  // Nor would anyone administer it without ADMIN_EMAIL (audit work-srv-10).
+  // Nor would anyone administer it without ADMIN_EMAIL.
   assert.deepEqual(hosted.warnings, [
     'ADMIN_EMAIL is not set: with AUTH_PROVIDER=workos it is the verified address that administers, and without it nobody who signs in becomes an administrator',
     'WORKOS_MCP_AUDIENCE is not set: MCP tokens issued for another app of the same WorkOS environment are accepted here. Set it to https://demo.example/mcp, with that resource in WorkOS',
@@ -139,7 +139,7 @@ test('app.accent: the accent’s steps for the pages the suite draws, checked, a
   assert.equal(appStyle(null, accent), '', 'no colour, no style');
 });
 
-test('rateLimits: every limit the limiter has, from its own list (audit sc-host-6)', async () => {
+test('rateLimits: every limit the limiter has, from its own list', async () => {
   const { DEFAULT_LIMITS } = await import('../rate-limit.js');
   const plain = resolveConfig(PRODUCT, {});
   assert.deepEqual(plain.rateLimits, { ...DEFAULT_LIMITS }, 'the same defaults, written once');
@@ -150,7 +150,7 @@ test('rateLimits: every limit the limiter has, from its own list (audit sc-host-
     ['rateLimits.billing must be a whole number', 'rateLimits.lunch is not a limit']);
 });
 
-test('/health reads the file: broken underneath an open database, 503 (audit work-srv-1)', (t) => {
+test('/health reads the file: broken underneath an open database, 503', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-health-'));
   const file = path.join(dir, 'demo.db');
   const database = openDatabase({ path: file });
@@ -423,13 +423,13 @@ test('an app made of the suite: sign-in, profile, admin, its own routes, MCP, st
   assert.match((await call('GET', '/')).data, /<title>Demo<\/title>/);
   assert.match((await call('GET', '/projects/12')).data, /<title>Demo<\/title>/);
   assert.equal((await call('GET', '/missing.png')).status, 404);
-  // Only what an OAuth client looks for says so; any other /.well-known/ is a plain not_found (prod-10).
+  // Only what an OAuth client looks for says so; any other /.well-known/ is a plain not_found.
   assert.deepEqual((await call('GET', '/.well-known/openid-configuration')).data, { error: 'not_found' });
   assert.deepEqual((await call('GET', '/.well-known/change-password')).data, { error: 'not_found' });
   // An install that names nobody to write to (no SECURITY_CONTACT, no ADMIN_EMAIL) has no security.txt:
   // never somebody else's address.
   assert.deepEqual((await call('GET', '/.well-known/security.txt')).data, { error: 'not_found' });
-  // `/api` itself is JSON, and a dotfile's path is no page of the app's (prod-9). An app that doesn't
+  // `/api` itself is JSON, and a dotfile's path is no page of the app's. An app that doesn't
   // name its client routes keeps every other path as its page, as before.
   assert.deepEqual([(await call('GET', '/api')).status, (await call('GET', '/api')).data], [404, { error: 'not_found' }]);
   for (const dotted of ['/.env', '/.git/config', '/x/.hidden']) {
@@ -561,7 +561,7 @@ test('an app without an MCP shows AI clients nothing to follow, nor its pages a 
   assert.match((await toolless('GET', '/mcp')).data, /<title>Demo<\/title>/, 'and its /mcp is the page, as before');
 });
 
-test('security.txt names the install’s contact; an app that names its routes answers any other path with a 404 page (prod-9, prod-10)', async (t) => {
+test('security.txt names the install’s contact; an app that names its routes answers any other path with a 404 page', async (t) => {
   // SECURITY_CONTACT: an address of its own, a bare email as mailto:, a mistake said; empty, the
   // install's administrator (ADMIN_EMAIL), and with neither nobody: never the suite's authors.
   const contact = (value, adminEmail = '') => {

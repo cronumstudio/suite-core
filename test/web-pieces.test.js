@@ -1,6 +1,6 @@
 /**
- * The kit's pieces every module shares since the audit of 6/11 (dup-css-2 and -12, ux-acciones-17
- * and -18, ui-dialogos-8): placeFixed (a floating box inside a window of Cronum Work), the search's
+ * The kit's pieces every module shares:
+ * placeFixed (a floating box inside a window of Cronum Work), the search's
  * results (highlight, searchSection, searchResults), the short date, time and «ago» (i18n.js), and
  * an item's files with the photo viewer (files.js).
  *

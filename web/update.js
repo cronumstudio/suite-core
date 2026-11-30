@@ -36,7 +36,7 @@ import { at, FRAMED } from './base.js';
 /**
  * The host's one worker, if there is one (worker.js hostWorker), asked once a check needs it:
  * worker.js, with push.js, comes only then, and a module mounted in Cronum Work, which never
- * watches for updates itself, doesn't evaluate them at all (audit of 6/11, perf-web-4).
+ * watches for updates itself, doesn't evaluate them at all.
  */
 const hostWorker = () => import('./worker.js').then((worker) => worker.hostWorker());
 

@@ -174,7 +174,7 @@ export function workosConnections(database, { provider = 'workos', clock = () =>
       provider, String(subject), String(clientId), at || iso(clock()));
     },
     /**
-     * The account of `subject` went (audit portable-20): what was kept of its AI clients goes with it
+     * The account of `subject` went: what was kept of its AI clients goes with it
      * (when each was last used, its session). A client disconnected here stays refused —only its
      * revocation is kept—, or its old tokens would work again on an account made later with that login.
      */
@@ -254,9 +254,9 @@ export function createWorkosAccounts({
   const forThisApp = (resource) => [RESOURCE, BASE_URL].includes(String(resource || '').replace(/\/+$/, ''));
   const ADMIN_EMAIL = String(adminEmail || '').trim().toLowerCase();
 
-  // One cookie per sign-in, for 30 minutes (http.js signInFlowCookies, audit sc-auth-6). Read with
+  // One cookie per sign-in, for 30 minutes (http.js signInFlowCookies). Read with
   // the suite's parseCookies: a malformed cookie is skipped, where a copy without its try threw
-  // before the callback's and answered 500 to anyone (audit sc-auth-10).
+  // before the callback's and answered 500 to anyone.
   const flows = signInFlowCookies({ cookie: stateCookie, secure: secureCookies });
 
   /**

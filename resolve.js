@@ -5,7 +5,7 @@
  * turns that into an item, and when there is more than one reasonable
  * candidate it doesn't pick at random: it throws a ResolveError with the
  * options, so the AI asks. Tasks, Projects and Next each had a copy of this
- * scoring (audit 2026-10-23, A4); this one starts from Next's, the strictest.
+ * scoring; this one starts from Next's, the strictest.
  *
  * What people write may be in Spanish, English, French or German (the
  * languages of the apps): the MCP doesn't know which one the person speaks, so

@@ -82,7 +82,7 @@ const FOUNDER_KEY = 'host.founder-offer';
  *   or { label?, href, current? }) at its end. Their words are the kit's unless given.
  *   `shell.foot` is { element, create, trash }, the trash a place `setCurrent()` marks too.
  * @param {object} [options.search]          { label, placeholder?, onInput(text), onSubmit?(text) }: the
- *   module's search, at the top of its sidebar. It reads the kit's «Buscar» (`kit.side.search`) in
+ *   module's search, at the top of its sidebar. It reads the kit's "Search" (`kit.side.search`) in
  *   every module, and `label`, the module's own words, names it (aria-label); `placeholder` would
  *   replace the word, and no module of the suite gives one. Escape empties it, Enter in the drawer
  *   closes it so the results show, and «/» goes to it, said nowhere. `shell.search` is its field.
@@ -129,7 +129,7 @@ export function createShell({
   // shows the one live dot: the sidebar keeps only its button that folds it.
   const head = embedded ? el('div', { class: 'kit-side__head' }, fold) : el('div', { class: 'kit-side__head' }, headIcon, headName, live, fold);
   // The module's search, the same in every module: the sidebar's first line, reading the kit's
-  // «Buscar». The module's own words name it: as the words in it they were cut short in two.
+  // "Search". The module's own words name it: as the words in it they were cut short in two.
   const searchField = search ? el('input', {
     type: 'search', class: 'kit-side__search-input', placeholder: search.placeholder || t('kit.side.search'),
     'aria-label': search.label, enterkeyhint: 'search', autocomplete: 'off',
@@ -313,7 +313,7 @@ export function createShell({
    * Opened from the keyboard, the focus goes to the current entry, to go on from there. Opened by
    * a finger or the mouse (☰, a swipe from the edge), it goes to the drawer itself: on a phone a
    * ring around the current entry looked like a frame drawn on it, its top cut under the create
-   * button (Notes #41).
+   * button.
    */
   function openDrawer({ keyboard = false } = {}) {
     // Folded beside the views, what would open it over them (☰, a swipe from the edge) unfolds it.
@@ -338,7 +338,7 @@ export function createShell({
   element.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && element.hasAttribute('data-drawer')) closeDrawer(); }, { signal });
   // Left for somewhere else, it closes: Back changed the list behind it (in Work's shell too, whose
   // history moves its windows: Back, and only that, on its window), or a phone's tab in Work, outside
-  // the scrim, put another window in front, and coming back found it still open (ui-movil-7).
+  // the scrim, put another window in front, and coming back found it still open.
   window.addEventListener('popstate', () => closeDrawer(), { signal });
   if (!embedded) window.addEventListener('hashchange', () => closeDrawer(), { signal });
   const outOfView = embedded && typeof MutationObserver === 'function'
@@ -431,7 +431,7 @@ export function createShell({
    * lifting the finger it opens or closes by how far the finger went. It was
    * Tasks' own gesture; the other apps' drawer came out all at once.
    *
-   * Going back follows the finger too (Martin: the screen before appeared
+   * Going back follows the finger too (otherwise the screen before appeared
    * instead of sliding in): the screen on top slides away with it, over the
    * one it goes back to, and on lifting the finger it goes all the way or
    * comes back, by how far or how fast the finger went. A detail on a phone
@@ -904,7 +904,7 @@ export function createShell({
       modulePaths = new Set();
       dropRail();
       asModule(true);
-      // The host's worker opens this module's notices here, in this app (pwa-7).
+      // The host's worker opens this module's notices here, in this app.
       import('./worker.js').then((w) => w.markInstalledAlone(mount)).catch(() => {});
       return null;
     }
@@ -920,7 +920,7 @@ export function createShell({
       // The host's mark, and nothing more: as a link to the page that chooses the modules it only
       // took people out of what they were doing, and the modules are chosen in Settings. Where the
       // host's app is its one-document page (`host.shell`, Cronum Work's at /), a link to it: a
-      // module's page alone (`?alone`) had no way back to the windows (audit of 6/11, work-web-7).
+      // module's page alone (`?alone`) had no way back to the windows.
       el(host.shell ? 'a' : 'span', {
         class: 'kit-rail__home', ...(host.shell ? { href: '/', title: host.name || null } : { role: 'img' }), 'aria-label': host.name || t('kit.modules.rail'),
       }, host.icon ? el('img', { src: host.icon, alt: '', width: 32, height: 32 }) : icon('grid')),
@@ -1312,7 +1312,7 @@ export function navGroup({
 
 /**
  * The mark of a shared collection, on its icon's corner, the same in every module: two people, and
- * in words «Compartido», or «Compartido · de {name}» when it is someone else's (`owner`). → the mark.
+ * in words "Shared", or "Shared · from {name}" when it is someone else's (`owner`). → the mark.
  */
 export function sharedMark({ owner = null, label = null } = {}) {
   const words = label || (owner ? t('kit.side.sharedBy', { name: owner }) : t('kit.side.shared'));

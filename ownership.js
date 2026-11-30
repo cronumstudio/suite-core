@@ -1,6 +1,6 @@
 /**
- * Whose something is, the same in every module (Martin, 03/11/2026; audit of
- * 30/10, auditoria-2026-10-30/compartir.md). sharing.js says who may see and
+ * Whose something is, the same in every module.
+ * sharing.js says who may see and
  * edit something; this says what only its owner may do with it:
  *
  *   · What I share stays mine. Whoever edits it may change it, but not destroy
@@ -53,7 +53,7 @@ export function notYours(owner, { copy = false, action = null } = {}) {
     owner: owner?.name ?? null,
     owner_id: owner?.id ?? null,
     ...(copy ? { copy: true, hint: 'copy' } : {}),
-    // What was refused, when "ask them to remove or delete it" isn't it: 'close' (audit ownership-15).
+    // What was refused, when "ask them to remove or delete it" isn't it: 'close'.
     ...(action ? { action } : {}),
   });
 }
@@ -76,7 +76,7 @@ export function pickHeir(candidates, { prefer = null } = {}) {
   const rows = (candidates || []).filter((row) => row?.userId != null);
   // An account nobody can use —disabled by the admin, or waiting to be deleted, which disables it—
   // could never use it, share it or delete it: one in use first, a disabled one only when there is
-  // no other (audit portable-17; `disabled` on a candidate, as heirOf() sets it).
+  // no other (`disabled` on a candidate, as heirOf() sets it).
   const usable = rows.filter((row) => !row.disabled);
   for (const row of usable.length ? usable : rows) {
     const seen = people.get(row.userId);
@@ -91,7 +91,7 @@ export function pickHeir(candidates, { prefer = null } = {}) {
 }
 const strip = ({ edit, disabled, ...row }) => row;
 
-/** One notice of a deletion per sender, recipient and day, whatever was deleted (A3; audit sc-data-10). */
+/** One notice of a deletion per sender, recipient and day, whatever was deleted. */
 const GONE_DAY_MS = 24 * 60 * 60 * 1000;
 export function createGoneBrake({ clock = () => Date.now() } = {}) {
   const sent = new Map();
@@ -171,7 +171,7 @@ export function createOwnership({
    * `kind` is share-mail's ('list', 'notebook', 'group', 'project', 'plan'); `id`, the thing's,
    * tells one push from another on a device (two lists deleted, two notices; `tag` overrides it).
    * Each person hears once a day from the same sender (`brake`), whatever is deleted: deleting and
-   * restoring again and again, or a notebook of fifty notes, is one notice (audit sc-data-10).
+   * restoring again and again, or a notebook of fifty notes, is one notice.
    * Never throws: a notice that fails is logged. → a promise of how many were told.
    */
   async function tellGone({ kind, name, icon = null, actorId, audience = [], tag = null, id: thingId = null }) {
@@ -220,7 +220,7 @@ export function createOwnership({
 
   /**
    * pickHeir over candidates as the module reads them ({ userId, permission, since }), with each
-   * one's account looked up: a disabled one only when there is nobody else (portable-17).
+   * one's account looked up: a disabled one only when there is nobody else.
    */
   function heirOf(candidates, options = {}) {
     const rows = (candidates || []).map((row) => {
@@ -231,18 +231,18 @@ export function createOwnership({
   }
 
   /**
-   * What someone leaving owned and shared passes to whoever used it, the same way in every module
-   * (audits of 6/11: dup-srv-1, ownership-20, sc-data-22). Each of their things in `table` that
+   * What someone leaving owned and shared passes to whoever used it, the same way in every module.
+   * Each of their things in `table` that
    * someone accepted goes, with everything in it, to its heir (heirOf: who it was given by, else an
    * editor before a viewer, the longest in it first, an account in use before a disabled one):
    *
    *   · its owner is the heir, from now (`since`: the column the module's sweeps count from, so
    *     what the heir's plan keeps less of is counted from the day it became theirs, not lost at
-   *     once: Notes' owner_since, audits ownership-2, next-srv-2, sc-data-16);
+   *     once: Notes' owner_since);
    *   · its public page goes off (`unpublish`): the heir never published it, and their name would
-   *     be on it for anyone with the link (audits ownership-4, sc-data-11);
+   *     be on it for anyone with the link;
    *   · the offers by address its owner made still wait, and the heir sees their addresses masked
-   *     (Martin, 14/11/2026; sharing.js addressFor): the module keeps them, with who made them;
+   *     (sharing.js addressFor): the module keeps them, with who made them;
    *   · `moved(row, heir, at)` is the module's own part (the heir's share goes, a name made free,
    *     a group left…), and `set(row, heir)` adds columns to the same UPDATE.
    *

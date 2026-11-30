@@ -1,8 +1,7 @@
 /**
  * What an assistant reads from a host's one MCP (host.js hostMcp): the modules' answers with
  * their tools named as the host names them, errors as sentences instead of codes, the
- * calendar's limits said, and the instructions that don't fit made visible (audit 2026-11-06,
- * sc-mcp-11, -12 and -17).
+ * calendar's limits said, and the instructions that don't fit made visible.
  *
  *   npm test
  */
@@ -47,7 +46,7 @@ const NEXT = moduleOf('next', 'Next', [
   },
 ], { describeError: (error) => (error.described ? 'Say which step: call project_history first, then edit_step.' : null) });
 
-test('sc-mcp-12: a module’s answers and errors name its tools as the host does; a reading tool’s answer is the person’s, left whole', async () => {
+test('a module’s answers and errors name its tools as the host does; a reading tool’s answer is the person’s, left whole', async () => {
   const host = hostMcp({ modules: [NEXT], hostName: 'Work', hostId: 'work', namesInText: true });
   const server = createMcpServer({
     serverInfo: { name: 'work', title: 'Work', version: '1' }, ...host, authenticate: () => ADA, challenge: () => 'Bearer', log: () => {},
@@ -62,7 +61,7 @@ test('sc-mcp-12: a module’s answers and errors name its tools as the host does
   assert.equal(unchanged.content[0].text, 'Done. It has no next step: give it one with edit_step.', 'without namesInText, as the module wrote it');
 });
 
-test('sc-mcp-11: what nobody described reads as the suite’s sentence, never a bare code', async () => {
+test('what nobody described reads as the suite’s sentence, never a bare code', async () => {
   const host = hostMcp({ modules: [NEXT], hostName: 'Work', hostId: 'work' });
   assert.equal(host.describeError(badRequest('not_found')), 'Not found.');
   assert.equal(host.describeError(badRequest('field_invalid', { field: 'to' })), 'Linked with: not valid.');
@@ -74,7 +73,7 @@ test('sc-mcp-11: what nobody described reads as the suite’s sentence, never a 
   assert.deepEqual([answer.isError, answer.content[0].text], [true, 'Not found.']);
 });
 
-test('sc-mcp-11: the calendar says its dates and its 366 days instead of field_invalid', async () => {
+test('the calendar says its dates and its 366 days instead of field_invalid', async () => {
   const asked = [];
   const [calendar] = calendarTools({ calendar: { range: async (user, span) => { asked.push(span); return { from: span.from, to: span.to, modules: [], items: [] }; } } });
   assert.equal(calendar.inputSchema.properties.from.format, 'date');
@@ -92,7 +91,7 @@ test('sc-mcp-11: the calendar says its dates and its 366 days instead of field_i
   assert.equal((await calendar.handler(ADA, { from: '2026-01-01', to: '2026-12-31' })).isError, undefined, 'a whole year fits');
 });
 
-test('sc-mcp-17: a part of the instructions that doesn’t fit is named, not only dropped', () => {
+test('a part of the instructions that doesn’t fit is named, not only dropped', () => {
   const long = (mount, name) => moduleOf(mount, name, [{ name: 'do_it', title: 'Do', description: 'Does.', inputSchema: { type: 'object', properties: {} }, handler: () => text('ok') }],
     { brief: `${name}: ${'words '.repeat(120).trim()}.` });
   const modules = [long('tasks', 'Tasks'), long('notes', 'Notes'), long('projects', 'Projects'), long('next', 'Next')];

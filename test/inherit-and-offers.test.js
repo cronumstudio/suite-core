@@ -1,13 +1,13 @@
 /**
- * What the data audit of 6/11 asked of the shared pieces (ownership.js, sharing.js):
+ * What the shared pieces (ownership.js, sharing.js) do when someone leaves and when an offer waits:
  *
- *   · the heir is an account in use before a disabled one (portable-17), and the hand-over is the
- *     same in every module: dated from then, its public page off (handOver; dup-srv-1, ownership-20);
+ *   · the heir is an account in use before a disabled one, and the hand-over is the
+ *     same in every module: dated from then, its public page off (handOver);
  *   · a deletion's notice goes once a day per sender and person, names what had no name, and two
- *     of them don't replace each other on a device (sc-data-10, sc-data-23);
- *   · the heir sees the addresses its former owner typed masked (Martin, 14/11/2026);
+ *     of them don't replace each other on a device;
+ *   · the heir sees the addresses its former owner typed masked;
  *   · with `byId`, an offer picked by id and one typed by address are told apart, so neither the
- *     answer nor the owner's list says whose an address is (Martin, 14/11/2026).
+ *     answer nor the owner's list says whose an address is.
  *
  *   npm test
  */
@@ -215,7 +215,7 @@ test('byId: an offer by email to someone who has it already answers and shows as
   assert.deepEqual(seen(), { people: [[3, true]], addresses: ['cris@example.com', 'nobody@example.com'] });
 });
 
-test('leftovers: an empty mcp_tokens next to api_tokens goes; one with rows, or alone, stays (portable-18)', async () => {
+test('leftovers: an empty mcp_tokens next to api_tokens goes; one with rows, or alone, stays', async () => {
   const { dropLeftovers } = await import('../host.js');
   const { openDatabase } = await import('../db.js');
   const make = (sql) => { const d = openDatabase({ path: ':memory:' }); d.exec(sql); return d; };
@@ -230,7 +230,7 @@ test('leftovers: an empty mcp_tokens next to api_tokens goes; one with rows, or 
   assert.ok(alone.columnsOf('mcp_tokens').length);
 });
 
-test('an account that goes takes what was kept of its AI clients; a disconnected one stays refused (portable-20)', async () => {
+test('an account that goes takes what was kept of its AI clients; a disconnected one stays refused', async () => {
   const { workosConnections } = await import('../workos-accounts.js');
   const { connectionsSchema, connectionConsentsSchema } = await import('../workos-accounts.js');
   const { openDatabase } = await import('../db.js');

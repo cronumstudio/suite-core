@@ -1,6 +1,6 @@
 /**
  * The kit's one «is there a signal again?» (web/signal.js), which the four modules and Settings'
- * `connection` ask through (audit of 6/11, sc-shell-22): nothing on import, the waits from 3 s
+ * `connection` ask through: nothing on import, the waits from 3 s
  * doubling up to 30 s, what counts as an answer, and nothing told once it is stopped.
  *
  *   npm test

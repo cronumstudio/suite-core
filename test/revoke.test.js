@@ -2,7 +2,7 @@
  * Everything that lets someone in, ended at once (revoke.js): every path that
  * sets a password or signs someone out everywhere leaves the same thing behind.
  * One table of routes, one set of expectations, so that none of them goes back
- * to closing only a part (sc-auth-1, sc-devices-1, sc-oauth-mcp-2).
+ * to closing only a part.
  *
  *   npm test
  */

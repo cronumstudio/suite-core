@@ -1,8 +1,7 @@
 /**
  * What an app on its own (app.js createApp) and a host of modules (host.js createHost) run the
  * same way: the HTTP server around their handler, the jobs every install has, the process signals
- * and the lines said once it listens. Written once, so the two can't drift apart again (audit
- * sc-host-12: each had its own copy, and they had started to differ). What only one of them has
+ * and the lines said once it listens. Written once, so the two can't drift apart. What only one of them has
  * (an app's sweep, a host's modules and daily summary) stays where it is.
  */
 import http from 'node:http';
@@ -63,7 +62,7 @@ export function jobRunner({ log, tag, alerts }) {
 export function startSuiteJobs(suite, { purge, timers, failed, safely }) {
   const purgeAll = safely('clean-up', purge);
   // With the clean-ups, the planner's statistics (db.js optimize): every table at the start, then
-  // what changed. Without them it chose blind (audit of 6/11, perf-srv-6).
+  // what changed. Without them it chose blind.
   let first = true;
   const optimize = safely('optimize', () => {
     suite.database.optimize?.({ first });

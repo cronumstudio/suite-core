@@ -1,7 +1,7 @@
 /**
  * The admin panel (web/admin.js) asks before what is hard to take back: making someone an admin or
  * not, turning an account off, setting a password, and «Close their sessions», which ends their
- * tokens, assistants and phones too and says so (sc-ui-11). On a fake page, with the core's
+ * tokens, assistants and phones too and says so. On a fake page, with the core's
  * English catalog. A file of its own: admin.js starts the page as it is imported.
  *
  *   npm test
