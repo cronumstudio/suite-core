@@ -32,6 +32,8 @@ import { appLinksFrom } from './app-links.js';
 import { organizationKinds } from './organizations.js';
 import { DEFAULT_LIMITS } from './rate-limit.js';
 import { isObject } from './http.js';
+import { aboutFromEnv } from './about.js';
+import { termsFromEnv } from './terms.js';
 
 /** The modules an app can switch on or off, and their defaults. */
 export const MODULES = Object.freeze({
@@ -52,6 +54,12 @@ export const MODULES = Object.freeze({
   // Notices to whoever runs the install of new accounts and payments (admin-notices.js), set in
   // /admin › Notifications; silent until a destination is given there.
   notices: false,
+  // The administrator's connector (admin-mcp.js): an MCP of its own at /admin/mcp, which only an
+  // administrator may connect, with the admin panel and the audit log on.
+  adminMcp: false,
+  // Where each account came from (a link's tag, the site before, how it was made) and each payment
+  // with its account's origin (origins.js); nothing is kept on anyone's device for it.
+  origins: false,
 });
 
 const PRODUCT_KEYS = new Set([
@@ -79,7 +87,7 @@ const oneOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} o
 /** suite.config.js `stores`: what the app on a phone sells in the App Store and Google Play (stores.js). */
 const STORE_KEYS = new Set(['products', 'devices']);
 /** What a store product may say; anything else is a typo that would sell nothing. */
-const STORE_PRODUCT_KEYS = new Set(['plan', 'kind', 'days', 'name', 'founderOf', ...Object.keys(STORE_FIELDS)]);
+const STORE_PRODUCT_KEYS = new Set(['plan', 'kind', 'days', 'name', 'founderOf', 'amount', 'currency', ...Object.keys(STORE_FIELDS)]);
 
 /** suite.config.js `push`: notices beyond Web Push (native-push.js). */
 const PUSH_KEYS = new Set(['native', 'apnsTopic', 'androidChannel']);
@@ -486,6 +494,9 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
   // Links to the site that open the app on a phone (app-links.js): the product's pages and ids,
   // the install's Team ID and signing certificate.
   const appLinks = appLinksFrom(p.appLinks, env, errors, warnings);
+  // What Settings › About says of the code that runs and of whoever runs it (about.js): SOURCE_*,
+  // the legal links, and where the public pages invite people to sign up (SIGNUP_URL).
+  const about = aboutFromEnv(env, warnings);
 
   const install = {
     baseUrl,
@@ -511,6 +522,9 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // accounts or OIDC, the app's own is, and OIDC signs people in on its screen.
     mcpOAuth: modules.oauth && authProvider !== 'workos' && env.MCP_OAUTH !== 'off',
     cimdAllowPrivateHosts: env.CIMD_ALLOW_PRIVATE_HOSTS === 'true',
+    // The emails the administrator's connector may make test accounts with (admin-mcp.js
+    // testEmailPatterns): `someone+*@example.com`, comma-separated. Empty, it makes none.
+    adminMcpTestEmails: env.ADMIN_MCP_TEST_EMAILS || '',
     plansJson: env.PLANS,
     defaultPlan: env.DEFAULT_PLAN,
     earlyAccess,
@@ -523,8 +537,16 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     push,
     // With push.native: { apns, fcm }, each null when its credentials aren't set.
     ...(nativePush ? { nativePush } : {}),
-    // Where /.well-known/security.txt sends reports of a security problem (SECURITY_CONTACT).
-    securityContact: securityContactOf(env.SECURITY_CONTACT, warnings),
+    // What a site's own server says to tell of a visit (ORIGIN_VISITS_TOKEN, origins.js): with
+    // modules.origins, POST /api/origins/visits takes it; empty, that route isn't there.
+    originVisitsToken: originVisitsTokenOf(env.ORIGIN_VISITS_TOKEN, modules, warnings),
+    // Where /.well-known/security.txt sends reports of a security problem (SECURITY_CONTACT, else
+    // ADMIN_EMAIL); null: whoever runs the install named nobody, and there is no security.txt.
+    securityContact: securityContactOf(env.SECURITY_CONTACT, env.ADMIN_EMAIL, warnings),
+    about,
+    // The terms new accounts accept (terms.js): TERMS_URL and PRIVACY_URL as About links them, and
+    // TERMS_VERSION; null when neither page is linked, and then nobody is asked.
+    terms: termsFromEnv(env, about.links, warnings),
     // The biggest copy of data an import takes over HTTP, in MB (IMPORT_MAX_MB); null: portability.js's own.
     importMaxMb: importMaxMbOf(env.IMPORT_MAX_MB, env.TRUST_PROXY || p.trustProxy, errors),
     hotReload: env.HOT_RELOAD === 'true',
@@ -593,6 +615,17 @@ function storesFor(given, webProducts, modules, errors) {
     }
     if (spec.playStore != null && !/^[a-z0-9][a-z0-9._]{0,99}(:[a-z0-9][a-z0-9-]{0,62})?$/.test(String(spec.playStore))) {
       errors.push(`stores.products.${key}.playStore: "${String(spec.playStore).slice(0, 100)}" is not a Google Play product id (subscription:base-plan, lowercase)`);
+    }
+    // What the store charges for it, as the web's products say theirs: only for the install's own
+    // figures (origins.js), since a store's purchase arrives without an amount. Never charged from here.
+    if (spec.amount != null && !(typeof spec.amount === 'number' && Number.isFinite(spec.amount) && spec.amount > 0)) {
+      errors.push(`stores.products.${key}.amount: a number above 0, in the currency's units (3.9)`);
+    }
+    if (spec.currency != null && !/^[A-Z]{3}$/.test(String(spec.currency))) {
+      errors.push(`stores.products.${key}.currency: three capital letters (EUR)`);
+    }
+    if ((spec.amount == null) !== (spec.currency == null)) {
+      errors.push(`stores.products.${key}: amount and currency go together`);
     }
     for (const [field, store] of Object.entries(STORE_FIELDS)) {
       if (spec[field] == null) continue;
@@ -781,20 +814,25 @@ function productsFor(products, billing, errors) {
   return out;
 }
 
-/** Cronum Studio's address for reports of a security problem: the suite's own, until an install names its own. */
-export const SECURITY_CONTACT = 'mailto:hello@cronumstudio.com';
+/** A bare email, as SECURITY_CONTACT and ADMIN_EMAIL may say it. */
+const BARE_EMAIL = /^[^\s@:/]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * SECURITY_CONTACT: a mailto: or https: address (RFC 9116), or a bare email, which becomes a
- * mailto:. Anything else is said once and the suite's address stands: a typo there must not stop the app.
+ * mailto:. Empty, the install's administrator (ADMIN_EMAIL): reports about an install go to
+ * whoever runs it, never to the suite's authors. Neither: null, and no security.txt is served.
+ * A mistake is said once and the administrator's address stands: a typo there must not stop the app.
  */
-function securityContactOf(value, warnings) {
+function securityContactOf(value, adminEmail, warnings) {
   const given = String(value ?? '').trim();
-  if (!given) return SECURITY_CONTACT;
+  const admin = String(adminEmail ?? '').trim();
+  const fallback = BARE_EMAIL.test(admin) ? `mailto:${admin}` : null;
+  if (!given) return fallback;
   if (/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/i.test(given)) return given;
-  if (/^[^\s@:/]+@[^\s@]+\.[^\s@]+$/.test(given)) return `mailto:${given}`;
-  warnings.push(`SECURITY_CONTACT "${given}" is not a mailto: or https: address: ${SECURITY_CONTACT} is used`);
-  return SECURITY_CONTACT;
+  if (BARE_EMAIL.test(given)) return `mailto:${given}`;
+  warnings.push(`SECURITY_CONTACT "${given}" is not a mailto: or https: address: ${fallback
+    ? 'the administrator’s (ADMIN_EMAIL) is used' : 'no security.txt is served'}`);
+  return fallback;
 }
 
 /**
@@ -802,6 +840,24 @@ function securityContactOf(value, warnings) {
  * before it reaches the server: an install behind it takes copies of up to 95 MB, and says so.
  */
 export const CLOUDFLARE_IMPORT_MB = 95;
+
+/**
+ * ORIGIN_VISITS_TOKEN: a secret of 24 characters or more, without spaces. A shorter one could be
+ * guessed, and whoever holds it writes this install's visits: it is left out, with a warning.
+ */
+function originVisitsTokenOf(value, modules, warnings) {
+  const token = String(value ?? '').trim();
+  if (!token) return '';
+  if (!modules.origins) {
+    warnings.push('ORIGIN_VISITS_TOKEN is set, but the app keeps no origins (modules.origins): visits are not counted');
+    return '';
+  }
+  if (token.length < 24 || /\s/.test(token)) {
+    warnings.push('ORIGIN_VISITS_TOKEN must be 24 characters or more, without spaces: visits are not counted');
+    return '';
+  }
+  return token;
+}
 
 /** IMPORT_MAX_MB: a whole number of MB; by default 95 behind Cloudflare (`trustProxy: 'cloudflare'`), else null. */
 function importMaxMbOf(value, trustProxy, errors) {

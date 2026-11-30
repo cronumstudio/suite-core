@@ -481,6 +481,9 @@ export function openSettings(options) {
     // The host's daily summary (host.js `day`), where it sends notices: the whole app's, not a module's.
     host.day && host.push && !alone() ? { group: host.name, id: 'day', iconName: 'sun', label: t('kit.day.title'),
       hint: () => t('kit.day.hint'), render: () => needsServer(daySummary) } : null,
+    // The host's example to try it with (host.js `sampleData`, sample-data.js): added and taken away here.
+    host.sampleData && !alone() ? { group: host.name, id: 'sample-data', iconName: 'list-todo', label: t('kit.sample.title'),
+      hint: () => t('kit.sample.hint'), render: () => needsServer(sampleSection) } : null,
     // The host's calendar (host.js `calendar`): which modules show on it and, where the host has
     // one, its link for the person's own calendar app (`calendarFeed`). The whole app's.
     (host.calendarModules || host.calendarFeed) && !alone() ? { group: host.name, id: 'calendar-feed', iconName: 'calendar',
@@ -1722,6 +1725,94 @@ export function openSettings(options) {
    * field took any minute on an iPhone (its wheel has no steps), and 16:37 was kept as 16:35.
    */
   /**
+   * Settings › Sample data (sample-data.js): an example in every module the person uses, to try the
+   * app or record it without filling anything by hand. Added with one button (where the host has
+   * several, a dialog to choose one, named in the host's catalog: `host.sampleData.words`); once
+   * there, which one, where, and another button to take it away, which asks first: all of the
+   * example goes, also what the person added or changed inside it.
+   */
+  function sampleSection() {
+    const box = el('div', {});
+    const option = host.sampleData && typeof host.sampleData === 'object' ? host.sampleData : {};
+    const names = (mounts) => listFormat({ type: 'conjunction' })
+      .format(mounts.map((mount) => inUse.find((m) => m.mount === mount)?.name || mount));
+    const busy = (target, on) => { if (target) target.disabled = on; };
+    let last = null;
+    /** The host's catalog, where the examples are named (`words`): its words, or null without them. */
+    const hostWords = () => new Promise((resolve) => {
+      if (!option.words) { resolve(null); return; }
+      const here = { mount: '', path: '/' };
+      const now = moduleWords(here, currentLanguage(), () => resolve(moduleWords(here, currentLanguage()) ?? null));
+      if (now !== undefined) resolve(now);
+    });
+    let words = null;
+    /** An example's name or line (`title`, `hint`), from those words; null while they come or without one. */
+    const wordOf = (id, part) => {
+      const value = option.words ? words?.[`${option.words}${id}.${part}`] : null;
+      return typeof value === 'string' ? value : null;
+    };
+    // Asked as the section opens, so the dialog and the line that names the example have them.
+    hostWords().then((came) => { words = came; if (!closed && last) paint(last); });
+    /** Which example, when there are several: a dialog with one button each. → its id, or null. */
+    const choose = async (examples) => {
+      words = await hostWords();
+      return new Promise((resolve) => {
+        let picked = null;
+        let dialog = null;
+        const choice = (id) => el('button', {
+          type: 'button', class: 'kit-sample-choice',
+          onClick: () => { picked = id; dialog?.close(); },
+        }, el('strong', { text: wordOf(id, 'title') || id }), wordOf(id, 'hint') ? el('span', { text: wordOf(id, 'hint') }) : null);
+        dialog = openDialog({
+          title: t('kit.sample.chooseTitle'),
+          content: [hint(t('kit.sample.chooseHint')), el('div', { class: 'kit-sample-choices' }, ...examples.map(choice))],
+          actions: [{ label: t('kit.cancel') }],
+          onClose: () => resolve(picked),
+        });
+      });
+    };
+    const paint = (answer) => {
+      if (closed || !answer) return;
+      last = answer;
+      if (answer.present) {
+        const take = button(t('kit.sample.remove'), async () => {
+          if (!(await confirmDialog(t('kit.sample.confirmRemove'), { title: t('kit.sample.confirmTitle'), confirm: t('kit.sample.remove') }))) return;
+          busy(take, true);
+          try {
+            await api.root.delete('/api/me/sample-data');
+            toast(t('kit.sample.removed'));
+            paint(await api.root.get('/api/me/sample-data'));
+          } catch (err) { busy(take, false); fail(err); }
+        });
+        const name = answer.example ? wordOf(answer.example, 'title') : null;
+        clear(box).append(block(null,
+          hint(name ? t('kit.sample.presentNamed', { example: name, modules: names(answer.modules) })
+            : t('kit.sample.present', { modules: names(answer.modules) })),
+          hint(t('kit.sample.removeHint')),
+          row(take)));
+        return;
+      }
+      const examples = Array.isArray(answer.examples) && answer.examples.length ? answer.examples : [null];
+      const add = answer.available?.length ? button(t('kit.sample.add'), async () => {
+        const example = examples.length > 1 ? await choose(examples) : examples[0];
+        if (examples.length > 1 && !example) return;
+        busy(add, true);
+        try {
+          const out = await api.root.post('/api/me/sample-data', { locale: currentLanguage(), ...(example ? { example } : {}) });
+          toast(t('kit.sample.added', { modules: names(out.modules || []) }));
+          paint(await api.root.get('/api/me/sample-data'));
+        } catch (err) { busy(add, false); fail(err); }
+      }, 'primary') : null;
+      clear(box).append(block(null,
+        hint(t('kit.sample.intro', { app: host.name })),
+        add ? hint(t('kit.sample.removeLater')) : hint(t('kit.sample.none')),
+        add ? row(add) : null));
+    };
+    api.root.get('/api/me/sample-data').then(paint, fail);
+    return box;
+  }
+
+  /**
    * Settings › Calendar: a switch for each module with dates that the person uses, whether it shows
    * on the calendar (its page, its link and the assistants' tool, calendar.js), for every plan; and
    * under them, where the host has it, the link for calendar apps (calendarFeed). A switch that
@@ -2417,7 +2508,8 @@ export function openSettings(options) {
   /**
    * What is running and whether it is the latest, the live channel, what the
    * app is and "by Cronum Studio". An installed app has no reload button, so
-   * the new version can be checked by hand here.
+   * the new version can be checked by hand here. And the code's notice (licenceBlock): the
+   * licence, the source of the version that runs, the closed parts and whoever runs it.
    */
   function about() {
     // A module mounted in Work's shell watches no version of its own: the shell's watcher is the
@@ -2456,8 +2548,10 @@ export function openSettings(options) {
         button(t('kit.about.update'), (event) => applyUpdate?.(event), 'primary'),
       ].filter(Boolean);
     };
-    // In a host, the host's: its source, its icon, its name. A module's own are its card's below.
-    const source = host ? hostInfo.source || `https://github.com/cronumstudio/${host.id}` : app.source || `https://github.com/cronumstudio/${app.id}`;
+    // The source of the version that runs, as the install says it (/api/auth/config `about`,
+    // about.js): in a host, the host's. A server from before it: the product's repository.
+    const source = config.about?.source
+      || (host ? hostInfo.source || `https://github.com/cronumstudio/${host.id}` : app.source || `https://github.com/cronumstudio/${app.id}`);
     // Inside the app from the store, its own number: updating the page doesn't move it (native.js).
     const native = nativeInfo();
     const nativeName = { ios: 'iOS', android: 'Android' }[native?.platform];
@@ -2466,8 +2560,9 @@ export function openSettings(options) {
       native?.version && nativeName ? fact(t('kit.about.nativeApp', { platform: nativeName }), `v${native.version}`) : null,
       liveFact,
       el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.latest') }), serverLine, button(t('kit.about.check'), check)),
-      // The AGPL asks modified versions to offer their source.
-      el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.source') }), el('a', { href: source, target: '_blank', rel: 'noopener', text: source.replace(/^https?:\/\//, '') })));
+      // The AGPL asks modified versions to offer their source (section 13): the exact one that runs.
+      el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.source') }),
+        el('a', { class: 'kit-fact__source', href: source, target: '_blank', rel: 'noopener', text: sourceText(source) })));
     const cards = host ? el('div', { class: 'kit-about-cards' }) : null;
     // The host's icon and its modules' names come with its answer of the modules: painted again then.
     const hostIcon = el('img', { alt: '', width: 54, height: 54 });
@@ -2494,9 +2589,49 @@ export function openSettings(options) {
       // In a host, a card for each module in use, with its version: the whole app updates as one.
       ...(host ? [block(t('kit.about.modulesTitle'), hint(t('kit.about.modulesHint', { app: host.name })), cards)] : []),
       ...(options.aboutExtra && !host ? [aboutOf(options.aboutExtra)] : []),
+      licenceBlock(nativeName),
       block(t('kit.about.keys'), shortcuts()),
       block(null, el('div', { class: 'kit-signature' }, signature())),
     ];
+  }
+
+  /**
+   * The code's notice (the AGPL's «Appropriate Legal Notices», section 0): who holds its copyright
+   * and who changed it, that it is free software under the AGPL with a link to the licence, that it
+   * comes with no warranty but the person's rights as a user stay, the closed parts the service runs
+   * beside it (the install's SOURCE_CLOSED, and the phone's app this page is in), and the links to
+   * the notices and to whoever runs the install. All from the install's `about`; a server from
+   * before it still shows the licence.
+   */
+  function licenceBlock(nativeName) {
+    const about = config.about || {};
+    const name = host ? hostInfo.name || host.name : app.name;
+    const away = (text, href) => (typeof href === 'string' && /^https?:\/\//.test(href)
+      ? el('li', {}, el('a', { class: 'kit-link', href, target: '_blank', rel: 'noopener', text })) : null);
+    const parts = [
+      ...(Array.isArray(about.closed) ? about.closed : []).map((part) => ({ croc: t('kit.about.closedCroc'), payments: t('kit.about.closedPayments') })[part]),
+      nativeName ? t('kit.about.closedNativeApp', { platform: nativeName }) : null,
+    ].filter(Boolean);
+    const links = about.links || {};
+    const list = [
+      away(t('kit.about.thirdParty'), about.third_party),
+      away(t('kit.about.trademarks'), about.trademarks),
+      away(t('kit.about.terms'), links.terms),
+      away(t('kit.about.privacy'), links.privacy),
+      away(t('kit.about.cookies'), links.cookies),
+      away(t('kit.about.legalNotice'), links.legal),
+      away(t('kit.about.support'), links.support),
+    ].filter(Boolean);
+    const copyright = about.copyright?.holder
+      ? el('p', { class: 'kit-about-licence__copyright', text: t('kit.about.copyright', { years: about.copyright.years, holder: about.copyright.holder }) }) : null;
+    return block(t('kit.about.licenseTitle'),
+      copyright,
+      about.modified ? hint(t('kit.about.modifiedBy', { who: about.modified })) : null,
+      el('p', { text: t('kit.about.license', { app: name }) }),
+      el('p', {}, el('a', { class: 'kit-link', href: about.license || 'https://www.gnu.org/licenses/agpl-3.0.html', target: '_blank', rel: 'noopener', text: t('kit.about.licenseRead') })),
+      hint(t('kit.about.warranty')),
+      parts.length ? hint(t('kit.about.closed', { parts: listFormat({ type: 'conjunction' }).format(parts) })) : null,
+      list.length ? el('ul', { class: 'kit-about-licence__links' }, ...list) : null);
   }
 
   /**
@@ -2591,6 +2726,14 @@ function shortcuts() {
     row(['/'], t('kit.about.keySearch')),
     row(['n'], t('kit.about.keyNew')),
     row(['Esc'], t('kit.about.keyClose')));
+}
+
+/**
+ * The source's address as About writes it: without its scheme, and a commit's full hash cut to its
+ * first 12 characters, which name it as well and fit a phone's width. The link keeps all of it.
+ */
+export function sourceText(url) {
+  return String(url || '').replace(/^https?:\/\//, '').replace(/\b([0-9a-f]{12})[0-9a-f]{28}\b/gi, '$1');
 }
 
 function fact(label, value, detail = '') {

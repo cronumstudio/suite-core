@@ -89,6 +89,7 @@ import { createLinks, linksSchema, registerLinksApi, linkTools } from './links.j
 import { createCalendar, registerCalendarApi, calendarTools, calendarModulesSchema, createCalendarChoices } from './calendar.js';
 import { createCalendarFeeds, registerCalendarFeedApi, calendarFeedsSchema } from './calendar-feed.js';
 import { createDay, registerDayApi, createDayNotices, dayNoticesSchema, DAY_PREFS } from './day.js';
+import { createSampleData, registerSampleDataApi, sampleDataSchema, sampleDataOption } from './sample-data.js';
 import { parseLegacyDomains, createLegacyDomains } from './legacy-domains.js';
 import { createPageHints } from './page-hints.js';
 import { combinePrefs } from './prefs.js';
@@ -181,9 +182,8 @@ export const HOST_MIGRATIONS = Object.freeze([
   {
     version: 6,
     name: 'first-answers',
-    // What each person answered the first time (options.firstQuestions): how they heard of the app
-    // (HEARD_FROM, or NULL), whether they have a channel, blog or newsletter (1, 0 or NULL) and its
-    // address. A row with every answer NULL: they skipped the questions. No row: never asked.
+    // What each person answered to two questions a host's first start once asked. Nothing asks them
+    // any more and migration 14 takes the table away: this stays as it ran, as every migration does.
     up: (d) => d.exec(`CREATE TABLE IF NOT EXISTS host_first_answers (
       user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       heard_from  TEXT,
@@ -227,13 +227,18 @@ export const HOST_MIGRATIONS = Object.freeze([
     // the person (audit of 6/11, sc-feat-1).
     up: (d) => d.exec('CREATE INDEX IF NOT EXISTS ix_host_day_notices_day ON host_day_notices (day)'),
   },
+  // Which example each person has and what it made in every module (sample-data.js), to take it away again.
+  { version: 13, name: 'sample-data', up: sampleDataSchema },
+  {
+    version: 14,
+    name: 'first-answers-gone',
+    // The first start's two questions are gone (how someone heard of the app, and whether they had
+    // a channel, blog or newsletter), and what was answered goes with them.
+    up: (d) => d.exec('DROP TABLE IF EXISTS host_first_answers'),
+  },
 ]);
 /** The looks of a host's pages (kit.css `data-look`): the suite's own, and Clean. */
 export const LOOKS = Object.freeze(['cronum', 'clean']);
-/** How someone heard of the app, as the first questions offer it (options.firstQuestions). */
-export const HEARD_FROM = Object.freeze(['reddit', 'social', 'friend', 'search', 'other']);
-/** The longest address of a channel kept from the first questions. */
-const CHANNEL_MAX = 300;
 /** Suite modules that are one object for the whole host: a module that uses one needs the host to have it. */
 const SHARED_MODULES = ['organizations', 'billing', 'push'];
 /** What a kind of group says (organizations.js): a module's and the host's must agree on each. */
@@ -716,11 +721,12 @@ function moduleListErrors(modules) {
  *   modules someone ticks (`/api/ai-instruction`, among its routes: `?lang=xx&modules=a,b` → { text }):
  *   Settings › Your AI then offers each agent's steps and that prompt (web/agents.js) instead of each
  *   module's instruction, folded
- * @param {boolean} [options.firstQuestions]  two questions the host's first start asks once, which
- *   can be skipped: how someone heard of the app (HEARD_FROM) and whether they have a channel, blog
- *   or newsletter. GET /api/modules says `first_questions: true` until they answer or skip
- *   (`PUT /api/me/first-answers`), and the admin sees the answers in the account's dialog
- *   (`GET /api/admin/users/:id/first-answers`). Without it, none of this
+ * @param {boolean|object} [options.sampleData]  an example to try the app with, from every module that
+ *   has one (`createModule().sampleData`, sample-data.js): Settings › Sample data adds it and takes it
+ *   away (`/api/me/sample-data`), and the host's own code has `suite.sampleData.seed(user, { example, locale })`.
+ *   `true` is one example; `{ examples: ['cafe', 'app'], words: 'samples.' }` several, the person
+ *   choosing one, named in the host's catalog (`samples.cafe.title`, `samples.cafe.hint`). Without
+ *   it, none of this
  * @param {boolean|object} [options.worker]  one service worker for the host and every module, at
  *   /sw.js with the scope `/` (host-worker.js): `true`, or `{ icon, badge }` for its notices (the
  *   host's icon without them). The host's /version and /js/app-version.js are then the whole
@@ -756,11 +762,13 @@ function moduleListErrors(modules) {
  */
 export async function createHost({
   config: product, modules = [], migrations = [], hooks = {}, publicDir = null, routes = null, framedModules = false, calendar = null, calendarFeed = false, day = null,
-  aiInstruction = null, firstQuestions = false, worker = null, version = '0.0.0', env = process.env, log = console.log, exitOnError = true, handleSignals = true, watchRoot = null,
-  pages = [], scopedSheets = false, liveAll = false, mcpOptions = null, doors = [], moduleHints = null,
+  aiInstruction = null, worker = null, version = '0.0.0', env = process.env, log = console.log, exitOnError = true, handleSignals = true, watchRoot = null,
+  pages = [], scopedSheets = false, liveAll = false, mcpOptions = null, doors = [], moduleHints = null, sampleData = false,
 }) {
   /** The modules that joined, in order: their hooks count from then on. */
   const joined = [];
+  /** The examples to try the app with (sample-data.js), read once: null without them. */
+  const samplesOption = sampleDataOption(sampleData);
   /** Links between the modules (links.js), made once every module is in; a module's view reaches it late. */
   let links = null;
   let suite = null;
@@ -925,7 +933,11 @@ export async function createHost({
     }
     if (errors.length) throw new SuiteConfigError(errors);
 
-    const moduleInstall = { ...install, baseUrl: `${install.baseUrl}/${entry.mount}` };
+    // Its About names the host's code, at the host's version: the host's commit pins the module's.
+    const moduleInstall = {
+      ...install, baseUrl: `${install.baseUrl}/${entry.mount}`,
+      about: { ...install.about, of: { id: config.app.id, version } },
+    };
     const moduleConfig = {
       ...config,
       app,
@@ -953,6 +965,8 @@ export async function createHost({
         ...(hostWorker ? { worker: '/sw.js' } : {}),
         // The host's daily summary: its page, and Settings' section of it in every module.
         ...(day ? { day } : {}),
+        // The host's example to try it with (sample-data.js): Settings › Sample data, in every module.
+        ...(samplesOption ? { sampleData: samplesOption } : {}),
         // The host's calendar: Settings › Calendar, with which modules show on it, in every module.
         ...(calendar ? { calendarModules: true } : {}),
         // The calendar's link for calendar apps: in that same section, under them.
@@ -975,6 +989,8 @@ export async function createHost({
     if (entitlements.errors.length) {
       throw new SuiteConfigError(entitlements.errors.map((e) => `${entry.mount}: the plan catalog (PLANS) has errors: ${e}`));
     }
+    // A limit of their plan someone runs into in this module counts in the root's figures by origin (origins.js).
+    if (suite.origins) entitlements.whenLimit(suite.origins.limitReached);
     // Two modules whose data lives in a table of the same name would write in each other's rows.
     const made = tablesMadeBy(ownMigrations, app.id) ?? [];
     const clashes = made.flatMap((table) => joined.filter((m) => Object.hasOwn(m.parts?.portable?.tables || {}, table))
@@ -1065,6 +1081,12 @@ export async function createHost({
       // So are the affiliates: their panel, /r/ and the admin's tab at the root (a page of a module
       // opened with ?codigo= still gets the cookie, from the host's own handle).
       affiliates: null,
+      // And the creators' invitations: their page at /i/ and the admin's at the root.
+      creatorInvitations: null,
+      // And the origins: an account is made at the root, and the admin reads them there. What is
+      // made in a module counts for them all the same (`made`, the root's).
+      origins: null,
+      made: suite.made ?? null,
       // Whose something is, in the module's words, with the host's one brake on deletion notices:
       // its email, its push and that brake as the module's suite has them when a notice goes.
       ownership: createOwnership({
@@ -1248,10 +1270,6 @@ export async function createHost({
       ...(calendar ? { calendar_shown: calendarShown } : {}),
       // And the daily summary's button, where the host has one: shown until they hide it.
       ...(day ? { day_shown: dayShown } : {}),
-      // Whether the first start still asks them its two questions: once, answered or skipped.
-      ...(firstQuestions && user ? {
-        first_questions: !suite.database.get('SELECT 1 AS asked FROM host_first_answers WHERE user_id = ?', user.id),
-      } : {}),
       chosen,
       // How the host's pages look for them, on every device (shell.js paints it).
       look: LOOKS.includes(look) ? look : LOOKS[0],
@@ -1315,6 +1333,14 @@ export async function createHost({
     modules: () => joined, uses, log, icon: (m) => mountedPath(m.mount, m.config.app.icon),
   }) : null;
 
+  // An example to try the app with, from every module that has one (sample-data.js): the host's
+  // Settings add it and take it away, and the host's own code reaches it as `suite.sampleData`.
+  const samples = samplesOption ? createSampleData({
+    database: suite.database, modules: () => joined, uses, links, examples: samplesOption.examples,
+    languages: config.app.languages, log,
+  }) : null;
+  if (samples) suite.sampleData = samples;
+
   // Tools reached on demand, when the host keeps some out of the list: each person may have them
   // all listed instead (Settings › Your AI). No row: on demand.
   const onDemand = mcpOptions?.onDemand && Object.values(mcpOptions.onDemand).some((names) => names?.length)
@@ -1357,6 +1383,8 @@ export async function createHost({
 
   const root = createApp({
     suite, publicDir, version, handleSignals: false, log, mcp, resolveDeviceAction,
+    // An account's usage in every module, for the administrator's connector (admin-mcp.js), as /admin's dialog shows it.
+    adminUsage: (user, { activity = true } = {}) => usageOf(user, { modules: joined, uses, entitlements: suite.entitlements, log, activity }),
     // `/` and its own folders (`/calendar/`); any other address of the root is a 404 page, not the
     // host's home with its files asked for at the wrong place (audit prod-9).
     clientRoutes: ['/'],
@@ -1370,6 +1398,8 @@ export async function createHost({
     // only its own keys.
     // With payments, when the founder's offer last came up on starting (billing.js).
     prefs: combinePrefs([...joined.map((m) => m.parts.prefs), day ? DAY_PREFS : null, suite.billing?.enabled ? FOUNDER_NOTICE_PREFS : null]),
+    // The first thing someone makes is made in a module (origins.js): the root's own routes note none.
+    firsts: false,
     routes: (api) => {
       api.get('/api/modules', async (ctx) => {
         const answer = modulesOf(ctx.user);
@@ -1399,6 +1429,7 @@ export async function createHost({
         });
       }
       if (daily) registerDayApi(api, { day: daily });
+      if (samples) registerSampleDataApi(api, { sampleData: samples });
       // Whether the calendar's button is on this person's rail: one choice for the whole host.
       if (calendar) {
         api.put('/api/me/calendar', async (ctx) => {
@@ -1473,36 +1504,6 @@ export async function createHost({
         suite.accounts.changed(ctx.user.id);
         sendJson(ctx.res, 200, modulesOf(ctx.user));
       });
-      // The first start's two questions (options.firstQuestions): answered, or skipped with nothing.
-      if (firstQuestions) {
-        api.put('/api/me/first-answers', async (ctx) => {
-          if (!ctx.user) throw unauthorized();
-          const body = await readJson(ctx.req);
-          const heard = body.heard_from ?? null;
-          if (heard !== null && !HEARD_FROM.includes(heard)) throw badRequest('field_invalid', { field: 'heard_from', options: [...HEARD_FROM] });
-          const has = body.has_channel ?? null;
-          if (has !== null && typeof has !== 'boolean') throw badRequest('field_invalid', { field: 'has_channel' });
-          const channel = typeof body.channel === 'string' ? body.channel.trim() : null;
-          if (channel && channel.length > CHANNEL_MAX) throw badRequest('field_too_long', { field: 'channel', max: CHANNEL_MAX });
-          suite.database.run(`INSERT INTO host_first_answers (user_id, heard_from, has_channel, channel, answered_at) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (user_id) DO UPDATE SET heard_from = excluded.heard_from, has_channel = excluded.has_channel,
-              channel = excluded.channel, answered_at = excluded.answered_at`,
-          ctx.user.id, heard, has === null ? null : Number(has), has === false ? null : channel || null, new Date().toISOString());
-          sendJson(ctx.res, 200, { first_questions: false });
-        });
-        if (config.modules.admin) {
-          api.get('/api/admin/users/:id/first-answers', (ctx) => {
-            if (!ctx.user) throw unauthorized();
-            if (ctx.user.role !== 'admin') throw forbidden('admin_only');
-            const user = suite.accounts.byId(int(ctx.params.id, { field: 'id', min: 1 }));
-            if (!user) throw notFound('user_not_found');
-            const row = suite.database.get('SELECT heard_from, has_channel, channel, answered_at FROM host_first_answers WHERE user_id = ?', user.id);
-            sendJson(ctx.res, 200, {
-              answers: row ? { ...row, has_channel: row.has_channel === null ? null : Boolean(row.has_channel) } : null,
-            });
-          });
-        }
-      }
       // The order of the modules on this person's rail, a phone's tabs and Settings: every module, once.
       api.put('/api/me/modules/order', async (ctx) => {
         if (!ctx.user) throw unauthorized();
@@ -1804,6 +1805,11 @@ export async function createHost({
       const user = suite.sessions.userFrom(req);
       if (!user) {
         sendJson(res, 401, { error: 'unauthorized' });
+        return undefined;
+      }
+      // Nothing of the modules before the terms are accepted (terms.js), as on every other route.
+      if (suite.terms?.blocks(user)) {
+        sendJson(res, 403, { error: 'terms_required' });
         return undefined;
       }
       liveStreams.subscribe(liveChannels(), req, res, user, { sessionToken: suite.sessions.tokenFrom(req) ?? null });

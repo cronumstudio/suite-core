@@ -10,8 +10,9 @@
 import crypto from 'node:crypto';
 import { WorkosUnavailable } from './workos.js';
 import { ensureColumn } from './migrate.js';
-import { sendJson, localPath, signInFlowCookies } from './http.js';
+import { HttpError, sendJson, localPath, signInFlowCookies, signedOutHere } from './http.js';
 import { safeEqual } from './crypto.js';
+import { answersWithAddress } from './terms.js';
 
 const METADATA_PATH = '/.well-known/oauth-protected-resource';
 const AS_METADATA_PATH = '/.well-known/oauth-authorization-server';
@@ -22,6 +23,14 @@ function redirect(res, target) {
   res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
   res.end();
 }
+
+/** `/auth/login?provider=`: the accounts elsewhere a sign-in may go straight to, as WorkOS names them. */
+const STRAIGHT_TO = Object.freeze({ __proto__: null, google: 'GoogleOAuth' });
+/** `/auth/login?hint=`: an email to start AuthKit's page with, or null when it isn't one. */
+const hintOf = (value) => {
+  const email = String(value ?? '').trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ? email : null;
+};
 
 /**
  * The `users` that `createWorkosAccounts` needs, made on the suite's accounts
@@ -225,6 +234,12 @@ function freeUsername(seed, taken) {
  *   and its name there. Signing in here sets it, once (`users.marked`), and `markAll` sets it for
  *   whoever signed in before; `otherApps(userId)` reads the names the others set, and
  *   `unmark(userId)` takes this app's off when the account here goes but the user there stays.
+ * @param {object} [options.origins]   where accounts come from (origins.js): what `/auth/login` says
+ *   of it (`src`, `via`) is held on the server under the sign-in's state (`hold`), never in its
+ *   cookie, and handed back at the callback (`take`), for the account made there
+ * @param {object} [options.terms]   the install's terms (terms.js): the box ticked in the kit's form,
+ *   posted to `/auth/login`, is held under the sign-in's state and recorded at the callback, and an
+ *   account that has yet to accept them goes to their page before anything else
  * @param {boolean} [options.mcp]   false when the app has no MCP: the OAuth metadata for AI
  *   clients isn't served, so its paths answer the app's JSON 404 and no client is sent to AuthKit
  *   for a connector that isn't there. Sign-in on the web is the same either way.
@@ -232,7 +247,7 @@ function freeUsername(seed, taken) {
 export function createWorkosAccounts({
   baseUrl, appName, workos, adminEmail = '', users, sessions, connections = null,
   secureCookies = false, stateCookie = 'suite_auth', pendingDeletion = null, mcp = true, mark = null, afterSignIn = null,
-  log = console.log,
+  origins = null, terms = null, log = console.log,
 }) {
   const BASE_URL = String(baseUrl).replace(/\/$/, '');
   const RESOURCE = `${BASE_URL}/mcp`;
@@ -508,16 +523,32 @@ export function createWorkosAccounts({
       // Back where sign-in began (`return`): a module installed on its own (`/notes/`) back in
       // its own app, not at `/`, which in Cronum Work is the whole of it.
       const back = Buffer.from(localPath(url.searchParams.get('return'))).toString('base64url');
+      // Where they come from (a link's tag, the site before), for an account made on the way back:
+      // held on the server under the state (origins.js), never in a cookie. The sign-in's cookie
+      // keeps only what the sign-in needs, so it stays a strictly necessary one.
+      origins?.hold(state, origins.pack(origins.fromLogin(req, url)));
+      // The box of the terms ticked in the kit's form beside «Create an account» (posted from this
+      // site's page, never a link): held on the server under the state too, and recorded on return.
+      if (terms && await terms.tickedAt(req)) terms.hold(state);
       flows.start(res, state, `${state}.${verifier}.${back}`);
-      redirect(res, workos.signInUrl({
+      const target = workos.signInUrl({
         redirectUri: `${BASE_URL}/auth/callback`,
         state,
         challenge: pkceChallenge,
         signUp: url.searchParams.get('signup') === '1',
         // The device connect page asks for it (device-pages.js), to sign in as someone else, and the
-        // admin panel, for an admin who must sign in again (workos-security.js confirmAdmin).
-        fresh: url.searchParams.get('prompt') === 'login',
-      }));
+        // admin panel, for an admin who must sign in again (workos-security.js confirmAdmin). And
+        // after someone signed out in this browser (http.js SIGNED_OUT_COOKIE): AuthKit asks who it
+        // is, rather than letting in whoever it still remembers.
+        fresh: url.searchParams.get('prompt') === 'login' || signedOutHere(req),
+        // Straight to Google rather than AuthKit's page (a creator's invitation's «or with Google»).
+        ...(STRAIGHT_TO[url.searchParams.get('provider')] ? { provider: STRAIGHT_TO[url.searchParams.get('provider')] } : {}),
+        // AuthKit's page with their email already written (an invitation to an email that has a login).
+        ...(hintOf(url.searchParams.get('hint')) ? { loginHint: hintOf(url.searchParams.get('hint')) } : {}),
+      });
+      // The kit's sign-up posts its box of the terms and opens the address itself (terms.js).
+      if (answersWithAddress(req)) sendJson(res, 200, { location: target });
+      else redirect(res, target);
       return true;
     }
 
@@ -534,6 +565,8 @@ export function createWorkosAccounts({
       }
       try {
         const { account, sessionId, method, authTime } = await workos.exchangeCode({ code, verifier });
+        origins?.arriving(req, origins.take(state));
+        const ticked = terms?.take(state) ?? false;
         const user = await localUser(account);
         // Its owner asked to delete it: no session, the offer to take it back.
         if (user.disabled_at && user.delete_after && pendingDeletion) {
@@ -552,7 +585,9 @@ export function createWorkosAccounts({
         sessions.open(res, user.id, { workosSessionId: sessionId, req, authTime });
         const target = localPath(Buffer.from(back || '', 'base64url').toString('utf8') || '/');
         // A phone's connect page that sent here: straight back to it, not by `/` (device-pages.js).
-        redirect(res, (target === '/' && afterSignIn?.(req, res)) || target);
+        const next = (target === '/' && afterSignIn?.(req, res)) || target;
+        // The terms first, for an account that has yet to accept them (terms.js), then on to the same place.
+        redirect(res, terms ? terms.afterSignIn(user.id, { ticked, req, next }) : next);
       } catch (err) {
         log(`[workos] sign-in could not be completed: ${err.message}`);
         redirect(res, `/?auth_error=${err instanceof WorkosUnavailable ? 'unavailable' : 'failed'}`);
@@ -587,6 +622,52 @@ export function createWorkosAccounts({
   }
 
   /**
+   * A sign-in with a password typed on a page of this app, not AuthKit's: a creator's invitation,
+   * which has just made their login (creator-invitations.js). The password grant at WorkOS, then the
+   * same as a return from AuthKit: the account here (made now if it isn't yet, with the request's
+   * hooks: its origin, a code's link), how they signed in, this app's mark, and the session.
+   * → `{ user }` signed in; `{ user: null, step }` when WorkOS wants one more step first (a second
+   * factor), which only AuthKit's page takes, so no session is opened (with `pendingToken` when the
+   * step is the email's code, which signInWithEmailCode takes); 401 `bad_credentials` for a
+   * password that isn't theirs, 403 `account_disabled` for an account that is.
+   * @throws {WorkosUnavailable}
+   */
+  async function signInWithPassword(req, res, { email, password, ip = null }) {
+    const answer = await workos.authenticateWithPassword({
+      email, password, ip, userAgent: String(req?.headers?.['user-agent'] || '').slice(0, 400) || null,
+    });
+    if (answer.step) return { user: null, step: answer.step, pendingToken: answer.pendingToken ?? null };
+    if (!answer.account) throw new HttpError(401, 'bad_credentials');
+    return openFrom(req, res, answer);
+  }
+
+  /**
+   * The code WorkOS mailed to confirm the email, after signInWithPassword's `email_verification_required`:
+   * the email confirmed (and so kept on the account here), and the session, as signInWithPassword
+   * opens it. → `{ user }`; `{ user: null, refused }` for a wrong or old code; `{ user: null, step }`
+   * when WorkOS wants yet another step (AuthKit's page then).
+   * @throws {WorkosUnavailable}
+   */
+  async function signInWithEmailCode(req, res, { code, pendingToken, ip = null }) {
+    const answer = await workos.authenticateWithEmailCode({
+      code, pendingToken, ip, userAgent: String(req?.headers?.['user-agent'] || '').slice(0, 400) || null,
+    });
+    if (answer.step) return { user: null, step: answer.step };
+    if (!answer.account) return { user: null, refused: answer.refused || 'refused' };
+    return openFrom(req, res, answer);
+  }
+
+  async function openFrom(req, res, answer) {
+    const { account, sessionId, method, authTime } = answer;
+    const user = await localUser(account);
+    if (user.disabled_at) throw new HttpError(403, 'account_disabled');
+    users.signedIn?.(user, account, method);
+    markOnce(account.id);
+    sessions.open(res, user.id, { workosSessionId: sessionId, req, authTime });
+    return { user };
+  }
+
+  /**
    * The person goes at WorkOS too, when the account here is deleted and the
    * login goes with it (config.accounts.sharedIdentity, account-deletion.js).
    */
@@ -596,7 +677,7 @@ export function createWorkosAccounts({
   }
 
   return {
-    id: 'workos', name: 'WorkOS', handle, userFromToken, challenge, localUser,
+    id: 'workos', name: 'WorkOS', handle, userFromToken, challenge, localUser, signInWithPassword, signInWithEmailCode,
     ...(users.workosIdOf ? { connectionsOf, revokeConnection, revokeAllConnections, deleteIdentity } : {}),
     ...(mark && users.workosIdOf ? { markAll, otherApps, unmark } : {}),
     signOutUrl: workos.signOutUrl, revokeSession: workos.revokeSession,

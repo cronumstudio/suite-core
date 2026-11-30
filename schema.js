@@ -22,7 +22,9 @@ import { organizationsSchema } from './organizations.js';
 import { auditSchema, auditActionSchema } from './audit.js';
 import { tokensSchema } from './tokens.js';
 import { billingSchema, billingPendingSchema, billingEndingSchema } from './billing.js';
-import { affiliatesSchema } from './affiliates.js';
+import { affiliatesSchema, affiliateSettingsSchema } from './affiliates.js';
+import { creatorInvitationsSchema } from './creator-invitations.js';
+import { originsSchema, originFiguresSchema } from './origins.js';
 import { OAUTH_SCHEMA } from './oauth.js';
 import { accountTokensSchema } from './account-mail.js';
 import { twoFactorSchema } from './two-factor.js';
@@ -34,6 +36,8 @@ import { deviceTokensSchema, deviceWebSessionsSchema } from './devices.js';
 import { devicePushTokensSchema, deviceRemindersSchema } from './native-push.js';
 import { strangerInvitesSchema, strangerInvitesKeepSchema } from './stranger-invites.js';
 import { adminNoticesSchema } from './admin-notices.js';
+import { adminMcpSchema } from './admin-mcp.js';
+import { termsSchema } from './terms.js';
 
 /** Migration 33: `email = ? COLLATE NOCASE` on users read the whole table (audit sc-data-25). */
 function usersEmailSchema(d) {
@@ -116,4 +120,16 @@ export const SUITE_MIGRATIONS = Object.freeze([
   { version: 34, name: 'admin-notice-events', up: adminNoticesSchema },
   // The affiliates' codes, who brought whom, their commissions, payouts and months to give (affiliates.js).
   { version: 35, name: 'affiliates', up: affiliatesSchema },
+  // The administrator's connector: its authorization server's tables and the test accounts it made (admin-mcp.js).
+  { version: 36, name: 'admin-mcp', up: adminMcpSchema },
+  // Creators invited before they have an account, and the hash of each email once that is over (creator-invitations.js).
+  { version: 37, name: 'creator-invitations', up: creatorInvitationsSchema },
+  // Where each account came from, and each payment with the origin its account had (origins.js).
+  { version: 38, name: 'account-origins', up: originsSchema },
+  // What an account did for the first time, and the visits a site tells of, a number per day (origins.js).
+  { version: 39, name: 'origin-figures', up: originFiguresSchema },
+  // What Admin sets of the affiliates program: the creators' default reward (affiliates.js).
+  { version: 40, name: 'affiliate-settings', up: affiliateSettingsSchema },
+  // Whether an account must accept the install's terms, and when it did and which version (terms.js).
+  { version: 41, name: 'terms-acceptance', up: termsSchema },
 ]);

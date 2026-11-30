@@ -49,6 +49,9 @@ import {
 } from './billing.js';
 import { billingProviderOf, storeProviderOf } from './providers.js';
 import { createAffiliates, registerAffiliatesApi } from './affiliates.js';
+import { createCreatorInvitations, registerCreatorInvitationsApi, INVITATION_PATH } from './creator-invitations.js';
+import { createOrigins, registerOriginsApi } from './origins.js';
+import { createTerms, registerTermsApi, TERMS_PATH, OPEN_ROUTES as TERMS_OPEN_ROUTES } from './terms.js';
 import { createStoreBilling, registerStoreApi } from './stores.js';
 import { createWorkosClient, WorkosUnavailable } from './workos.js';
 import { createWorkosAccounts, workosUsers, workosConnections } from './workos-accounts.js';
@@ -64,12 +67,13 @@ import { createOwnership, createGoneBrake } from './ownership.js';
 import { inZoneOf } from './time.js';
 import { createAlerts } from './alerts.js';
 import { createAdminNotices, registerAdminNoticesApi } from './admin-notices.js';
-import { cloudflareCountry } from './http.js';
+import { cloudflareCountry, clientIp, conflict } from './http.js';
 import { createAccountMail } from './account-mail.js';
 import { createAccountDeletion, deletionTicket } from './account-deletion.js';
 import { createTexts } from './i18n.js';
 import { createOAuthServer } from './oauth.js';
 import { brandedPage } from './oauth-page.js';
+import { createAdminMcp, registerAdminMcpApi, localConfirmation } from './admin-mcp.js';
 import { brandedAdmin } from './brand.js';
 import { brandedNotFound } from './brand.js';
 import { createTwoFactor } from './two-factor.js';
@@ -95,6 +99,7 @@ import { staticFile } from './http.js';
 import { fingerprint } from './host-worker.js';
 import { createAppLinks } from './app-links.js';
 import { SUITE_CATALOGS, mergeCatalogs, CATALOG_FALLBACK } from './i18n.js';
+import { aboutAnswer } from './about.js';
 
 const HOUR = 3600 * 1000;
 /** The suite's browser code, served at /suite/. */
@@ -176,6 +181,10 @@ export function createSuite({
   });
   const tokens = createTokens({ database, prefix: config.tokens.prefix });
   const audit = createAudit({ database, trustProxy: install.trustProxy });
+  // The install's terms, accepted once by every account made from now on (terms.js): marked as it
+  // is made, whether the install links its pages yet or not; asked only while it does.
+  const terms = createTerms({ database, settings: install.terms ?? null, audit, baseUrl: install.baseUrl, log });
+  accounts.whenCreated(terms.noteCreated);
   // An app on a phone, with modules.devices: its token is its own kind, which no route of the suite
   // takes, except, with stores.devices, the store routes and the overview (stores.js).
   const devices = config.modules.devices ? createDevices({
@@ -334,6 +343,23 @@ export function createSuite({
     accounts.whenCreated(affiliates.attributeLink);
     accounts.whenRemoved((userId) => affiliates.forget(userId));
   }
+  // Where each account came from, and each payment with its account's origin (origins.js): what the
+  // sign-in carried is written when the account is made, and payments are noted as they arrive, the
+  // web's with what was charged and the stores' with their product's listed amount.
+  const origins = config.modules.origins ? createOrigins({
+    database, baseUrl: install.baseUrl, ownHosts: [install.workos?.authkitDomain, install.oidc?.issuer].filter(Boolean),
+    products: config.products || {}, storeProducts: config.stores?.products || {},
+    appCookie: config.devices?.connectPage ? `${config.app.id.replace(/-/g, '_')}_connect` : null, log,
+  }) : null;
+  if (origins) {
+    accounts.whenCreated(origins.noteCreated);
+    accounts.whenRemoved((userId) => origins.forget(userId));
+    billing?.whenPaid((paid) => origins.paid(paid, { provider: billing.provider }));
+    billing?.whenRefunded((refund) => origins.refunded(refund, { provider: billing.provider }));
+    stores?.whenApplied(origins.applied);
+    // A limit of its plan an account runs into, once each (a host tells of its modules' too).
+    entitlements.whenLimit(origins.limitReached);
+  }
   // An account that goes lets go of its links, subscriptions and grants here, never of its login.
   if (config.billing?.forgetOnRemove && (billing || stores)) {
     accounts.whenRemoved((userId) => {
@@ -383,6 +409,8 @@ export function createSuite({
     // Without an MCP, AI clients find no OAuth metadata to follow.
     mcp: config.modules.mcp,
     afterSignIn: connectAfterSignIn({ config, sessions }),
+    origins,
+    terms,
     sessions: {
       open: (res, userId, { workosSessionId, req = null, authTime = null }) => {
         freshSignIns.note(sessions.open(userId, { req, res, idpSessionId: workosSessionId }), authTime);
@@ -402,6 +430,8 @@ export function createSuite({
     stateCookie: `${config.app.id.replace(/-/g, '_')}_oidc`,
     pendingDeletion: (user) => deletionTicket(sessions.sign, user.id),
     afterSignIn: connectAfterSignIn({ config, sessions }),
+    origins,
+    terms,
     sessions: {
       open: (res, userId, { idpSessionId, req = null }) => {
         sessions.open(userId, { req, res, idpSessionId });
@@ -517,6 +547,8 @@ export function createSuite({
     database, texts, mailer, sign: sessions.sign, appName: config.app.name, baseUrl: install.baseUrl,
     countryOf: behindCloudflare ? (req) => cloudflareCountry(req, { trustProxy: install.trustProxy }) : null,
     planName: (id) => entitlements.describe().plans.find((p) => p?.id === id)?.name ?? id,
+    // Where the day's new accounts came from, for the daily summary (origins.js).
+    originsSince: origins ? (from, to) => origins.topSince(from, to) : null,
     log: (line) => log(`${tag} ${line}`),
   }) : null;
   if (notices) {
@@ -680,10 +712,69 @@ export function createSuite({
   // every module's (audit sc-data-22), so four modules don't make four limits and four notices.
   const shareBrake = createShareBrake({ offersPerHour: SUITE_OFFERS_PER_HOUR });
   const goneBrake = createGoneBrake();
+  // Creators invited before they have an account (creator-invitations.js), with the affiliates and
+  // `affiliates.invitations`. Their page makes the login with a password where this install may:
+  // its own passwords, or WorkOS where it owns the logins (accounts.adminIdentity); elsewhere (OIDC)
+  // they sign in at the provider and come back.
+  const workosLogins = workos && workosClient && config.accounts.adminIdentity === true;
+  const invitationMark = config.accounts.sharedIdentity ? identityMark(config.app) : null;
+  const creatorInvitations = affiliates && config.affiliates.invitations ? createCreatorInvitations({
+    database, affiliates, accounts, entitlements, billing, audit, sign: sessions.sign, config: config.affiliates.invitations,
+    // Where accounts come from, when the install keeps it (origins.js): read when an account is made.
+    origins: () => made?.origins ?? null,
+    baseUrl: install.baseUrl, passwordMin: config.accounts.minPasswordLength, log,
+    sampleData: () => made?.sampleData ?? null,
+    signUp: workosLogins ? async ({ email, password, name, verified = false, locale, req, res }) => {
+      // The login with this app's mark, its email confirmed when the invitation named it (its link
+      // reached that inbox); one they wrote themselves WorkOS confirms with a code, on AuthKit's page.
+      const done = await workosClient.createUser({
+        email, password, firstName: name, emailVerified: Boolean(verified), metadata: invitationMark ? { [invitationMark.key]: invitationMark.name } : null,
+      });
+      if (done.refused) {
+        if (await workosClient.userByEmail(email)) throw conflict('account_exists');
+        throw badRequest('password_rejected', { n: config.accounts.minPasswordLength, detail: done.refused });
+      }
+      // Signed in as a return from AuthKit would. With one more step to take (a second factor), or a
+      // grant WorkOS refused all the same, the account here and its invitation, and AuthKit's page
+      // for the rest: the login is made, and what it is given must not wait on that.
+      let signed = { user: null };
+      try {
+        signed = await workos.signInWithPassword(req, res, { email, password, ip: clientIp(req, { trustProxy: install.trustProxy }) });
+      } catch (err) {
+        if (err instanceof WorkosUnavailable || err?.status === 403) throw err;
+        log(`${tag} a creator's new login could not sign in here at once (${err?.code || err?.message || err}): AuthKit's page next`);
+      }
+      const user = signed.user ?? await workos.localUser(done.user);
+      if (locale && !user.locale) accounts.update(user.id, { locale });
+      // An email they wrote themselves: WorkOS has mailed a code, which the invitation's page asks
+      // for (confirmEmail), not AuthKit's, where a session of someone else's could answer instead.
+      const pending = !signed.user && signed.step === 'email_verification_required' ? signed.pendingToken ?? null : null;
+      return { user: accounts.byId(user.id), signedIn: Boolean(signed.user), pending };
+    } : install.authProvider === 'local' ? async ({ email, password, name, verified = false, locale, req, res }) => {
+      const user = accounts.create({
+        username: accounts.freeUsername(email), displayName: name ?? undefined, password, email, role: 'user', locale,
+        emailVerified: Boolean(verified),
+      });
+      sessions.open(user.id, { req, res });
+      accounts.signedIn(user.id);
+      audit.record({ action: 'auth.login', actor: user, req, meta: { invited: true } });
+      return { user: accounts.byId(user.id), signedIn: true };
+    } : null,
+    confirmEmail: workosLogins ? ({ pendingToken, code, req, res }) => workos.signInWithEmailCode(req, res, {
+      code, pendingToken, ip: clientIp(req, { trustProxy: install.trustProxy }),
+    }) : null,
+    taken: workos && workosClient ? async (email) => ((await workosClient.userByEmail(email)) ? 'provider' : null) : async () => null,
+    signInUrl: idp ? (back, { provider = null, hint = null, src = null } = {}) => `/auth/login?${new URLSearchParams({
+      return: back, ...(provider ? { provider } : {}), ...(hint ? { hint } : {}), ...(src ? { src } : {}),
+    })}` : null,
+  }) : null;
+  if (creatorInvitations) accounts.whenRemoved((userId) => creatorInvitations.forget(userId));
   made = {
     config, database, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, uploads, texts, entitlements,
     organizations, billing, workos, oidc, idp, oauth, mailer, accountMail, ensureAdmin, purge, authenticateToken,
-    shareMail, shareBrake, goneBrake, affiliates,
+    shareMail, shareBrake, goneBrake, affiliates, creatorInvitations, origins, terms,
+    // The first thing someone creates, noted once for the figures by origin; null without them.
+    made: origins?.made ?? null,
     /**
      * Whose something is (ownership.js), made once: its refusals, its notices of something deleted in
      * the person's language, and the hand-over of what someone leaving shared (audit ownership-20).
@@ -764,6 +855,9 @@ export function clientTexts(flat) {
  * @param {object} options.suite          from createSuite()
  * @param {string} [options.publicDir]    the app's static files (index.html, js/, i18n/…)
  * @param {object|Function} [options.routes]  the app's router, or (router) => { … } to fill one
+ * @param {boolean} [options.firsts]  whether what the app's own routes create (a 201) is noted as the
+ *   first thing someone made, where the app keeps origins (origins.js). A host's root says false:
+ *   there it is what is made in its modules that counts, not a link or a message at the root
  * @param {boolean} [options.zonedRoutes]  each of the app's own routes runs in the time zone of
  *   whoever asks (time.js inZoneOf), as its tools do: `todayFor()` and the date parsers read their
  *   day. The suite's routes are left as they are. A host passes its module's (`createModule().zonedRoutes`)
@@ -852,7 +946,7 @@ export function createApp({
   clientRoutes = null,
   version = '0.0.0', watchRoot = null, handleSignals = true, log = console.log, portable = null,
   sweep = null, offersMcp = null, frames = 'none', embeds = [],
-  deviceActions = null, resolveDeviceAction = null, storage = null, billingReturn = null,
+  deviceActions = null, resolveDeviceAction = null, storage = null, billingReturn = null, adminUsage = null, firsts = true,
 }) {
   const {
     config, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, texts, entitlements, organizations,
@@ -881,10 +975,15 @@ export function createApp({
     : () => Boolean(offersMcp ?? (mcp && config.modules.mcp));
 
   const api = createRouter();
+  // The code that runs is the product's: in a host, the host's (its commit pins every module's).
+  const about = {
+    answer: aboutAnswer(install.about, install.about?.of ?? { id: config.app.id, version }),
+    signupUrl: install.about?.signupUrl ?? null,
+  };
   registerAuthApi(api, {
     accounts, sessions, limiter, audit, idp, serializeUser: serialize, signup: config.accounts.signup,
     mail: mailer.provider !== 'log', passwordMin: config.accounts.minPasswordLength, twoFactor, deletion,
-    database: suite.database,
+    database: suite.database, about, terms: suite.terms ?? null,
     app: {
       id: config.app.id, name: config.app.name, languages: config.app.languages,
       modules: {
@@ -895,8 +994,14 @@ export function createApp({
         ...(suite.notices && config.modules.admin ? { notices: true } : {}),
         // With payments, /admin › Affiliates (affiliates.js), whether the program is on or not.
         ...(suite.affiliates && config.modules.admin ? { affiliates: true } : {}),
+        // And its creators' invitations (creator-invitations.js), with affiliates.invitations.
+        ...(suite.creatorInvitations && config.modules.admin ? { creator_invitations: true } : {}),
+        // With origins kept, /admin › Origins (origins.js).
+        ...(suite.origins && config.modules.admin ? { origins: true } : {}),
         // The program on: Settings links to the person's panel (/afiliados), on the web only.
         ...(suite.affiliates?.enabled ? { recommend: true } : {}),
+        // The administrator's connector (admin-mcp.js): /admin › Connector.
+        ...(config.modules.adminMcp && config.modules.admin && audit ? { adminMcp: true } : {}),
         // Read each time the config is sent: a host's module learns late whether the host has one.
         get mcp() { return offersConnector(); },
       },
@@ -908,9 +1013,12 @@ export function createApp({
       ...(portability ? { imports: { max_bytes: portability.max.upload.account } } : {}),
     },
   });
+  // The page of the terms (terms.js): what it must accept, and accepting them. Off, it says nothing is asked.
+  if (suite.terms) registerTermsApi(api, { terms: suite.terms, accounts, serializeUser: serialize });
   if (install.authProvider === 'local') {
     registerAccountMailApi(api, {
       accountMail, sessions, accounts, serializeUser: serialize, admin: config.modules.admin, twoFactor,
+      terms: suite.terms ?? null,
     });
   }
   // The account and its preferences, the same in every module that says what its preferences are.
@@ -957,6 +1065,61 @@ export function createApp({
   if (config.modules.admin && suite.notices) registerAdminNoticesApi(api, { notices: suite.notices, audit });
   // The affiliate's own panel and, for the admin, every code (affiliates.js).
   if (suite.affiliates) registerAffiliatesApi(api, { affiliates: suite.affiliates, audit, admin: config.modules.admin });
+  // A creator's invitation: its page's routes, by its token, and the admin's (creator-invitations.js).
+  if (suite.creatorInvitations) {
+    registerCreatorInvitationsApi(api, {
+      invitations: suite.creatorInvitations, limiter, baseUrl: install.baseUrl, admin: config.modules.admin,
+    });
+  }
+  // The administrator's connector (admin-mcp.js, modules.adminMcp): an MCP of its own at /admin/mcp,
+  // with an authorization server that only an administrator may say yes to, after confirming who
+  // they are again: with WorkOS, their password (and code) at WorkOS or a sign-in again, as /admin
+  // asks before changing someone's identity; with passwords here, theirs.
+  const adminMcp = config.modules.adminMcp && config.modules.admin && audit ? createAdminMcp({
+    database: suite.database, baseUrl: install.baseUrl, appName: config.app.name, version,
+    accounts, entitlements, audit, sessions, limiter,
+    confirm: workosSecurity?.confirmAdmin && workosSecurity.reauthKind ? {
+      ask: (user) => workosSecurity.reauthKind(user),
+      confirm: (req, user, form) => workosSecurity.confirmAdmin({ req, user, sessionToken: sessions.tokenFrom(req) },
+        { admin_password: form.get('admin_password'), admin_code: form.get('admin_code') }),
+      again: (back) => `/auth/login?prompt=login&return=${encodeURIComponent(back)}`,
+    } : localConfirmation({ limiter, twoFactor: localPasswords ? twoFactor : null }),
+    affiliates: suite.affiliates ?? null, creatorInvitations: suite.creatorInvitations ?? null, usageFor: adminUsage, devices: suite.devices ?? null,
+    overview: billing?.enabled || suite.stores?.enabled
+      ? (user) => billingOverview(user, { instances: [billing, suite.stores], entitlements, organizations }) : null,
+    sharedLogin: config.accounts.sharedIdentity ? suite.idp : null,
+    testEmails: install.adminMcpTestEmails,
+    screens: {
+      texts, page: brandedPage(config.app), allowPrivateCimd: install.cimdAllowPrivateHosts,
+      // Signing in on its screen is the app's: a password here, else the provider's page and back.
+      login: localPasswords ? (username, password) => accounts.verify(username, password, { signIn: false }) : null,
+      openSession: (res, userId, { req = null } = {}) => { sessions.open(userId, { req, res }); accounts.signedIn(userId); },
+      externalSignIn: idp ? { name: config.app.name, url: (back) => `/auth/login?return=${encodeURIComponent(back)}` } : null,
+      secondStep: localPasswords && twoFactor ? {
+        required: (user) => twoFactor.isEnabled(user.id),
+        challengeFor: twoFactor.challengeFor,
+        userOf: (challenge) => {
+          const user = accounts.byId(twoFactor.readChallenge(challenge));
+          return user && !user.disabled_at ? user : null;
+        },
+        pass: twoFactor.pass,
+      } : null,
+    },
+    errorSentence: (code, extra = {}) => {
+      const { t } = texts({ headers: { 'accept-language': 'en' } });
+      const sentence = t(`errors.${code}`, { ...extra, ...(extra.field ? { field: t(`fields.${extra.field}`) } : {}) });
+      return sentence === `errors.${code}` ? null : sentence;
+    },
+    log,
+  }) : null;
+  if (adminMcp) {
+    accounts.whenRemoved((userId) => adminMcp.forget(userId));
+    registerAdminMcpApi(api, { adminMcp, audit });
+  }
+  // An account's origin and its payments, for the admin's panel (origins.js).
+  if (suite.origins && config.modules.admin) {
+    registerOriginsApi(api, { origins: suite.origins, accounts, visitsToken: install.originVisitsToken });
+  }
   if (organizations) registerOrganizationsApi(api, { organizations, audit, baseUrl: install.baseUrl });
   if (push) {
     registerPushApi(api, {
@@ -1041,11 +1204,20 @@ export function createApp({
     const declared = entitlements.describe().features;
     if (declared['mcp.calls_per_week']) {
       const week = entitlements.countWeekly(user, 'mcp.calls_per_week');
+      if (week.allowed) suite.origins?.usedMcp(user);
+      else entitlements.limitReached(user, 'mcp.calls_per_week');
       return week.allowed || weeklyLimitText(week, config.app.name);
     }
-    if (!declared['mcp.calls_per_day']) return true;
+    if (!declared['mcp.calls_per_day']) {
+      suite.origins?.usedMcp(user);
+      return true;
+    }
     const day = entitlements.countDaily(user, 'mcp.calls_per_day');
-    if (day.allowed) return true;
+    if (day.allowed) {
+      suite.origins?.usedMcp(user);
+      return true;
+    }
+    entitlements.limitReached(user, 'mcp.calls_per_day');
     return dailyLimitText(day, config.app.name);
   };
 
@@ -1155,7 +1327,11 @@ export function createApp({
 
   /** The route of a request among the suite's and the app's, or what to answer. */
   function route(method, pathname) {
-    const found = [api, appApi].map((router) => router?.match(method, pathname)).filter(Boolean);
+    // `own`: a route of the app's own, not one of the suite's (what it creates is the person's work).
+    const found = [[api, false], [appApi, true]].map(([router, own]) => {
+      const match = router?.match(method, pathname);
+      return match ? { ...match, own } : null;
+    }).filter(Boolean);
     const exact = found.find((m) => m.handler);
     if (exact) return exact;
     if (!found.length) return null;
@@ -1234,6 +1410,9 @@ export function createApp({
         sendJson(res, 200, mcpServer.info(install.baseUrl));
         return;
       }
+      // The administrator's connector and its authorization server (admin-mcp.js): before the
+      // identity provider's and the app's own OAuth, which would take its addresses for theirs.
+      if (adminMcp && await adminMcp.handle(req, res, url)) return;
 
       if (pathname.startsWith('/api/')) {
         const match = route(req.method, pathname);
@@ -1254,15 +1433,39 @@ export function createApp({
           sessionToken: sessions.tokenFrom(req),
           baseUrl: install.baseUrl,
         };
+        // An account made since the install asks for its terms, that has not accepted them yet: in
+        // the browser, only the page of the terms, until it does (terms.js). The kit goes there.
+        if (ctx.user && suite.terms?.blocks(ctx.user) && !TERMS_OPEN_ROUTES.includes(pathname)) {
+          sendJson(res, 403, { error: 'terms_required' });
+          return;
+        }
         // A write with an Idempotency-Key runs once; the same key again gets the same answer. Not one
         // whose answer is a secret shown once (answeredOnce: a token, a two-step secret, recovery codes,
         // an invitation's link): it is never kept in clear, and the same key runs the route again.
         // Nor one that keys its writes itself, for an account it finds on its own (keyedByRoute).
         const replayable = suite.idempotency && !match.handler.answeredOnce && !match.handler.keyedByRoute;
         await (replayable ? suite.idempotency.run(ctx, () => match.handler(ctx)) : match.handler(ctx));
+        // The first thing someone creates here, for the figures by origin (origins.js): a route of
+        // the app's own that answered them 201. Not the suite's routes (a token, a device, an
+        // account the admin makes are no work of theirs), nor a host's root (`firsts: false`).
+        // Noted once an account, and never a reason for the answer to fail.
+        if (firsts && suite.made && match.own && res.statusCode === 201 && ctx.user) suite.made(ctx.user);
         return;
       }
 
+      // The page of the terms, for an account that has yet to accept them (terms.js); with none to
+      // accept, the app's own page.
+      if (pathname === TERMS_PATH && ['GET', 'HEAD'].includes(req.method)) {
+        if (!suite.terms?.on) {
+          res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        const page = brandedAdmin(fs.readFileSync(path.join(WEB_DIR, 'terms.html'), 'utf8'), config.app);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+        res.end(req.method === 'HEAD' ? undefined : page);
+        return;
+      }
       if (idp && await idp.handle(req, res, url)) return;
       if (oauth && await oauth.handle(req, res, url)) return;
 
@@ -1275,7 +1478,9 @@ export function createApp({
       // Which app on a phone may open the site's links (suite.config.js `appLinks`): asked by the
       // phone with no session and followed by no redirect, so answered here, before any page.
       if (appLinks(req, res, pathname)) return;
-      if (pathname === '/.well-known/security.txt' && ['GET', 'HEAD'].includes(req.method)) {
+      // Only where the install names someone to write to (SECURITY_CONTACT or ADMIN_EMAIL): else
+      // the plain not_found below, never somebody else's address.
+      if (pathname === '/.well-known/security.txt' && install.securityContact && ['GET', 'HEAD'].includes(req.method)) {
         const body = securityTxt({ contact: install.securityContact, baseUrl: install.baseUrl });
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
         res.end(req.method === 'HEAD' ? undefined : body);
@@ -1305,6 +1510,16 @@ export function createApp({
       if (suite.affiliates && (pathname === '/afiliados' || pathname === '/afiliados/')) {
         const page = brandedAdmin(fs.readFileSync(path.join(WEB_DIR, 'affiliates.html'), 'utf8'), config.app);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(req.method === 'HEAD' ? undefined : page);
+        return;
+      }
+      // A creator's invitation (`/i/<token>`): its one page, in the app's clothes. What it shows is the
+      // API's answer for the token, so a link that is no longer valid gets the page that says so.
+      if (suite.creatorInvitations && pathname.startsWith(INVITATION_PATH) && /^\/i\/[^/]+$/.test(pathname)) {
+        const page = brandedAdmin(fs.readFileSync(path.join(WEB_DIR, 'creator-invitation.html'), 'utf8'), config.app);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
+        });
         res.end(req.method === 'HEAD' ? undefined : page);
         return;
       }
@@ -1390,7 +1605,7 @@ export function createApp({
   function listen() {
     alerts.setVersion(version);
     suite.ensureAdmin();
-    startSuiteJobs(suite, { purge: () => { suite.purge(); portability?.purge(); }, timers, failed, safely });
+    startSuiteJobs(suite, { purge: () => { suite.purge(); portability?.purge(); adminMcp?.purge(); }, timers, failed, safely });
     if (sweep) {
       // What a plan keeps for a while only (entitlements.cutoff): the app's own sweep, a minute
       // after the start so a start is never slowed by it, and then with the clean-ups.

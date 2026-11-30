@@ -101,7 +101,7 @@ async function otherAppsOf(idp, userId) {
 
 export function registerAuthApi(router, {
   accounts, sessions, limiter, audit = null, idp = null, serializeUser, signup = 'admin', app = null,
-  mail = true, passwordMin = null, twoFactor = null, deletion = null, database = null,
+  mail = true, passwordMin = null, twoFactor = null, deletion = null, database = null, about = null, terms = null,
 }) {
   /** Before signing in: the sign-in screen has to know what to show. */
   router.get('/api/auth/config', (ctx) => {
@@ -116,12 +116,18 @@ export function registerAuthApi(router, {
     // for the suite's own pages (the admin panel).
     // `deletion_days`: how long an account someone deletes waits before it goes; `deletion_identity`,
     // that its login is shared with other apps and goes with it only as the person decides.
+    // `about`: the code that runs, its licence and whoever runs it, for Settings › About (about.js);
+    // `signup_url`: where a public page invites whoever opens it to start their own, or null.
+    // `terms`: the install's terms and privacy policy, which a new account accepts (terms.js), with
+    // their version; absent when the install links neither.
     sendJson(ctx.res, 200, {
       provider: idp?.id ?? 'local', name: idp?.name ?? null, signup: idp ? null : signup,
       mail: Boolean(mail), password_min: idp && idp.id !== 'workos' ? null : passwordMin, two_factor: !idp && Boolean(twoFactor),
       ...(deletion ? { deletion_days: deletion.days } : {}),
       ...(deletion?.choosing ? { deletion_identity: true } : {}),
       ...(app ? { app } : {}),
+      ...(about ? { about: about.answer, signup_url: about.signupUrl } : {}),
+      ...(terms?.on ? { terms: terms.links() } : {}),
     });
   });
 
@@ -208,8 +214,17 @@ export function registerAuthApi(router, {
     }
     const idpSession = sessions.close(ctx.sessionToken);
     sessions.clearCookie(ctx.res);
+    // Every tab of this browser, and its next sign-in, know someone left (http.js SIGNED_OUT_COOKIE):
+    // the provider asks who it is, rather than letting in whoever it still has signed in.
+    if (ctx.user) sessions.markSignedOut?.(ctx.res);
     if (ctx.user) audit?.record({ action: 'auth.logout', actor: ctx.user, req: ctx.req });
-    const logoutUrl = idpSession && idp ? await idp.signOutUrl(idpSession) : null;
+    // Out of the shared login too (Martin, 25/11: signing out of Work signs out of every Cronum
+    // product): a provider that can end the session from here does, whatever page asked and
+    // whether or not it goes to the provider's page after (an invitation's, a phone's connect page).
+    // One that can't (OIDC) gives its sign-out address, as before.
+    let logoutUrl = null;
+    if (idpSession && idp?.revokeSession) revokeAtProvider(idp, [idpSession]);
+    else if (idpSession && idp) logoutUrl = await idp.signOutUrl(idpSession);
     sendJson(ctx.res, 200, { ok: true, ...(logoutUrl ? { logout_url: logoutUrl } : {}) });
   });
 
@@ -326,7 +341,7 @@ export function registerPushApi(router, { push, texts, appName, sessionKeyOf = (
  * /?signup=…), which posts the token here.
  */
 export function registerAccountMailApi(router, {
-  accountMail, sessions, serializeUser, accounts = null, admin = true, twoFactor = null,
+  accountMail, sessions, serializeUser, accounts = null, admin = true, twoFactor = null, terms = null,
 }) {
   /** Opens a session for someone who just came in through a link: a sign-in, for the admin panel. */
   const signIn = (ctx, user) => {
@@ -380,6 +395,8 @@ export function registerAccountMailApi(router, {
       token: body.token ?? null, username: body.username, displayName: body.display_name ?? null,
       email: body.email ?? null, password: body.password, locale: body.locale ?? null,
     }, { req: ctx.req });
+    // The box of the terms ticked in the form (terms.js): accepted with the account, not asked again.
+    if (body.accept_terms === true) terms?.accept(user.id, { req: ctx.req });
     sendJson(ctx.res, 201, { user: serializeUser(signIn(ctx, user)) });
   });
 
@@ -452,6 +469,7 @@ export function registerProfileApi(router, {
       const identity = body.identity == null ? 'auto' : (body.identity ? 'all' : 'none');
       const idpSession = sessions.close(ctx.sessionToken);
       sessions.clearCookie(ctx.res);
+      sessions.markSignedOut?.(ctx.res);
       const waiting = await deletion.request(user, { req: ctx.req, identity });
       const logoutUrl = idpSession && idp ? await idp.signOutUrl(idpSession) : null;
       sendJson(ctx.res, 200, {
