@@ -60,6 +60,9 @@ export const MODULES = Object.freeze({
   // Where each account came from (a link's tag, the site before, how it was made) and each payment
   // with its account's origin (origins.js); nothing is kept on anyone's device for it.
   origins: false,
+  // How much the app is used, for /admin › Usage (metrics.js): accounts active by the week and, for
+  // each module, opens and minutes as its page tells them, its assistants' calls and what was made.
+  metrics: false,
 });
 
 const PRODUCT_KEYS = new Set([

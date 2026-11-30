@@ -86,6 +86,7 @@ suite-core/
   affiliates.js         done   referral codes and creators' campaigns: who brought whom, commissions, months given, payouts
   admin-mcp.js          done   the administrator's connector: /admin/mcp, its own OAuth, rules kept by the server
   creator-invitations.js done  invitations with the plan (a creator's code, or the plan alone): a link, and the account, plan and code made when someone enters
+  metrics.js            done   how much the app is used: accounts active by week, each module's opens, minutes, assistants' calls and what was made
   origins.js            done   where each account came from (a link's tag, the site before, how it was made) and each payment with its origin
   about.js              done   Settings › About's notice of the code: its exact source, licence, closed parts, legal links (SOURCE_*, *_URL)
   terms.js              done   the install's terms, accepted once by each new account: the box, /auth/terms, the record (TERMS_VERSION)

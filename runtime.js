@@ -113,6 +113,12 @@ export function startSuiteJobs(suite, { purge, timers, failed, safely }) {
     timers.push(setTimeout(invitations, MINUTE_BEFORE_SWEEP).unref());
     timers.push(setInterval(invitations, HOUR).unref());
   }
+  if (suite.metrics) {
+    // Usage counters older than the days kept (metrics.js): once a day.
+    const metrics = safely('usage counters', () => suite.metrics.sweep());
+    timers.push(setTimeout(metrics, MINUTE_BEFORE_SWEEP).unref());
+    timers.push(setInterval(metrics, 24 * HOUR).unref());
+  }
   if (suite.billing?.enabled) {
     // Groups' renewals asked to stop that the provider didn't take yet: every hour (nothing without any).
     const sendStops = () => suite.billing.sendStops().catch(failed("stopping groups' renewals"));

@@ -51,6 +51,7 @@ import { billingProviderOf, storeProviderOf } from './providers.js';
 import { createAffiliates, registerAffiliatesApi } from './affiliates.js';
 import { createCreatorInvitations, registerCreatorInvitationsApi, INVITATION_PATH } from './creator-invitations.js';
 import { createOrigins, registerOriginsApi } from './origins.js';
+import { createMetrics, registerMetricsApi } from './metrics.js';
 import { createTerms, registerTermsApi, TERMS_PATH, OPEN_ROUTES as TERMS_OPEN_ROUTES } from './terms.js';
 import { createStoreBilling, registerStoreApi } from './stores.js';
 import { createWorkosClient, WorkosUnavailable } from './workos.js';
@@ -360,6 +361,10 @@ export function createSuite({
     // A limit of its plan an account runs into, once each (a host tells of its modules' too).
     entitlements.whenLimit(origins.limitReached);
   }
+  // How much the app is used (metrics.js), for /admin › Usage: the page's beats, and the figures
+  // read from the audit log and the modules when an administrator asks.
+  const metrics = config.modules.metrics ? createMetrics({ database, accounts, testEmails: install.adminMcpTestEmails, log }) : null;
+  if (metrics) accounts.whenRemoved((userId) => metrics.forget(userId));
   // An account that goes lets go of its links, subscriptions and grants here, never of its login.
   if (config.billing?.forgetOnRemove && (billing || stores)) {
     accounts.whenRemoved((userId) => {
@@ -772,7 +777,7 @@ export function createSuite({
   made = {
     config, database, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, uploads, texts, entitlements,
     organizations, billing, workos, oidc, idp, oauth, mailer, accountMail, ensureAdmin, purge, authenticateToken,
-    shareMail, shareBrake, goneBrake, affiliates, creatorInvitations, origins, terms,
+    shareMail, shareBrake, goneBrake, affiliates, creatorInvitations, origins, terms, metrics,
     // The first thing someone creates, noted once for the figures by origin; null without them.
     made: origins?.made ?? null,
     /**
@@ -947,6 +952,7 @@ export function createApp({
   version = '0.0.0', watchRoot = null, handleSignals = true, log = console.log, portable = null,
   sweep = null, offersMcp = null, frames = 'none', embeds = [],
   deviceActions = null, resolveDeviceAction = null, storage = null, billingReturn = null, adminUsage = null, firsts = true,
+  metricsModules = null, metricsKnown = null,
 }) {
   const {
     config, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, texts, entitlements, organizations,
@@ -998,6 +1004,8 @@ export function createApp({
         ...(suite.creatorInvitations && config.modules.admin ? { creator_invitations: true } : {}),
         // With origins kept, /admin › Origins (origins.js).
         ...(suite.origins && config.modules.admin ? { origins: true } : {}),
+        // With usage counted, /admin › Usage (metrics.js).
+        ...(suite.metrics && config.modules.admin ? { metrics: true } : {}),
         // The program on: Settings links to the person's panel (/afiliados), on the web only.
         ...(suite.affiliates?.enabled ? { recommend: true } : {}),
         // The administrator's connector (admin-mcp.js): /admin › Connector.
@@ -1071,6 +1079,8 @@ export function createApp({
       invitations: suite.creatorInvitations, limiter, baseUrl: install.baseUrl, admin: config.modules.admin,
     });
   }
+  // What /admin › Usage asks of the modules (metrics.js): a host's, or the app itself on its own.
+  const usageModules = metricsModules ?? (() => [{ mount: config.app.id, name: config.app.name, metrics: null }]);
   // The administrator's connector (admin-mcp.js, modules.adminMcp): an MCP of its own at /admin/mcp,
   // with an authorization server that only an administrator may say yes to, after confirming who
   // they are again: with WorkOS, their password (and code) at WorkOS or a sign-in again, as /admin
@@ -1085,6 +1095,7 @@ export function createApp({
       again: (back) => `/auth/login?prompt=login&return=${encodeURIComponent(back)}`,
     } : localConfirmation({ limiter, twoFactor: localPasswords ? twoFactor : null }),
     affiliates: suite.affiliates ?? null, creatorInvitations: suite.creatorInvitations ?? null, usageFor: adminUsage, devices: suite.devices ?? null,
+    metricsReport: suite.metrics ? ({ weeks, lang }) => suite.metrics.report({ weeks, lang, modules: usageModules() }) : null,
     overview: billing?.enabled || suite.stores?.enabled
       ? (user) => billingOverview(user, { instances: [billing, suite.stores], entitlements, organizations }) : null,
     sharedLogin: config.accounts.sharedIdentity ? suite.idp : null,
@@ -1119,6 +1130,15 @@ export function createApp({
   // An account's origin and its payments, for the admin's panel (origins.js).
   if (suite.origins && config.modules.admin) {
     registerOriginsApi(api, { origins: suite.origins, accounts, visitsToken: install.originVisitsToken });
+  }
+  // How much the app is used (metrics.js): the page's beat for whoever is signed in, the figures for
+  // the admin. A host says its modules and which names its page may tell; on its own, the app is one.
+  if (suite.metrics) {
+    registerMetricsApi(api, {
+      metrics: suite.metrics, admin: config.modules.admin,
+      modules: usageModules,
+      known: metricsKnown ?? ((name) => name === config.app.id),
+    });
   }
   if (organizations) registerOrganizationsApi(api, { organizations, audit, baseUrl: install.baseUrl });
   if (push) {

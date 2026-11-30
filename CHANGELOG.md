@@ -3,6 +3,30 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.352.0 — 2026-11-30
+
+- **/admin › Usage: how much the app is used, by week** (`metrics.js`, `web/metrics-beat.js`, suite
+  migration 42). With `modules.metrics` (and the admin panel), a new tab shows the accounts made and
+  active each week (on the web, in the phone app, through an assistant, signed in) and, for each
+  module, who used it, how often and for how long it was open, its assistants' calls and what was
+  made in it, with the module's own figures and tables under it. 4, 8, 12 or 26 weeks
+  (`GET /api/admin/metrics?weeks=&lang=`). Administrators and the install's test accounts
+  (`ADMIN_MCP_TEST_EMAILS`) are left out of every figure.
+  - Opens and minutes come from the page: `startUsageBeat({ current })` tells
+    `POST /api/metrics/beat { module, opened, seconds, via }` once a minute, when the page goes out
+    of sight and soon after a module is opened; time counts only while the page is in sight and
+    someone touched, typed or scrolled in the last two minutes. Kept as counters per person, day,
+    module and way in (`usage_days`), for 400 days, swept daily; an account that goes takes its
+    rows. In a host, the names are its modules' mounts and its own pages (the day's, the calendar).
+  - Assistants' calls (`mcp.tool`) and sign-ins (`auth.login`) are read from the audit log, so they
+    reach as far back as it does.
+  - A module may say how much it is used with `createModule().metrics({ since, excluded, lang })`:
+    what people made in it by owner and day, a few figures and tables, each label a text or an
+    object by language. One that throws is said to have failed; the rest still show.
+  - The administrator's connector gets `read_usage` (`weeks`, `lang`): the same figures.
+  New keys in the five catalogs (`admin.metrics.*`, `admin.tabs.metrics`, `fields.seconds`);
+  `metrics-beat.js` is in the service worker's copy of the kit.
+
 ## 0.351.0 — 2026-11-30
 
 - **A new version can come in by itself, with no notice to press** (`update.js`, `watchUpdates` and
