@@ -16,6 +16,12 @@
  *
  *   const updates = watchUpdates({ onUpdate: () => shell.showBanner('update', {…, action: { onClick: applyUpdate } }) });
  *
+ * Quietly (`quietly`, Cronum Work's shell), no notice: the new version comes
+ * in by itself when the page goes out of sight (another app, another tab)
+ * with nothing typed unsaved, so the person finds it already there when they
+ * come back. The notice is left for a check asked by hand, and for a page
+ * that found no such moment in a day.
+ *
  * A module of a host with one worker for everything (host.js `worker`,
  * worker.js) has one version with the whole app: it asks the host's /version
  * and compares it with the host's /js/app-version.js, and the notice names the
@@ -42,6 +48,12 @@ const HANDOVER_MS = 3000;
  * bring the old copy back, and with it the notice.
  */
 const HOST_HANDOVER_MS = 20000;
+/**
+ * Quietly (`quietly`), how long a new version waits for a moment out of sight with nothing
+ * unsaved before the notice shows after all: a page left in front all day, or a field always
+ * written in, would otherwise stay on old code for days, which is what the notice is there for.
+ */
+const NOTICE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 /**
  * @param {object} options
@@ -51,12 +63,17 @@ const HOST_HANDOVER_MS = 20000;
  * @param {number}   [options.every]
  * @param {Function} [options.host]       () → Promise of the host's one worker or null (worker.js hostWorker)
  * @param {boolean}  [options.framed]     a frame of a host's page (base.js FRAMED)
+ * @param {boolean}  [options.quietly]    bring a new version in by itself, with no notice, once the
+ *   page is out of sight (another app, another tab) and nothing typed is unsaved (unsavedText);
+ *   the notice only when asked by hand (`announce`) or after NOTICE_AFTER_MS without such a moment
+ * @param {Function} [options.apply]      () → bring the new version in quietly; for tests
  * @returns {{ check: (opts?) => Promise<boolean|null>, stop: () => void, dismiss: () => void, loaded: () => object, latest: () => object }}
  */
 export function watchUpdates({
   onUpdate, fetch: get = (...args) => globalThis.fetch(...args), every = CHECK_EVERY,
   loadLocal = null,
   timers = globalThis, doc = globalThis.document, now = Date.now, host = hostWorker, framed = FRAMED,
+  quietly = false, apply = () => applyQuietly(doc),
 }) {
   // The whole app's version where the host has one worker for everything; the app's own otherwise.
   const hosted = Promise.resolve().then(() => host()).catch(() => null);
@@ -70,6 +87,13 @@ export function watchUpdates({
   let latest = null;
   // Closed by the person: quiet until the next round of checks, then shown again if still new.
   let quietUntil = 0;
+  // Quietly: since when the server has had a version this page doesn't run (null: it runs the latest).
+  let newSince = null;
+  const away = () => doc?.visibilityState === 'hidden';
+  /** Quietly, out of sight and with nothing unsaved: the new version comes in now. */
+  const bringIn = () => {
+    if (quietly && newSince !== null && away() && !unsavedText(doc)) apply();
+  };
 
   async function local() {
     if (loaded) return loaded;
@@ -104,15 +128,24 @@ export function watchUpdates({
     const isNew = theirs.version !== mine.version;
     // A frame of a host's page: that page says it, once for every frame.
     const quiet = framed && (await hosted);
-    if (isNew && !quiet && (announce || now() >= quietUntil)) onUpdate?.(theirs, mine);
+    if (!isNew) newSince = null;
+    else if (newSince === null) newSince = now();
+    // Quietly, the notice only when asked by hand or once the wait for a quiet moment is too long.
+    const tell = !quietly || announce || now() - newSince >= NOTICE_AFTER_MS;
+    if (isNew && !quiet && tell && (announce || now() >= quietUntil)) onUpdate?.(theirs, mine);
+    // Found while out of sight (a tab left behind, checked by the timer): in now.
+    if (isNew && !quiet) bringIn();
     return isNew;
   }
 
   // In a frame of a host's page, that page asks, once for every frame: here only when Settings
   // ask (About's Check), and this tab's own version is read for them.
   const timer = framed ? null : timers.setInterval(() => { check().catch(() => {}); }, every);
-  // Coming back to the app is the natural moment to look.
-  const onVisible = () => { if (doc?.visibilityState === 'visible') check().catch(() => {}); };
+  // Coming back to the app is the natural moment to look; leaving it, quietly, the one to update.
+  const onVisible = () => {
+    if (doc?.visibilityState === 'visible') check().catch(() => {});
+    else bringIn();
+  };
   if (!framed) doc?.addEventListener?.('visibilitychange', onVisible);
   if (framed) local().catch(() => {});
   else check().catch(() => {});
@@ -130,6 +163,12 @@ export function watchUpdates({
 }
 
 let updating = null;
+/**
+ * A new worker took over while this page was bringing the new version in (handOver): if the page
+ * then didn't reload (applyQuietly, someone back in it), it runs old code under the new copy, as
+ * watchNewCode's `stale` says.
+ */
+let handedOver = false;
 /** Whether this page runs a host's whole app (its app-version.js names the host): its worker keeps everything. */
 let wholeApp = false;
 
@@ -163,6 +202,86 @@ function showBusy(button) {
 }
 
 async function bringNewCode() {
+  await handOver();
+  reloadPage();
+}
+
+/**
+ * The new version brought in with nobody looking (watchUpdates `quietly`): the same steps as the
+ * notice's button, but the page reloads only if it is still out of sight with nothing unsaved once
+ * the new worker took over, which can take seconds; someone back in it meanwhile, and writing,
+ * keeps their page, and the next time it goes out of sight tries again.
+ */
+export function applyQuietly(doc = globalThis.document) {
+  updating ??= (async () => {
+    await handOver();
+    if (doc?.visibilityState === 'hidden' && !unsavedText(doc)) reloadPage();
+    else updating = null;
+  })();
+  return updating;
+}
+
+/**
+ * What says whether a page has something typed that isn't saved yet (holdUpdates): checked before
+ * a new version comes in quietly.
+ */
+const holds = new Set();
+
+/**
+ * A module's own word that it has something unsaved (an editor that saves a moment later, a form
+ * half filled in), as `() → boolean`, asked before the new version comes in quietly; a hold that
+ * throws counts as unsaved. → a function that takes it away.
+ */
+export function holdUpdates(unsaved) {
+  holds.add(unsaved);
+  return () => { holds.delete(unsaved); };
+}
+
+const TEXT_INPUTS = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number']);
+
+/** A field someone writes in (an input of text, a textarea, an editor), and what is in it. */
+function written(node) {
+  if (!node || node.disabled || node.readOnly) return null;
+  const tag = String(node.tagName || '').toLowerCase();
+  if (tag === 'textarea') return node.value ?? '';
+  if (tag === 'input') return TEXT_INPUTS.has(String(node.type || '').toLowerCase()) ? (node.value ?? '') : null;
+  if (node.isContentEditable) return node.textContent ?? '';
+  return null;
+}
+
+/**
+ * Whether the page may have text that isn't saved, so a new version mustn't reload it now: a
+ * module's hold says so (holdUpdates); the field with the focus has something in it (it may be
+ * saved only on leaving it, or not yet); or a dialog open has a field with something in it (a new
+ * task half written). Looked into the frames of the page too, of the same origin. Cautious on
+ * purpose: a field whose text was saved already only makes the update wait for the next time.
+ */
+export function unsavedText(doc = globalThis.document) {
+  for (const hold of holds) {
+    try { if (hold()) return true; } catch { return true; }
+  }
+  if (!doc) return false;
+  let focused = doc.activeElement;
+  // The focus in a frame of the page: the field inside it.
+  for (let depth = 0; focused && String(focused.tagName || '').toLowerCase() === 'iframe' && depth < 4; depth += 1) {
+    let inner = null;
+    try { inner = focused.contentDocument; } catch { /* another origin */ }
+    if (!inner) break;
+    if (unsavedInDialogs(inner)) return true;
+    focused = inner.activeElement;
+  }
+  if (written(focused)?.trim()) return true;
+  return unsavedInDialogs(doc);
+}
+
+function unsavedInDialogs(doc) {
+  const fields = doc.querySelectorAll?.('dialog[open] input, dialog[open] textarea, dialog[open] [contenteditable]') ?? [];
+  for (const field of fields) if (written(field)?.trim()) return true;
+  return false;
+}
+
+/** The new service worker in charge, or as much of a wait as it gets (HANDOVER_MS). */
+async function handOver() {
   try {
     const sw = navigator.serviceWorker;
     if (sw) {
@@ -170,7 +289,7 @@ async function bringNewCode() {
       const wait = wholeApp ? HOST_HANDOVER_MS : HANDOVER_MS;
       let timer = null;
       const handover = new Promise((done) => {
-        sw.addEventListener('controllerchange', done, { once: true });
+        sw.addEventListener('controllerchange', () => { handedOver = true; done(); }, { once: true });
         timer = setTimeout(done, wait);
       });
       await Promise.all(registrations.map((r) => r.update().catch(() => {})));
@@ -182,6 +301,10 @@ async function bringNewCode() {
       clearTimeout(timer);
     }
   } catch { /* a plain reload is usually enough */ }
+}
+
+/** The page loaded anew, past any cache, with what it shows kept in its address. */
+function reloadPage() {
   // From a frame of a host's page, that page is what reloads, with every frame in it.
   const page = FRAMED ? window.top : window;
   const url = new URL(page.location.href);
@@ -226,7 +349,7 @@ export function watchNewCode({ onNew = null, sw = globalThis.navigator?.serviceW
     stale = true;
     onNew?.();
   });
-  return { stale: () => stale };
+  return { stale: () => stale || (handedOver && !updating) };
 }
 
 /** Takes away the `fresh` parameter applyUpdate() left in the address. */
