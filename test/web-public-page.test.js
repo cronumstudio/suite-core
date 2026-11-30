@@ -2,7 +2,7 @@
  * A public page's dialog (web/public-page.js), without a browser: it reads the page without
  * turning it on, turns it on and off through its route, shows the code to embed it only on a plan
  * that embeds, copies saying so once, and takes the module's words. The texts are the core's
- * English catalog. And the page's stylesheet: the bar's phone rule (tasks-web-8).
+ * English catalog. And the page's stylesheet: the bar's phone rule.
  *
  *   npm test
  */
@@ -156,7 +156,7 @@ test('the page\'s stylesheet: on a phone the bar keeps the icon and lets the but
   }
 });
 
-test('one primary button: «Turn on», and «Close» plain at the foot (ui-dialogos-16)', async () => {
+test('one primary button: «Turn on», and «Close» plain at the foot', async () => {
   server({ on: false });
   publicDialog({ base: '/api/lists/7/public', name: 'Groceries', url: null });
   await settle();

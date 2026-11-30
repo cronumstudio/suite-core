@@ -246,7 +246,7 @@ test('publicHeaders: no-store and noindex', () => {
   assert.deepEqual(res.headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
 });
 
-test('turning a page on and off is in the audit log, once each, with the request but never the token (authz-8)', async () => {
+test('turning a page on and off is in the audit log, once each, with the request but never the token', async () => {
   const lines = [];
   const all = [];
   const audit = { record: (line) => { lines.push(line); all.push(line); } };

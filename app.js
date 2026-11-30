@@ -307,7 +307,7 @@ export function createSuite({
   }
   // A group archived with nobody left in it (its last member's account deleted, a kind kept when
   // empty): its own subscriptions stop renewing at the end of their period, since nobody is left to
-  // cancel them (Martin's decision of 13/11/2026). Only with organizations, and a provider that can
+  // cancel them. Only with organizations, and a provider that can
   // stop one.
   if (organizations && billing?.enabled) {
     organizations.whenArchived(({ organization }) => billing.organizationArchived(organization.id));
@@ -666,7 +666,7 @@ export function createSuite({
     sessions.purge();
     // Invitations to addresses without an account, after a year (stranger-invites.js).
     strangers?.purge?.();
-    // The notices of the sessions that just went, after them (pwa-2).
+    // The notices of the sessions that just went, after them.
     push?.purgeSessions();
     limiter.purge();
     audit.purge(365);
@@ -709,7 +709,7 @@ export function createSuite({
   // The email of something offered (share-mail.js), in the app's own clothes.
   const shareMail = createShareMail({ mailer, texts, brand, baseUrl: install.baseUrl, strangers, signupUrl: signupUrl('/'), log });
   // One brake on offers and one on deletion notices for everything the install shares: in the host,
-  // every module's (audit sc-data-22), so four modules don't make four limits and four notices.
+  // every module's, so four modules don't make four limits and four notices.
   const shareBrake = createShareBrake({ offersPerHour: SUITE_OFFERS_PER_HOUR });
   const goneBrake = createGoneBrake();
   // Creators invited before they have an account (creator-invitations.js), with the affiliates and
@@ -777,7 +777,7 @@ export function createSuite({
     made: origins?.made ?? null,
     /**
      * Whose something is (ownership.js), made once: its refusals, its notices of something deleted in
-     * the person's language, and the hand-over of what someone leaving shared (audit ownership-20).
+     * the person's language, and the hand-over of what someone leaving shared.
      * Its notices speak the app's words (`hooks.texts`, its catalogs over the suite's) and go with
      * the push, email and brake on the suite when they go, a test's stand-ins too.
      */
@@ -802,7 +802,7 @@ export function createSuite({
 /**
  * Paths clients use to negotiate authentication, not part of the web app: what an MCP client
  * looks for (RFC 9728, RFC 8414) and OAuth's own. Any other /.well-known/ is a plain not_found:
- * telling a search for openid-configuration or security.txt "No OAuth here" misled them (audit prod-10).
+ * telling a search for openid-configuration or security.txt "No OAuth here" misled them.
  */
 const DISCOVERY_PATHS = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-authorization-server',
   '/register', '/authorize', '/token', '/oauth'];
@@ -906,7 +906,7 @@ export function clientTexts(flat) {
 export function healthOf(database, versionOf) {
   try {
     // `SELECT 1` opened no transaction and read nothing: it answered with the file broken or
-    // unreadable underneath (audit work-srv-1). A page of the schema is read here, and, since the
+    // unreadable underneath. A page of the schema is read here, and, since the
     // server's own connection keeps its pages in memory (WAL), once more by a connection of its
     // own, read-only (it never makes a file that went missing): one page from the disk, a
     // millisecond, for a check that runs every half a minute.
@@ -1029,7 +1029,7 @@ export function createApp({
     });
   }
   // With WorkOS, the password and the second step from Settings too (made below). Its password
-  // asked again before what can't be undone, as a local one is (identityCheck, audit authz-9).
+  // asked again before what can't be undone, as a local one is (identityCheck).
   let workosSecurity = null;
   const providerPassword = install.authProvider === 'workos'
     ? (ctx, user, password) => workosSecurity?.confirmIdentity?.(ctx, user, password) : null;
@@ -1042,8 +1042,8 @@ export function createApp({
       workos: suite.workosClient, users: suite.workosPeople, accounts, sessions, limiter, audit,
       appName: config.app.name, twoFactor: install.workos?.twoFactor, revokeEverything: suite.revokeEverything,
       adminIdentity: config.accounts.adminIdentity === true, freshSignIns: suite.freshSignIns ?? null,
-      // The shortest password Settings says and checks before WorkOS is asked (audit sc-auth-7), and
-      // the address a password check comes from, as WorkOS is told it (sc-auth-13).
+      // The shortest password Settings says and checks before WorkOS is asked, and
+      // the address a password check comes from, as WorkOS is told it.
       minPasswordLength: config.accounts.minPasswordLength, trustProxy: install.trustProxy,
       // A login the admin makes for a new account carries this app's mark, as a sign-in here gives it.
       mark: config.accounts.sharedIdentity ? identityMark(config.app) : null,
@@ -1490,7 +1490,7 @@ export function createApp({
         sendJson(res, 404, { error: 'not_found' });
         return;
       }
-      // `/api` itself is the API's too: JSON, never the app's page (audit prod-9).
+      // `/api` itself is the API's too: JSON, never the app's page.
       if (pathname === '/api') {
         sendJson(res, 404, { error: 'not_found' });
         return;
@@ -1557,7 +1557,7 @@ export function createApp({
       if (publicDir) {
         if (serveStatic(publicDir, pathname === '/' ? '/index.html' : pathname, res)) return;
         // A dotfile's path (`/.env`, `/.git/config`) is never the app's: a 404, not its page, which
-        // scanners took for the file (audit prod-9).
+        // scanners took for the file.
         if (pathname.split('/').some((part) => part.startsWith('.'))) {
           sendText(res, 404, 'Not found');
           return;
@@ -1571,7 +1571,7 @@ export function createApp({
           }
           if (clientRoutes.includes(pathname) && serveStatic(publicDir, '/index.html', res)) return;
           // Anything else is a page that says so, with the way back: the app's page at a path it
-          // doesn't know drew nothing, its files asked for under that path (audit prod-9).
+          // doesn't know drew nothing, its files asked for under that path.
           notFoundPage(req, res);
           return;
         }
@@ -1594,7 +1594,7 @@ export function createApp({
 
   // handle() catches what a route throws; the server (runtime.js) is for whatever escapes it. Made
   // when it is first asked for: a module's createApp() in a host never listens (the host's does),
-  // so it never needs one (audit sc-host-12).
+  // so it never needs one.
   let server = null;
   const serverOf = () => (server ??= serverFor(handle, alerts));
 

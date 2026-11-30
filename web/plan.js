@@ -27,7 +27,7 @@ import { nativePurchase, onNative, openExternal, inApp } from './native.js';
 import { PLAN_EVENT, lastDay, storageKey, mark, recall } from './plan-return.js';
 
 // What a page's start needs of the plan, in a file of its own (plan-return.js): a module's frame
-// loads it, and this file only with Settings (audit of 6/11, perf-web-4). Named here as before.
+// loads it, and this file only with Settings. Named here as before.
 export { PLAN_EVENT, billingReturn, lastDay } from './plan-return.js';
 
 /** A subscription that still holds the plan, or will once paid: a second checkout would charge twice. */
@@ -132,7 +132,7 @@ export function yearlySaving(product, products = [], amount = product?.amount) {
   return percent > 0 ? percent : null;
 }
 
-/** An amount as people read it in their language: "3,90 €", and "35 €" without cents when it has none. */
+/** An amount as people read it in their language, with its currency, and without cents when it has none. */
 export function moneyText(amount, currency) {
   if (typeof amount !== 'number' || !currency) return '';
   const whole = Number.isInteger(amount);

@@ -2,7 +2,7 @@
  * One palette and one set of icons for a list, a notebook, a project (web/palette.js), and the
  * pickers that offer them (web/pickers.js), without a browser: the colours measured light and
  * dark, the kit's tokens the same as the list, the free colour proposed, and what a collection has
- * now kept when the palette no longer offers it (audit of 6/11, ui-dialogos-9).
+ * now kept when the palette no longer offers it.
  *
  *   npm test
  */
@@ -83,7 +83,7 @@ test('the colour proposed is the first free one, five apart around the wheel', (
   assert.equal(suggestedColor(['#2564cf'], { except: ['brown', 'pink'] }), KIT_COLORS[10].hex, 'steel, brown being left out');
 });
 
-test('twenty icons in view, the rest behind «Más…», none twice', () => {
+test('twenty icons in view, the rest behind "More…", none twice', () => {
   assert.equal(KIT_ICONS.length, 20);
   const every = [...KIT_ICONS, ...KIT_MORE_ICONS];
   assert.equal(new Set(every).size, every.length);
@@ -148,7 +148,7 @@ test('colorPicker by name (Next): tokens to paint, its own legacy name kept, and
   assert.equal(colorPicker({ value: null, as: 'name', none: { label: 'Auto' } }).value(), null);
 });
 
-test('iconPicker: twenty in view and «Más…»; one from before kept first; the rest unfolds', () => {
+test('iconPicker: twenty in view and "More…"; one from before kept first; the rest unfolds', () => {
   const heard = [];
   const picker = iconPicker({ value: '🧪', label: 'Icon', onPick: (i) => heard.push(i) });
   const [shown, all] = picker.node.children;

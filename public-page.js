@@ -1,6 +1,6 @@
 /**
- * A public page, the same in every module (audit of 6/11: tasks-srv-22, notes-srv-13,
- * next-srv-16): a link the owner of something (a list, a note, a project) turns on, which shows it
+ * A public page, the same in every module:
+ * a link the owner of something (a list, a note, a project) turns on, which shows it
  * to whoever opens it, without an account and read only. The four modules had written the same
  * mechanics four times and they had already drifted apart: who was told, what a hand-over did,
  * whether the plan was asked again when the page was served, which name of the owner it showed.
@@ -29,14 +29,14 @@
  *   · Embedding it in another site is `embed` (Pro's). The page asks with `?embed=1` whenever it
  *     is in a frame, and the server answers 403 `embed_not_allowed` for an owner without it.
  *   · The page shows the name its owner shows, if they set one: never their username, nor the
- *     start of their email, which an account without a name of its own has as its name (#55).
+ *     start of their email, which an account without a name of its own has as its name.
  *   · Its answers are kept by no browser and no proxy (`Cache-Control: no-store`), so a page turned
  *     off stops showing at once, and no search engine lists them (`X-Robots-Tag: noindex`).
  *   · Something that changes hands loses its page (`unpublish`): the heir never published it, and
  *     their name would be on it.
  *   · Turning it on and off goes in the audit log (`audit`: public.open, public.close; auditPublic),
  *     with who did it and the request's address, never the token: "who made this list public?"
- *     has its answer in /admin › Activity (audit authz-8).
+ *     has its answer in /admin › Activity.
  *
  * Who may turn it on (the owner alone, in every module) and with which code a teammate is refused
  * stay each module's (`own`): those codes are what its web client already knows.

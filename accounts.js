@@ -333,7 +333,7 @@ export function createAccounts({
 
   /**
    * The providers each of many accounts signs in through, as identitiesOf() orders them: Map
-   * userId → [provider], in one query (the admin's list of accounts, api.js; perf-srv-9). An
+   * userId → [provider], in one query (the admin's list of accounts, api.js). An
    * account with none is left out.
    */
   function providersOfMany(userIds) {

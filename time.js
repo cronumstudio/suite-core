@@ -6,8 +6,7 @@
  * evening in New York it is already tomorrow in Madrid, where the server
  * lives. Read in the server's zone, lists emptied in the middle of someone's
  * afternoon and due dates turned over hours early or late. Tasks had this
- * right; Projects, Next and Notes each read today their own way (audit
- * 2026-10-23, A5).
+ * right; Projects, Next and Notes each read today their own way.
  *
  * So today is the zone of whoever is asking: `prefs.tz`, the zone their
  * browser reported (a key every module shares in the same `users` row).
@@ -34,7 +33,7 @@ const ZONES_KEPT = 500;
 export function knownTimeZone(zone) {
   if (typeof zone !== 'string' || !zone || zone.length > 64) return null;
   // Asked for each date read (dayIn, daysSince) and each request (inZoneOf): building a formatter
-  // to check it took ~250 µs a time, half of an agenda's CPU (audit of 6/11, perf-srv-1). What a
+  // to check it took ~250 µs a time, half of an agenda's CPU. What a
   // zone resolves to never changes while the process runs, so it is kept; `prefs.tz` is written by
   // the client, so the names kept are capped, the oldest going first.
   if (zones.has(zone)) return zones.get(zone);
@@ -117,7 +116,7 @@ export function daysSince(instant, zone = currentZone()) {
  * A stored instant as ISO (`2026-11-04T10:00:00.000Z`), or null for what isn't one. ISO with its
  * zone is read as it says; an SQLite stamp (`YYYY-MM-DD HH:MM:SS`, `datetime('now')`) and ISO
  * without a zone are UTC, as SQLite writes them. (Tasks' and Projects' day.js had it twice, word
- * for word, as `isoOf`: audit of 6/11, sc-feat-14.)
+ * for word, as `isoOf`.)
  */
 export function isoInstant(stamp) {
   if (stamp == null || stamp === '') return null;
@@ -134,8 +133,7 @@ const HOUR = 3600 * 1000;
  * of UTC, so 15 hours before that day's midnight in UTC it is still the day before everywhere, and
  * 15 hours after it the day has come everywhere: what lies between is halved down to the
  * millisecond. A day that starts at 01:00 because the clocks moved at midnight starts there.
- * (Next's and Notes' day.js had it twice, word for word: audit of 6/11, next-srv-16.)
- */
+ *  */
 export function dayStart(zone, day) {
   const midnight = Date.parse(`${day}T00:00:00Z`);
   let before = midnight - 15 * HOUR;

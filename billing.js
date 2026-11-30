@@ -3,7 +3,7 @@
  * (BILLING_PROVIDER), so the open-source image never charges anybody.
  *
  * The suite takes no money itself. A provider —Stripe, a merchant of record
- * like Paddle, or the private accounts service of the hosted suite— hosts the
+ * like Paddle, or a service of the host's own— hosts the
  * checkout and the customer portal and tells the app what happened through a
  * signed webhook. This module turns what it says into grants of
  * entitlements.js, which is all the rest of the app ever looks at:
@@ -102,7 +102,7 @@
  * hook that throws is logged, never fails the webhook. And `discountWith(fn)`: what discount a
  * checkout gets (`fn({ subject, product, price, user })` → the provider's id or null).
  *
- * Several providers in one install (P6): the web's (BILLING_PROVIDER) and the stores' (STORE_BILLING,
+ * Several providers in one install: the web's (BILLING_PROVIDER) and the stores' (STORE_BILLING,
  * stores.js) are two instances of this, on the same tables, each under its own provider id. An
  * account's plan is every grant of both (entitlements.js), `GET /api/billing/overview` lists what
  * each one holds for the person and how to manage it, `combinedBilling()` hands both to the
@@ -708,8 +708,8 @@ export function createBilling({
       // after the purchase (WorkOS forgot it and the same verified email signed in again,
       // accounts.relinkIdentity), and the subscription still carries the old one. What this
       // subscription is known for here, else the person its customer is linked to, before waiting:
-      // waiting, its renewals would never be claimed, and they would lose Pro while still paying
-      // (audit billing-16). Someone who hasn't opened this app has neither, and waits as before.
+      // waiting, its renewals would never be claimed, and they would lose Pro while still paying.
+      // Someone who hasn't opened this app has neither, and waits as before.
       const ours = knownPerson(event.ref) ?? (linked?.type === 'user' && personHere(linked.id) ? linked : null);
       return ours ? { subject: ours } : { waits: identity };
     }
@@ -1722,7 +1722,7 @@ export function registerBillingApi(router, { billing, organizations = null, base
   if (!billing?.enabled) return;
   const back = (path) => `${String(baseUrl).replace(/\/$/, '')}${path}`;
   // Where the provider sends the browser back: the app's own page, or what the caller says (a
-  // host's module with the host's shell: the shell, with the module's window, audit billing-8).
+  // host's module with the host's shell: the shell, with the module's window).
   const checkoutBack = returnUrls?.checkout ?? back('/?billing=done');
   const portalBack = returnUrls?.portal ?? back('/');
   // Each checkout and portal link is a call to the provider (Paddle: up to three, and a new

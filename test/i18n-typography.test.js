@@ -1,5 +1,5 @@
 /**
- * Texts written the same way in every module (audit of 6/11, ux-textos-14, -17 and -20): the
+ * Texts written the same way in every module: the
  * typography check (tools/i18n.mjs typography) over the kit's own catalogs and an app's, a word of
  * the kit an app says otherwise (kitDuplicates, with `allow`), and the push of something shared,
  * worded once (share-mail.js sharePush).

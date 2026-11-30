@@ -39,7 +39,7 @@ import { adminNoticesSchema } from './admin-notices.js';
 import { adminMcpSchema } from './admin-mcp.js';
 import { termsSchema } from './terms.js';
 
-/** Migration 33: `email = ? COLLATE NOCASE` on users read the whole table (audit sc-data-25). */
+/** Migration 33: `email = ? COLLATE NOCASE` on users read the whole table. */
 function usersEmailSchema(d) {
   d.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
 }

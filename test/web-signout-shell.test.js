@@ -1,6 +1,6 @@
 /**
- * Signing out inside Cronum Work's one-document shell: one way out for every module (audit of 6/11,
- * work-web-1). A module's Settings signed out on its own, and deleted the other modules' queues
+ * Signing out inside Cronum Work's one-document shell: one way out for every module.
+ * A module's Settings signed out on its own, and deleted the other modules' queues
  * without a word.
  *
  *   npm test
@@ -93,7 +93,7 @@ test('without a signal nothing of the device goes, and the module’s clean-up d
   assert.deepEqual(went, []);
 });
 
-test('signing out with forgetPush lets go of the browser’s subscription once the server has heard, and not without a signal (audit of 6/11, pwa-3)', async () => {
+test('signing out with forgetPush lets go of the browser’s subscription once the server has heard, and not without a signal', async () => {
   const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/laptop', unsubscribed: 0, unsubscribe: async () => { subscription.unsubscribed += 1; return true; } };
   page.navigator.serviceWorker = {
     getRegistrations: async () => [{ pushManager: { getSubscription: async () => (subscription.unsubscribed ? null : subscription) } }],
@@ -114,7 +114,7 @@ test('signing out with forgetPush lets go of the browser’s subscription once t
   }
 });
 
-test('who turned notices on here is kept per person, and only for them (pwa-3)', async () => {
+test('who turned notices on here is kept per person, and only for them', async () => {
   const { noticesOnHere, markNoticesOn, markNoticesOff } = await import('../web/push.js');
   assert.equal(noticesOnHere(7), false);
   markNoticesOn(7);

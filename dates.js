@@ -1,6 +1,6 @@
 /**
  * Dates as people say them to an AI: "tomorrow", "next friday", "24.12.",
- * "in 2 months". Tasks and Projects each had a parser (audit 2026-10-23, A4);
+ * "in 2 months". Tasks and Projects each had a parser;
  * this is the union of both, in Spanish, English, French and German at once,
  * and it never rolls a day that doesn't exist (31/02, 2026-13-01) into the
  * next month: that is an error the AI reads and corrects.

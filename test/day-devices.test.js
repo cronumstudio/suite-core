@@ -1,5 +1,5 @@
 /**
- * Who the daily summary's notices look at (audit of 6/11, sc-feat-1 / sc-host-1): push.js
+ * Who the daily summary's notices look at: push.js
  * peopleWithDevices() against real tables (browsers subscribed, phones with a token on a device
  * not revoked), and the scheduler (day.js) reading only those accounts, looking at the checks of
  * a five-minute step and forgetting old notices once a day. The rest of the scheduler is in

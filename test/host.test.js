@@ -78,7 +78,7 @@ test('a host serves each module at its own path, with one sign-in, one database 
   assert.match((await call('GET', '/alpha/')).data, /<title>Alpha<\/title>/);
   assert.match((await call('GET', '/beta/')).data, /<title>Beta<\/title>/);
   // A path its page doesn't have is a 404 page with the way to the start, never its page drawing
-  // nothing; its API's own path is JSON (audit prod-9).
+  // nothing; its API's own path is JSON.
   const deep = await call('GET', '/beta/some/view');
   assert.equal(deep.status, 404, 'no module has routes in its path');
   assert.match(deep.data, /<a class="kit-btn kit-btn--primary" href="\/">/);
@@ -454,7 +454,7 @@ test('links between modules: each sees what they could see, created where it liv
     title: 'Review it', state: 'open', where: 'Items', url: '/beta/?item=1',
   });
   assert.equal(made.data.existed, undefined, 'a new one');
-  // The same pair again: that one, said so, with a 200 (audit of 6/11, sc-feat-11).
+  // The same pair again: that one, said so, with a 200.
   const again = await call('POST', '/api/links', { from: 'beta:item:1', to: 'alpha:item:1' });
   assert.equal(again.status, 200);
   assert.equal(again.data.existed, true);
@@ -733,7 +733,7 @@ test('each person sees their own usage, signed in on the web: nobody else’s, a
   const { status, data } = await call('GET', '/api/me/usage');
   assert.equal(status, 200);
   assert.deepEqual(data.modules[0].counts[0], { id: 'tasks', count: 2, feature: 'items.max', limit: 4, share: 0.5 }, 'hers, not the admin’s');
-  // Settings › Plan shows no dates: the module is told it needn't find its last change, and none is said (perf-srv-5).
+  // Settings › Plan shows no dates: the module is told it needn't find its last change, and none is said.
   assert.deepEqual(globalThis.alphaUsageAsked, [{ activity: false }]);
   assert.equal(data.modules[0].active_at, null);
   delete globalThis.alphaUsageAsked;
@@ -790,7 +790,7 @@ test('a host with one worker: /sw.js for every module, one version for the whole
   assert.equal(sw.status, 200);
   assert.match(sw.headers.get('content-type'), /javascript/);
   assert.equal(sw.headers.get('cache-control'), 'no-cache');
-  // Revalidated: the browser that has it gets a 304, as for /js/app-version.js (audit prod-13).
+  // Revalidated: the browser that has it gets a 304, as for /js/app-version.js.
   const etag = sw.headers.get('etag');
   assert.match(etag, /^W\/"[0-9a-f]{12}-[0-9a-f]{8}"$/);
   const kept = await call('GET', '/sw.js', undefined, { 'If-None-Match': etag });
@@ -798,7 +798,7 @@ test('a host with one worker: /sw.js for every module, one version for the whole
   assert.ok(kept.headers.get('content-security-policy'), 'with the security headers');
   assert.equal((await call('GET', '/sw.js', undefined, { 'If-None-Match': 'W/"old"' })).status, 200);
 
-  // The root's own addresses: `/`, its folders, and a 404 page for anything else (audit prod-9).
+  // The root's own addresses: `/`, its folders, and a 404 page for anything else.
   assert.match((await call('GET', '/')).data, /<title>Which one\?<\/title>/);
   assert.equal((await call('GET', '/split')).headers.get('location'), '/split/');
   for (const nobody of ['/nope', '/nope/deep', '/suite/']) {
@@ -818,7 +818,7 @@ test('a host with one worker: /sw.js for every module, one version for the whole
   for (const kept of ['/', '/index.html', '/split/', '/split/index.html', '/alpha/', '/alpha/index.html', '/alpha/js/main.js', '/beta/']) {
     assert.ok(options.shell.includes(kept), `${kept} in its copy`);
   }
-  // The one app-version.js its pages read, the whole app's at the root, and not a module's own (pwa-8).
+  // The one app-version.js its pages read, the whole app's at the root, and not a module's own.
   assert.ok(options.shell.includes('/js/app-version.js'), 'the root’s app-version.js in its copy');
   assert.equal(options.shell.includes('/alpha/js/app-version.js'), false, 'a module’s own, which nobody reads there, left out');
   assert.deepEqual(options.push, { title: 'Work', icon: '/icons/icon-192.png', url: '/' });
@@ -917,7 +917,7 @@ test('a module’s jobs stop when the host closes', async () => {
   assert.equal(alpha.events.flushed, 1, 'what its stop still had to do (the notices grouped), done before close() is');
 });
 
-test('a module whose start throws leaves the others served, and its jobs report to the alerts (audit sc-host-4, work-srv-4)', async () => {
+test('a module whose start throws leaves the others served, and its jobs report to the alerts', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-host-'));
   const list = modules();
   const lines = [];
@@ -1345,7 +1345,7 @@ test('a host with a daily summary and push checks its notices every minute (day.
   assert.equal(host.suite.database.get('SELECT COUNT(*) AS n FROM host_day_notices').n, 0, 'a minute later, checked');
 });
 
-test('the daily summary asks whether someone uses each module from its own row, once a module (audit of 6/11, sc-host-11)', async (t) => {
+test('the daily summary asks whether someone uses each module from its own row, once a module', async (t) => {
   const { host, call } = await startHost(t, { day: '/today/' });
   await call('POST', '/alpha/api/auth/login', { username: 'admin', password: 'root-password' });
   const seen = [];
@@ -1365,7 +1365,7 @@ test('the daily summary asks whether someone uses each module from its own row, 
   assert.deepEqual((await call('GET', '/api/day?date=2026-11-04')).data.modules.map((m) => m.mount), ['alpha'], 'chosen before alpha came: on');
 });
 
-test('a host forgets the titles of what was deleted for good a minute after it starts and every six hours (audit of 6/11, sc-feat-16)', async (t) => {
+test('a host forgets the titles of what was deleted for good a minute after it starts and every six hours', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-host-'));
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const host = await createHost({
@@ -1559,7 +1559,7 @@ test('payments are the host\'s in every module: its routes at a module that sell
   assert.equal((await call('GET', '/api/auth/me')).data.user.prefs.founder_notice_at, noted);
 });
 
-test('back from a checkout bought in a module’s window: the host’s shell with that window, never the module’s page alone (audit billing-8)', async (t) => {
+test('back from a checkout bought in a module’s window: the host’s shell with that window, never the module’s page alone', async (t) => {
   const run = async (options) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-host-billing-'));
     const host = await createHost({
@@ -1705,7 +1705,7 @@ test('a root page holds every module: the one worker opens a notice there (holds
   assert.equal(optionsOf((await plain('GET', '/sw.js')).data).holds, undefined, 'a page that isn’t the root, as before');
 });
 
-test('the one worker opens the root page from its copy, but leaves the home asked by name to the server (serverQueries, pwa-5)', async (t) => {
+test('the one worker opens the root page from its copy, but leaves the home asked by name to the server (serverQueries)', async (t) => {
   const dir = pageFolder(t);
   const optionsOf = (body) => {
     let given = null;

@@ -52,7 +52,7 @@ export const pick = (features, keys) => Object.fromEntries(keys.map((key) => {
 }));
 
 const FREE = {
-  // Common to every app (the note «Beneficios de cada plan», 8 Oct 2026).
+  // Common to every app.
   'retention.days': 90,
   'storage.mb': 50,
   assign: false,
@@ -62,7 +62,7 @@ const FREE = {
   embed: false,
   templates: false,
   mcp: true,
-  // Cronum Work's calendar in Google Calendar, Outlook or Apple Calendar: Pro's (Martin, 12 Nov 2026).
+  // Cronum Work's calendar in Google Calendar, Outlook or Apple Calendar: Pro's.
   'calendar.feed': false,
   'mcp.calls_per_day': 100,
   // What Cronum Work declares since 0.203.0: a week evens out a busy day, and a daily 100 was

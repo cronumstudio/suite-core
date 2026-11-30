@@ -282,7 +282,7 @@ function fakeTimers() {
 }
 
 
-test('the outbox keeps a change the server answers busy (429, 408, 425) and tries again when it said (audit of 6/11, sc-shell-11)', async () => {
+test('the outbox keeps a change the server answers busy (429, 408, 425) and tries again when it said', async () => {
   const realSetTimeout = globalThis.setTimeout;
   const timers = [];
   globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; };
@@ -338,7 +338,7 @@ test('Retry-After in seconds or as a date, read as milliseconds', () => {
   assert.equal(retryAfterMs('soon'), null);
 });
 
-test('the first change kept asks for the storage to be kept, once per page (audit of 6/11, pwa-10)', async () => {
+test('the first change kept asks for the storage to be kept, once per page', async () => {
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let asked = 0;
   Object.defineProperty(globalThis, 'navigator', {
@@ -357,7 +357,7 @@ test('the first change kept asks for the storage to be kept, once per page (audi
   }
 });
 
-test('sendWhileAway sends what goes cleanly, swaps provisional ids, and leaves the rest for the app (audit of 6/11, sc-shell-3)', async () => {
+test('sendWhileAway sends what goes cleanly, swaps provisional ids, and leaves the rest for the app', async () => {
   const local = memoryLocal();
   const outbox = createOutbox({ local, locks: null, owner: () => 7, send: async () => ({}) });
   outbox.stop();
@@ -936,7 +936,7 @@ test('update: the button says at once that it is updating, and pressing again st
   delete globalThis.window;
 });
 
-test('update: a new worker whose install fails doesn’t keep the button waiting, and the page reloads on the one it has (pwa-1)', async () => {
+test('update: a new worker whose install fails doesn’t keep the button waiting, and the page reloads on the one it has', async () => {
   // A host's worker now fails its install when the network leaves its copy short (sw-core.js):
   // it never takes over, so there is nothing to wait for once it is redundant.
   const { applyUpdate: applyAnother } = await import('../web/update.js?install-fails');
@@ -1020,7 +1020,7 @@ test('every product’s accent reads: 4.5:1 with its text, light and dark', () =
   const kit = fs.readFileSync(new URL('../web/kit.css', import.meta.url), 'utf8');
   assert.match(kit, /:root\[data-app="work"\] :is\(\[data-module\], \[data-owner\]\) \{\n\s+--kit-hue: var\(--app, #7A7064\);\n\s+--kit-accent: var\(--app-accent, var\(--app, #16130E\)\);\n\s+--kit-on-accent: var\(--app-on, #FFFFFF\);/);
   assert.match(kit, /:root\[data-app="work"\]\[data-theme="dark"\] :is\(\[data-module\], \[data-owner\]\) \{\n\s+--kit-accent: var\(--app-accent-dark,/);
-  // A product's own page and, for a module of Cronum Work, its windows and pieces in Work's shell (audit of 6/11, work-web-3).
+  // A product's own page and, for a module of Cronum Work, its windows and pieces in Work's shell.
   const products = [...css.matchAll(/:root\[data-app="(\w+)"\](?:, :root\[data-app="work"\] :is\(\[data-module="(\w+)"\], \[data-owner="(\w+)"\]\))?\s*\{([^}]*)\}/g)]
     .map(([, id, inWork, owner, body]) => [id, inWork ?? null, owner ?? null, body]);
   assert.deepEqual(products.map(([id]) => id), ['tasks', 'projects', 'next', 'notes', 'work']);
@@ -1048,7 +1048,7 @@ test('the yolk is "now" only: as text it is the deep one, never the flat on whit
 test('a state as text reads (ok, warn, danger, violet): on the page, a panel and its soft tint, light and dark', () => {
   // A module's states written in words take these (Projects' overdue, at risk and blocked, the
   // palette's violet; Next's fresh, stalled, stuck): their own vivid colours stay for bars and
-  // borders (audit of 6/11, dup-css-3).
+  // borders.
   const css = fs.readFileSync(new URL('../web/kit.css', import.meta.url), 'utf8');
   const block = (re) => re.exec(css)[1];
   const themes = {
@@ -1196,7 +1196,7 @@ test('the sidebar folds only where it sits beside the views, and the device reme
   assert.doesNotMatch(`${css}\n${shell}`, /kit-bar__create/, 'what creates stays the floating button, folded or not (0.247.0)');
 });
 
-test('a module’s start leaves out of the kit what only Settings, the sign-in screen and updates use (0.285.0, perf-web-4)', () => {
+test('a module’s start leaves out of the kit what only Settings, the sign-in screen and updates use (0.285.0)', () => {
   // What a module's main.js imports of the kit (Tasks, Projects, Notes and Next), and all they import.
   const seen = new Set();
   const queue = ['shell.js', 'signin.js', 'update.js', 'share.js', 'links.js', 'i18n.js', 'ui.js', 'drag.js', 'swipe.js',
@@ -1658,7 +1658,7 @@ async function deployedWorkers(scope, server) {
 
 test('a host’s worker installs a few files at a time, and every one of them', async () => {
   // A new device asked for Work's 200-odd files at once while its page loaded its modules, and
-  // some got a 429: a module whose code was one of them didn't open (Martin, 3/11).
+  // some got a 429: a module whose code was one of them didn't open.
   const server = { slow: true };
   const shell = [];
   for (let i = 0; i < 60; i++) {
@@ -1745,7 +1745,7 @@ test('the kit a module’s page brought into the one copy is the host’s page�
   // Work's calendar and daily summary (at /suite/) showed their keys: their /suite/i18n.js came
   // from the copy a Projects window had kept there, with its address, /projects/suite/i18n.js. A
   // module script reads its base from the address it answers with, so the kit read Projects' base
-  // and catalog (/projects/i18n/es.json), which has none of their texts (Martin's test Chrome, 12/11).
+  // and catalog (/projects/i18n/es.json), which has none of their texts .
   const server = { '/': 'shell', '/calendar/': 'calendar' };
   for (const file of ['/suite/i18n.js', '/suite/base.js']) {
     server[file] = `${file} v1`;
@@ -1829,8 +1829,8 @@ test('a page asked for outside a navigation is the browser’s, so a failed fetc
   assert.notEqual(await one.get('https://work.example/icons/a.png'), null);
 });
 
-test('a host’s worker opens a page it holds from its copy at once: a weak signal no longer keeps the start blank (pwa-5)', async () => {
-  // Martin, 8/11: Work stayed blank on a phone with weak coverage. Every start waited four seconds
+test('a host’s worker opens a page it holds from its copy at once: a weak signal no longer keeps the start blank', async () => {
+  // Work stayed blank on a phone with weak coverage. Every start waited four seconds
   // for the network before the 2.5 KB page the copy already had, and after a deploy it gave the
   // new page with the copy's old code.
   const server = {
@@ -1883,8 +1883,8 @@ test('a host’s worker opens a page it holds from its copy at once: a weak sign
   assert.deepEqual(alone.fetched, ['/']);
 });
 
-test('a host’s release that loses the signal half way isn’t installed: the worker before keeps its whole copy (pwa-1)', async () => {
-  // The audit of 6/11 (pwa-1): the 32 files that always travel failed together, the install went
+test('a host’s release that loses the signal half way isn’t installed: the worker before keeps its whole copy', async () => {
+  // The 32 files that always travel failed together, the install went
   // on, took over, and its activation erased the full copy; the app no longer opened offline.
   const server = {
     quick: true, '/': 'shell v1', '/w/': 'shell v1', '/tasks/': 'tasks v1', '/tasks/js/main.js': 'main v1', '/js/app-version.js': 'v1',
@@ -1926,7 +1926,7 @@ test('a host’s release that loses the signal half way isn’t installed: the w
   assert.ok(store.get('work-b').has('/.suite-hashes'));
 });
 
-test('a host’s install asks once more for what the network refused, leaves out only what the server hasn’t, and a navigation fills the hole (pwa-1)', async () => {
+test('a host’s install asks once more for what the network refused, leaves out only what the server hasn’t, and a navigation fills the hole', async () => {
   const server = {
     quick: true, '/': 'shell', '/tasks/': 'tasks', '/tasks/js/main.js': 'main', '/tasks/js/list.js': 'list', '/js/app-version.js': 'v1',
   };
@@ -1968,7 +1968,7 @@ test('a host’s install asks once more for what the network refused, leaves out
   assert.equal(store.get('work-b').get('/').body, 'shell', 'the copy’s / is still the shell');
 });
 
-test('a host’s own files are code from its copy, and the network never replaces what the copy holds (sc-shell-9)', async () => {
+test('a host’s own files are code from its copy, and the network never replaces what the copy holds', async () => {
   // Work's /w/work.js and /w/shell.css were taken for icons: asked at every start, and the next
   // release's kept in this one's copy, so a worker that hadn't taken over yet mixed Work's new
   // shell with the old kit, and the page opened blank.
@@ -2010,7 +2010,7 @@ test('a host’s own files are code from its copy, and the network never replace
   assert.equal((await app.get('https://tasks.example/icons/a.png')).body, 'icon v2', 'refreshed for next time');
 });
 
-test('what a host’s copy has only to have offline comes from the old copy while its hash is the same (sc-shell-13)', async () => {
+test('what a host’s copy has only to have offline comes from the old copy while its hash is the same', async () => {
   const server = { quick: true, '/': 'shell', '/tasks/i18n/es.json?en': 'es v1', '/tasks/icons/icon-192.png': 'icon v1' };
   const optional = ['/tasks/i18n/es.json?en', '/tasks/icons/icon-192.png', '/tasks/i18n/de.json?en'];
   const { worker, fetched, store } = await deployedWorkers('https://work.example/', server);
@@ -2040,7 +2040,7 @@ test('what a host’s copy has only to have offline comes from the old copy whil
   assert.equal(JSON.parse(store.get('work-c').get('/.suite-hashes').body)['/tasks/i18n/es.json?en'], undefined);
 });
 
-test('a notice of a module installed as an app of its own opens in that app, with no window open (pwa-7)', async () => {
+test('a notice of a module installed as an app of its own opens in that app, with no window open', async () => {
   // The mark its page leaves (worker.js markInstalledAlone, from shell.js), where the host's worker reads it.
   const { markInstalledAlone } = await import('../web/worker.js');
   const marks = new Map();
@@ -2400,7 +2400,7 @@ test('the section another module sent the person to is read off the address, and
 
 test('the rail\'s top is the host\'s mark, not a way out to the page that chooses the modules', () => {
   const shell = fs.readFileSync(new URL('../web/shell.js', import.meta.url), 'utf8');
-  // A span; where the host's app is its one-document page, a link back to it (audit of 6/11, work-web-7).
+  // A span; where the host's app is its one-document page, a link back to it.
   assert.match(shell, /el\(host\.shell \? 'a' : 'span', \{\n\s+class: 'kit-rail__home', \.\.\.\(host\.shell \? \{ href: '\/', title: host\.name \|\| null \} : \{ role: 'img' \}\), 'aria-label': host\.name \|\| t\('kit\.modules\.rail'\),/);
   assert.doesNotMatch(shell, /href: '\/\?modules'/);
 });
@@ -2731,7 +2731,7 @@ test('keyboard: one that makes the page shorter is told while typing, against th
   win.dispatch('resize');
   assert.deepEqual(told, [true, false, true]);
   // The focus leaves as the keyboard starts going down: down only once the page has its room back,
-  // or the tabs sat a moment over the keyboard going down (Martin's iPhone, 0.226.0).
+  // or the tabs sat a moment over the keyboard going down .
   doc.activeElement = null;
   doc.dispatch('focusout');
   await new Promise((done) => setTimeout(done, 0));
@@ -2870,7 +2870,7 @@ test('keyboard: a tap focuses without the slide; scrolling, a long press, a tap 
   assert.deepEqual(points, [{ x: 30, y: 40 }, { x: 31, y: 41 }]);
 });
 
-test('the drawer opened by a finger takes the focus itself, with no ring on the current entry (Notes #41)', () => {
+test('the drawer opened by a finger takes the focus itself, with no ring on the current entry', () => {
   const shell = fs.readFileSync(new URL('../web/shell.js', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../web/kit.css', import.meta.url), 'utf8');
   assert.match(shell, /if \(keyboard\) nav\.querySelector\('\[aria-current="page"\], a, button'\)\?\.focus\(\);\s*else nav\.focus\(\{ preventScroll: true \}\);/);
@@ -2978,7 +2978,7 @@ test('the frame’s destroy() takes away every listener it added, the menu it op
   }
 });
 
-test('the drawer closes once it is left: its window out of view (a phone’s tab), or the history moved (ui-movil-7)', async () => {
+test('the drawer closes once it is left: its window out of view (a phone’s tab), or the history moved', async () => {
   const { page, win, restore } = await framePage();
   const saved = globalThis.MutationObserver;
   const observers = [];
@@ -3094,7 +3094,7 @@ test('a frame drawn again passes a tap at the screen’s edge on once, not once 
   }
 });
 
-test('a swipe from the start edge over Settings follows the finger and goes back as its ←: from a section to the list, then out (Cronum core nº 12)', async () => {
+test('a swipe from the start edge over Settings follows the finger and goes back as its ←: from a section to the list, then out', async () => {
   const { page, restore } = await framePage();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
@@ -3440,7 +3440,7 @@ test('the module’s search is the sidebar’s first line: each change said, Esc
   }
 });
 
-test('the search reads the kit’s «Buscar» in every module, its own words name it, in the faint colour and as tall in each', async () => {
+test('the search reads the kit’s "Search" in every module, its own words name it, in the faint colour and as tall in each', async () => {
   const catalog = (lang) => JSON.parse(fs.readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), 'utf8'));
   assert.deepEqual(Object.fromEntries(['es', 'en', 'fr', 'de', 'it'].map((lang) => [lang, catalog(lang)['kit.side.search']])),
     { es: 'Buscar', en: 'Search', fr: 'Rechercher', de: 'Suchen', it: 'Cerca' });

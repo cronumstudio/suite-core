@@ -93,8 +93,8 @@ import { connection, save, noSignal } from './settings-queue.js';
 
 /**
  * What only Your AI's agents and prompt (agents.js) and Settings › Plan's usage (usage-view.js)
- * draw, asked for when those are, once per page: Settings open without them (audit of 6/11,
- * sc-ui-11). Both stay in the worker's kit (sw-core.js), so without a signal they still come. One
+ * draw, asked for when those are, once per page: Settings open without them.
+ * Both stay in the worker's kit (sw-core.js), so without a signal they still come. One
  * that couldn't be had is asked for again the next time.
  */
 const later = (load) => {
@@ -128,7 +128,7 @@ function aboutOf(extra) {
 
 /**
  * What a copy brings, or what an account has, in words, from its parts ("3 lists", "10 tasks"),
- * joined as the language joins quantities («2 proyectos y 9 tareas»): the same in every module.
+ * joined as the language joins quantities ("2 projects and 9 tasks"): the same in every module.
  * A part that is nothing (a count left out when there is none) is left out.
  */
 export const summaryOf = (parts) => listFormat({ style: 'short', type: 'unit' }).format(parts.filter(Boolean));
@@ -640,7 +640,7 @@ export function openSettings(options) {
   shown(true);
   // In Work's shell the system's Back closes them as their ← does: on a phone from a section to the
   // list, then out. With no entry of their own in the history, Android's Back changed the window
-  // under them, or left the app (audit of 6/11, work-web-8).
+  // under them, or left the app.
   const layer = workRegistry() ? backLayer(() => {
     const stays = !wide() && frame.hasAttribute('data-open');
     back();
@@ -991,7 +991,7 @@ export function openSettings(options) {
         return;
       }
       const current = input({ id: 'kit-password-current', type: 'password', autocomplete: 'current-password' });
-      // This app's shortest, as the server checks it before WorkOS is asked (audit sc-auth-7); 8, a server from before.
+      // This app's shortest, as the server checks it before WorkOS is asked; 8, a server from before.
       const min = config.password_min || 8;
       const next = input({ id: 'kit-password-new', type: 'password', autocomplete: 'new-password', minlength: String(min) });
       append(clear(box), block(t('kit.security.password'),
@@ -2217,7 +2217,7 @@ export function openSettings(options) {
    */
   async function sure({ title, lines, confirm, run }) {
     // With WorkOS, the password they have there, when they sign in with one: the server asks for it
-    // as it asks for a local one (api.js identityCheck, audit authz-9). Not knowing, it is asked.
+    // as it asks for a local one (api.js identityCheck). Not knowing, it is asked.
     const signIn = provider === 'workos' ? await api.get('/api/me/sign-in').catch(() => null) : null;
     const atWorkos = provider === 'workos' && signIn?.password !== false;
     // Where they sign in with a password the button waits for it too, as for the word: the server
@@ -2294,7 +2294,7 @@ export function openSettings(options) {
       if (!chosen) return;
       // Over what this install takes, said before sending it: whatever stands before the server
       // (Cloudflare, at 100 MB) may cut it with a page of its own, or the connection, which read as
-      // no signal (audit prod-14).
+      // no signal.
       const most = Number(config.app?.imports?.max_bytes) || 0;
       if (most && chosen.size > most) {
         showError(new ApiError(413, 'file_too_large', { max_mb: Math.floor(most / (1024 * 1024)) }));
@@ -2321,7 +2321,7 @@ export function openSettings(options) {
       const sharedNames = answer.shared || [];
       const passesOn = sharedNames.length ? t('kit.data.sharedPassesOn', { names: listFormat({ type: 'conjunction' }).format(sharedNames) }) : '';
       // What the copy didn't take because it is shared (portability.js left_out): said, as the
-      // copy promises, so nobody thinks it lost them (audit portable-15).
+      // copy promises, so nobody thinks it lost them.
       const leftOut = copy.left_out && typeof copy.left_out === 'object' ? copy.left_out : {};
       const leftCount = Object.values(leftOut).reduce((a, b) => a + (Number(b) || 0), 0);
       const replace = el('input', { type: 'checkbox', id: 'kit-data-replace' });
@@ -2334,7 +2334,7 @@ export function openSettings(options) {
       const apply = button(t('kit.data.apply'), async () => {
         if (replace.checked) {
           // Replacing empties what they have here first, as erasing does: asked as erasing is, the
-          // word typed and the password given (the server asks for both, audit authz-9).
+          // word typed and the password given (the server asks for both).
           const text = [t('kit.data.replaceText', { what: describe(has) }), handOver, passesOn].filter(Boolean).join(' ');
           apply.disabled = true;
           const result = await sure({
@@ -2803,8 +2803,8 @@ export async function subscribePush() {
  * Notices on again for whoever turned them on in this browser, at the start of a session: signing
  * out in a host let go of the browser's subscription (signin.js `forgetPush`), the server may have
  * forgotten it (closed from another device, a push service's 410), or the browser renewed it. With
- * the permission still given nothing is asked; someone who never turned them on here gets nothing
- * (audit of 6/11, pwa-3). → true when the server has this device now.
+ * the permission still given nothing is asked; someone who never turned them on here gets nothing.
+ * → true when the server has this device now.
  */
 export async function renewNotices({ userId } = {}) {
   if (inApp() || !noticesOnHere(userId) || pushSupport() !== 'granted') return false;
@@ -2829,7 +2829,7 @@ async function ownEndpoint() {
 
 /**
  * A row of Settings' devices with notices, each removable: a phone lost, a computer left, where
- * closing the session didn't reach (rows from before, pwa-2). This browser's own also lets go of its
+ * closing the session didn't reach (rows from before). This browser's own also lets go of its
  * subscription, so nothing here says it still gets them.
  */
 function noticeDeviceRow(device, { mine, userId, onGone, fail }) {

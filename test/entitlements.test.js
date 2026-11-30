@@ -755,7 +755,7 @@ test('the early access kept past its end: one grant each, never twice, and what 
   assert.throws(() => none.keepEarlyAccess(everyone, { endsAt: END }), (err) => err.status === 404);
 });
 
-test('an account that goes takes what its limits counted with it (audit of 6/11, billing-12)', (t) => {
+test('an account that goes takes what its limits counted with it', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-usage-gone-'));
   const suite = createSuite({
     config: { app: { id: 'tasks', name: 'Tasks' }, features: pick(COMMON_FEATURES, ['mcp.calls_per_week']) },

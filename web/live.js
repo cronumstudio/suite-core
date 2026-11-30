@@ -101,7 +101,7 @@ function throughShell(shared, owner, { onChange = () => {}, onResync = () => {},
 
 /**
  * The machine of a live channel, shared by a module's own channel (below) and Cronum Work's one
- * channel for every module (its shell's live-hub.js, audit of 6/11, sc-shell-22): one EventSource at
+ * channel for every module (its shell's live-hub.js): one EventSource at
  * `url`, the last id it saw (`?last=` when it opens again), its state, and, closed for good, opened
  * again after a wait that grows up to a minute. What each message means is the caller's: `onEvent(name,
  * message)` for each of `names` (and `listen(name)` later); a `hello` it reads is told to `hello(info)`,

@@ -1,6 +1,6 @@
 /**
- * An item's photos and files, the same in every module (audit of 6/11, dup-css-12 and
- * ux-acciones-17): the «Archivos» section of a detail (attachments) and the photo viewer
+ * An item's photos and files, the same in every module:
+ * the "Files" section of a detail (attachments) and the photo viewer
  * (photoViewer), with the zoom Tasks had (makeZoomable).
  *
  * The section draws what it is given and asks the module for the rest: `upload` sends one file
@@ -55,7 +55,7 @@ const writing = (node) => node?.isContentEditable || node?.tagName === 'TEXTAREA
   || (node?.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit', 'range', 'color'].includes(node.type));
 
 /**
- * The «Archivos» section of an item's detail. → the section node, or null when there is nothing to
+ * The "Files" section of an item's detail. → the section node, or null when there is nothing to
  * show nor to do.
  *
  * - `files`: [{ id, name, mime, size }], what the item has.

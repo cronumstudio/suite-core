@@ -3,8 +3,8 @@
  *
  * mcp.js is the transport; the tools themselves are each module's, each
  * written out whole in its mcp-tools.js (name, inputSchema, annotations). What
- * their skeleton shares was copied four times (audit 2026-10-23,
- * mcp-cross-3): the `text` result, the `S` schema helpers, the
+ * their skeleton shares was copied four times:
+ * the `text` result, the `S` schema helpers, the
  * READS/ADDS/SETS/DESTRUCTIVE annotations and a describeError with the same
  * "Options:" block, and the copies had started to drift (no DESTRUCTIVE in
  * Next, three wordings of one error). Those live here once.

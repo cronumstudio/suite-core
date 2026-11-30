@@ -91,7 +91,7 @@ test('database: pragmas, helpers and app_meta', () => {
   }
 });
 
-test('database: a statement kept prepared answers as a new one would (perf-srv-6)', () => {
+test('database: a statement kept prepared answers as a new one would', () => {
   const { database, dir } = tempDb();
   try {
     database.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)');

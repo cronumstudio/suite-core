@@ -275,7 +275,7 @@ function lastSeenOf(req) {
  *
  * Its session is asked again by each module's heartbeat, as one of that module's tabs; or, given
  * `stillIn`, once a heartbeat by the stream itself and never by the modules: with four modules,
- * a tab was asked four times each heartbeat about the same session (audit of 6/11, perf-srv-10).
+ * a tab was asked four times each heartbeat about the same session.
  * Then what a session closed asks at once comes through the handle's `recheck()` (createLiveAll).
  *
  * @param {Array<[string, object]>} channels  [[mount, createLive()], …]

@@ -93,7 +93,7 @@ async function serve(t, { workos = null, accounts = {} } = {}) {
       ...(workos ? {
         AUTH_PROVIDER: 'workos', WORKOS_API_KEY: workos.apiKey ?? 'sk_test', WORKOS_CLIENT_ID: workos.clientId ?? 'client',
         WORKOS_AUTHKIT_DOMAIN: workos.url, WORKOS_API_URL: workos.url,
-        // Required with a shared login and the MCP on (config.js, audit sc-mcp-2).
+        // Required with a shared login and the MCP on (config.js).
         WORKOS_MCP_AUDIENCE: 'http://127.0.0.1/mcp',
       } : {}),
     },

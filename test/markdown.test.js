@@ -116,7 +116,7 @@ test('XSS payloads stay text, and links and images only go where they may', () =
   assert.equal(safeHref('mailto:ana@example.com'), 'mailto:ana@example.com');
   assert.equal(safeHref('/?app&note=12'), '/?app&note=12');
   assert.equal(safeImage('/\\evil.example/x.png'), null);
-  // Only the app's own files: no other address of it is asked for by a picture (sc-ui-11).
+  // Only the app's own files: no other address of it is asked for by a picture.
   for (const own of ['/api/files/12', '/notes/api/note-files/12', 'api/note-files/12?download=1', 'api/public/aB3_x-9/files/4']) {
     assert.equal(safeImage(own), own, own);
   }
@@ -161,7 +161,7 @@ test('nothing in the kit writes HTML from strings', () => {
   }
 });
 
-test('a note made to hang the page reads in linear time: marks left open, quotes and links inside each other (sc-ui-10)', { timeout: 60000 }, () => {
+test('a note made to hang the page reads in linear time: marks left open, quotes and links inside each other', { timeout: 60000 }, () => {
   // A note holds up to 200,000 characters (Notes' BODY_MAX). Before, '*a ' 20,000 times took seconds,
   // and a quote or a link nested 5,000 deep ran out of stack.
   const timed = (name, source, check = () => {}) => {

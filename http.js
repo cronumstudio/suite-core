@@ -56,7 +56,7 @@ export function requireAdmin(ctx) {
  * fails ("Invalid character in chunk size"), the suite's own tests too. Without the length Node
  * sends it chunked, which Avast lets through. Nothing here serves /sse any more, but an old
  * client still asks for it, and Avast breaks the 404 it gets just the same (checked again on
- * 13/11/2026, audit sc-host-10): it stays. So does any answer to a request that says it is an MCP
+ * 13/11/2026): it stays. So does any answer to a request that says it is an MCP
  * client's (`MCP-Protocol-Version`, which clients also send while they find the authorization
  * server, at paths that don't end in /mcp): Avast breaks those the same way, whatever their path.
  */
@@ -140,7 +140,7 @@ export async function readJson(req, { limit = MAX_BODY, requireType = true, allo
 
 /**
  * How many proxies in front of the app are trusted: TRUST_PROXY=true is one
- * (the NAS or VPS reverse proxy), a number says how many; empty or false, none.
+ * (a reverse proxy), a number says how many; empty or false, none.
  * `cloudflare` is Cloudflare in front of one reverse proxy: the client is the
  * address Cloudflare puts in CF-Connecting-IP (see clientIp()).
  */
@@ -294,7 +294,7 @@ export const SIGN_IN_FLOW_SECONDS = 30 * 60;
 /**
  * The cookie that carries one sign-in to the provider and back (`/auth/login` → `/auth/callback`,
  * workos-accounts.js and oidc.js): one per flow, `<cookie>_<the first 8 characters of its state>`,
- * at /auth, for 30 minutes (audit sc-auth-6). With one cookie for all of them, a second tab that
+ * at /auth, for 30 minutes. With one cookie for all of them, a second tab that
  * loaded without a session (a browser restoring its tabs, the installed app and a tab), which since
  * straightToProvider starts a sign-in by itself, took the first one's place, and whoever signed in
  * on the first came back to «could not be completed»; so did a provider's page left open longer

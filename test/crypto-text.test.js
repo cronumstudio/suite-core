@@ -1,6 +1,6 @@
 /**
  * encryptText and decryptText (crypto.js): what one writes the other reads with the same key, and
- * nothing else; a tag cut short is refused (audit sc-auth-13).
+ * nothing else; a tag cut short is refused.
  *
  *   npm test
  */

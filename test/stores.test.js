@@ -1,5 +1,5 @@
 /**
- * Store purchases next to the web's (P6 and P7): the store instance of billing on the same tables,
+ * Store purchases next to the web's: the store instance of billing on the same tables,
  * its routes, the store's webhook as a trigger, the account's plan from both, the overview, the
  * account deletion and what goes with an account. With stand-ins for a store and its adapter
  * (fake-store.js) and for the web's provider (the suite's signed one); synthetic people and random

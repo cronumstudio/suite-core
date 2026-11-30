@@ -320,7 +320,7 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
 
 /**
  * "14 mar", or "14 mar 2027" when it isn't this year, written by Intl in the language in use: the
- * short date of every module (audit of 6/11, ux-acciones-18). A day ("2026-03-14") is the local day
+ * short date of every module. A day ("2026-03-14") is the local day
  * it names; a moment from the server (ISO, or SQLite's "2026-03-14 15:52:00" in UTC) the day it is
  * here. An empty string for none.
  */

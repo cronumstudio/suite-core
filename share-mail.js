@@ -25,8 +25,8 @@ import { renderMail } from './mail-layout.js';
 export const SHARE_KINDS = ['list', 'notebook', 'group', 'note', 'project', 'plan'];
 
 /**
- * The push that goes with the email, worded once for every module (audit of 6/11, ux-compartir-14):
- * «Compartido contigo», then who shared which thing and that it waits for an answer
+ * The push that goes with the email, worded once for every module:
+ * "Shared with you", then who shared which thing and that it waits for an answer
  * (`kit.share.push.<kind>`, in the five languages). A place in a project says its role as well.
  * The module still sends it, with its own tag (one notice per thing offered) and where a tap goes.
  *
@@ -36,7 +36,7 @@ export const SHARE_KINDS = ['list', 'notebook', 'group', 'note', 'project', 'pla
  * @param {Function} options.t  the module's t() in the language of whoever receives it (the suite's words under it)
  * @param {string} options.kind  one of SHARE_KINDS
  * @param {string} options.actor  who offered it, as they are called
- * @param {string} [options.name]  what it is called; without one, «Sin título»
+ * @param {string} [options.name]  what it is called; without one, "Untitled"
  * @param {string} [options.role]  a project's role, in the module's words
  * @returns {{ title: string, body: string }}
  */

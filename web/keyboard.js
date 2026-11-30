@@ -6,8 +6,7 @@
  * in stays in sight. The kit's frame (`.kit-app`), Settings and the sheets
  * are fixed to the full screen, so what slides out is their top (the bar, a
  * note's head with its tools, a sheet's title) and what stays under the
- * keyboard is their foot (a sheet's buttons, a notice's Undo). Tasks (its
- * nº60) and Notes (0.8.1) learnt it on the iPhone; this is their fix, for
+ * keyboard is their foot (a sheet's buttons, a notice's Undo). Tasks and Notes learnt it on the iPhone; this is their fix, for
  * every app.
  *
  * `fitToKeyboard()`: while the keyboard is up, `<html data-kit-keyboard>` with
@@ -81,7 +80,7 @@ export function keyboardShortens({ tallest, height, typing, up = false }) {
 /**
  * Tells `onChange(true)` when the keyboard makes the page shorter (keyboardShortens) and
  * `onChange(false)` when it gives the room back. Not when the focus leaves: that comes first, and
- * what came back then sat a moment over the keyboard going down (Martin's iPhone, 0.226.0). A page
+ * what came back then sat a moment over the keyboard going down . A page
  * still short a second after the focus left, with nothing typed in, isn't a keyboard's.
  * The page's height is its root's (in Safari `innerHeight` shrinks with a keyboard that only
  * covers it), and its tallest is kept for each width, so turning the phone isn't a keyboard. A
@@ -265,10 +264,10 @@ const riseKey = (full) => `cw-keyboard-rise:${window.innerWidth}x${full}`;
 
 /**
  * A sheet that goes up and down with the keyboard in Work's iPhone app, top and bottom together
- * (ui.js formDialog `typing`; Work's shell had it for its Feedback alone, audit of 6/11, sc-shell-19).
+ * (ui.js formDialog `typing`; Work's shell had it for its Feedback alone).
  * There the web view ends where the keyboard starts, and the page takes about a second to be laid
  * out at its new size while the keyboard comes up in a quarter of one: a sheet left to the layout
- * climbed in jumps, or stayed behind the keyboard, and grew taller (Martin's iPhone, 0.73.0–0.74.2).
+ * climbed in jumps, or stayed behind the keyboard, and grew taller .
  *
  * So while the keyboard moves, the sheet is held out of the layout's way (`data-riding`) and slides
  * on its own, in the keyboard's time, by the climb it made the last time on this screen (a guess

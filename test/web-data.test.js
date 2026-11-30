@@ -50,7 +50,7 @@ const PLAN = {
   organizations: [{ source: { id: 1, name: 'Casa Andersen', kind: 'family', members: 1 }, choice: { action: 'create' } }],
 };
 
-/** The confirmation of what can't be undone, answered: the word typed and the password given (audit authz-9). */
+/** The confirmation of what can't be undone, answered: the word typed and the password given. */
 function confirmReplace(dialog) {
   const word = dialog.all().find((node) => node.getAttribute('id') === 'kit-sure-word');
   word.value = t('kit.data.confirmWord');

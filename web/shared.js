@@ -156,7 +156,7 @@ export function sharedPage({
         kept ? null : online(el('button', {
           type: 'button', class: 'kit-icon-btn', 'aria-label': t('kit.shared.remove', { name: who }), title: t('kit.shared.remove', { name: who }),
           // As the share dialog (share.js): someone who accepted it is asked about; an invitation
-          // not answered yet goes at once (Martin, 10/11).
+          // not answered yet goes at once.
           onClick: async () => {
             const sure = !person.accepted || await confirmDialog(t('kit.shared.removeConfirm', { name: who, item: item.name }),
               { title: t('kit.share.removeAsk', { name: who }), confirm: t('kit.shared.stop') });

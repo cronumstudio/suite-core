@@ -721,7 +721,7 @@ test('at a host’s root: the connect page, the web session with the host’s co
   assert.equal((await call('GET', '/')).headers.get('location'), '/alpha/', 'without it, as before');
 });
 
-test('at a host whose own page is its root (Work’s shell), `/` with the request’s cookie still goes back to the page (audit sc-host-9)', async (t) => {
+test('at a host whose own page is its root (Work’s shell), `/` with the request’s cookie still goes back to the page', async (t) => {
   const pageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-device-pages-shell-'));
   t.after(() => fs.rmSync(pageDir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(pageDir, 'index.html'), '<!doctype html><title>Desk</title>');

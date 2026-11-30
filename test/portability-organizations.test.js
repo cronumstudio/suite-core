@@ -503,7 +503,7 @@ test('someone’s own “replace” answers 409 until they confirm the families 
 
   const plan = await (await call('POST', '/api/me/import', fs.readFileSync(zip), 'application/zip')).json();
   assert.deepEqual(plan.hand_over, [{ id: shared.org.id, name: 'Shared home', kind: 'family' }], 'the plan names them');
-  // Replacing empties what they have first, as erasing does: asked again who they are (audit authz-9).
+  // Replacing empties what they have first, as erasing does: asked again who they are.
   const unasked = await call('POST', `/api/me/import/${plan.import_id}`, { replace: true, hand_over: [shared.org.id] });
   assert.deepEqual([unasked.status, (await unasked.json()).error], [400, 'confirm_required']);
   const wrong = await call('POST', `/api/me/import/${plan.import_id}`, { replace: true, confirm: true, password: 'nope', hand_over: [shared.org.id] });
@@ -645,7 +645,7 @@ test('another module’s copy of the same export run finds the groups the first 
   target.db.run("UPDATE entitlement_grants SET revoked_at = '2026-10-02T00:00:00.000Z' WHERE source = 'trial'");
   const grants = target.db.all("SELECT id, ends_at, revoked_at FROM entitlement_grants ORDER BY id").map((g) => ({ ...g }));
 
-  // The second module's copy of the same run, written to say the family's Pro never ends (R5).
+  // The second module's copy of the same run, written to say the family's Pro never ends.
   const crafted = await rewrite(second, path.join(source.dir, 'notes-crafted.zip'), {
     'suite/grants.json': (rows) => rows.map((g) => (g.external_ref === 'sub_FAMILY' ? { ...g, ends_at: null } : g)),
   });
@@ -753,7 +753,7 @@ test('a copy of another export run of an install already brought here is refused
   const s = seedSource(source);
   const e1 = path.join(source.dir, 'e1.zip');
   await exportTo(source, e1, { scope: 'install' });
-  // Between the two copies: Gran joins, the uncle is invited, the team subscribes (N4, N4b), Cleo leaves.
+  // Between the two copies: Gran joins, the uncle is invited, the team subscribes, Cleo leaves.
   const gran = source.suite.accounts.create({ username: 'gran', displayName: 'Gran', email: 'gran@example.com' }, { quiet: true });
   source.organizations.accept(s.pending.token, gran.id);
   source.organizations.invite(s.home.org.id, { role: 'member', email: 'uncle@example.com', invitedBy: s.ana.id });
@@ -796,7 +796,7 @@ test('a copy of another export run of an install already brought here is refused
   assert.equal(home, s.team.id, 'the team’s old id is the family’s here');
   assert.deepEqual(membersOf(fresh, home), [['ana', 'owner'], ['ben', 'owner'], ['gran', 'admin']], 'Gran in, Cleo out, as it is there');
   assert.equal(count(fresh.db, 'invitations WHERE organization_id = ?', home), 1, 'the uncle’s');
-  // The team's renewal names its old id —the family's here— and its customer: the team's (N4b).
+  // The team's renewal names its old id —the family's here— and its customer: the team's.
   const billing = createBilling({
     database: fresh.db, entitlements: fresh.suite.entitlements, log: () => {},
     provider: { id: 'paddle', checkoutUrl: async () => '', portalUrl: async () => '', parseWebhook: async () => null },
@@ -887,7 +887,7 @@ test('someone’s own “replace” goes only with the groups it showed: one mor
   const file = path.join(source.dir, 'ben.zip');
   await exportTo(source, file, { scope: 'account', userId: s.ben.id });
 
-  // N7: a family shared after the plan was shown.
+  // A family shared after the plan was shown.
   const target = install(t);
   const me = target.suite.accounts.create({ username: 'me', displayName: 'Me' });
   const partner = target.suite.accounts.create({ username: 'partner', displayName: 'Partner' });
@@ -905,7 +905,7 @@ test('someone’s own “replace” goes only with the groups it showed: one mor
   const done = await target.portability.applyFile(file, { mode: 'account', user: me, replace: true, handOver: [later.org.id, shown.org.id] });
   assert.deepEqual(done.handed_over.map((g) => g.name).sort(), ['Not shown', 'Shown'], 'shown again, confirmed, done');
 
-  // N7b: the partner left after the plan: the family shown as handed over would be emptied instead.
+  // The partner left after the plan: the family shown as handed over would be emptied instead.
   const second = install(t);
   const me2 = second.suite.accounts.create({ username: 'me', displayName: 'Me' });
   const partner2 = second.suite.accounts.create({ username: 'partner', displayName: 'Partner' });
@@ -943,7 +943,7 @@ test('a kind is written by one rule: a group can’t be made with another, and a
   assert.throws(() => source.organizations.create({ name: 'My team', kind: 'Team', ownerId: s.ana.id }),
     (err) => err.code === 'field_invalid' && err.extra.field === 'kind');
   assert.ok(source.organizations.create({ name: 'Ok', kind: 'team_2', ownerId: s.ana.id }));
-  // Made before the rule held: the whole install's copy still comes in, without those kinds (R9).
+  // Made before the rule held: the whole install's copy still comes in, without those kinds.
   source.db.run("INSERT INTO organizations (slug, name, kind, created_at) VALUES ('old-team', 'Old team', 'My Team!', '2025-01-01T00:00:00.000Z')");
   source.db.run("INSERT INTO organizations (slug, name, kind, created_at) VALUES ('old-family', 'Old family', 'Family', '2025-01-01T00:00:00.000Z')");
   const file = path.join(source.dir, 'install.zip');
@@ -1119,7 +1119,7 @@ test('today’s declarations carry nothing of organizations, and refuse a copy t
   const whole = path.join(source.dir, 'today.zip');
   const manifest = await exportTo(source, whole, { scope: 'install' }, today);
   assert.equal(manifest.organizations, undefined);
-  // Which install and run it is, with organizations or without: a host's modules come in one run (portable-13).
+  // Which install and run it is, with organizations or without: a host's modules come in one run.
   assert.deepEqual(Object.keys(manifest.source).sort(), ['auth', 'base_url', 'export', 'install']);
   assert.equal(manifest.source.install, source.db.getMeta('suite.install_id'));
   const { zip, json } = await readZip(t, whole);
@@ -1141,7 +1141,7 @@ test('a copy never puts someone in more groups of a kind than this install allow
   const s = seedSource(source);
   const file = path.join(source.dir, 'ben.zip');
   await exportTo(source, file, { scope: 'account', userId: s.ben.id });
-  // One family per person here (organizations.kinds, K5), and a declaration whose copies make a new one.
+  // One family per person here (organizations.kinds), and a declaration whose copies make a new one.
   const capped = { ...PRODUCT, organizations: { kinds: { family: { maxPerUser: 1 } } } };
   const own = (db) => ({ ...DATA(db), organizations: { copyKinds: ['family'] } });
   const target = install(t, { config: capped, declaration: own });

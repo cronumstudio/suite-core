@@ -1915,7 +1915,7 @@ async function renderAudit(main) {
 
 /** Cents as money, in the panel's language. */
 const money = (cents, currency) => numberFormat({ style: 'currency', currency: currency || 'EUR' }).format((Number(cents) || 0) / 100);
-/** What a code takes off: `3,90 € off the first payment`, `20 % off the first year`. */
+/** What a code takes off: `a fixed amount off the first payment`, `a percentage off the first year`. */
 const offerText = (offer) => (offer?.type === 'flat'
   ? t('affiliates.offer.flat', { amount: money(offer.amount, offer.currency) })
   : t('affiliates.offer.percent', { percent: offer?.percent ?? 0 }));

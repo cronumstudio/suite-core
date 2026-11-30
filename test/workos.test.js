@@ -192,7 +192,7 @@ try {
   const wrongState = await fetch(`${base}/auth/callback?code=x&state=nope`, { redirect: 'manual', headers: { Cookie: ada.cookie } });
   check('A state that doesn’t match opens nothing', /auth_error=failed/.test(wrongState.headers.get('location')));
 
-  // One cookie per sign-in, for 30 minutes (audit sc-auth-6), read without throwing (sc-auth-10).
+  // One cookie per sign-in, for 30 minutes, read without throwing.
   const flowCookies = (res) => (res.headers.getSetCookie?.() || []);
   check('Each sign-in has a cookie of its own, at /auth, for 30 minutes, next to the one of before',
     /^test_auth_[\w-]{8}=[^;]+; Max-Age=1800; Path=\/auth; HttpOnly; SameSite=Lax/.test(flowCookies(ada.out)[0] || '')

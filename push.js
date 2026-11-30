@@ -78,7 +78,7 @@ export function pushSchema(d) {
   // The device's language, for the app to write each notice in it.
   ensureColumn(d, 'push_subscriptions', 'lang', 'lang TEXT');
   // The session it was turned on in (sessions.js keyOf: the first 16 of its hash): closed from
-  // another device, or ended, its notices end with it (audit of 6/11, pwa-2). Null for a row from
+  // another device, or ended, its notices end with it. Null for a row from
   // before, or one made without a session (a device token): those stay until Settings removes them.
   ensureColumn(d, 'push_subscriptions', 'session_key', 'session_key TEXT');
   d.exec('CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)');
@@ -487,7 +487,7 @@ export function createPush({
    * Who has a device to tell, by id, in one query: a browser subscribed, and with `push.native` a
    * phone with a token on a device not revoked. Never fewer than subscriptionsOf() reaches (an idle
    * phone may be among them). What the daily summary's notices start from (day.js): every account
-   * was read every minute (audit of 6/11, sc-feat-1).
+   * was read every minute.
    */
   function peopleWithDevices() {
     const phones = native ? `

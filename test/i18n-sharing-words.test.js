@@ -1,7 +1,7 @@
 /**
  * The share dialog (web/share.js) and Settings › Sharing (web/shared.js) say the same thing the
- * same way, in every language (sc-ui-2): what one may do, an invitation with no answer, taking it
- * back, leaving, and who has it (the decisions of 13-14/11: «Propietario», «Salir»).
+ * same way, in every language: what one may do, an invitation with no answer, taking it
+ * back, leaving, and who has it ("Owner", "Leave").
  *
  *   npm test
  */
