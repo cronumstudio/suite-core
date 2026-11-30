@@ -1168,7 +1168,7 @@ test('a module installed on its own shows only itself: no rail, no other modules
   assert.match(base, /export const installedAlone = \(host, \{ embedded = false \} = \{\}\) => Boolean\(host\?\.shell\) && !FRAMED && !embedded && installed\(\);/);
   assert.match(shell, /const alone = \(host\) => installedAlone\(host, \{ embedded \}\);/);
   assert.match(shell, /if \(alone\(host\)\) \{\s*others = \[\];\s*calendarPath = null;\s*modulePaths = new Set\(\);\s*dropRail\(\);\s*asModule\(true\);\s*\/\/[^\n]*\n\s*import\('\.\/worker\.js'\)\.then\(\(w\) => w\.markInstalledAlone\(mount\)\)\.catch\(\(\) => \{\}\);\s*return null;\s*\}/,
-    'and the host’s worker is told, so it opens this module’s notices in this app (pwa-7)');
+    'and the host’s worker is told, so it opens this module’s notices in this app');
   // Checked before the module is kept as the host's last: the host's own app keeps opening on its own.
   assert.ok(shell.indexOf('if (alone(host))') < shell.indexOf("localStorage.setItem('host.module', mount)"));
 });

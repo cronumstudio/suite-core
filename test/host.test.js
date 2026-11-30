@@ -471,7 +471,7 @@ test('links between modules: each sees what they could see, created where it liv
   assert.deepEqual(found.data.items.map((i) => i.title), ['Review it']);
   assert.deepEqual(found.data.places, [{ id: 'inbox', name: 'Inbox' }]);
   assert.deepEqual((await call('GET', '/api/links/search?module=beta&type=item&q=Rev&places=0')).data.places, [],
-    'places=0: none, for "Link existing…" (audit of 6/11, sc-feat-15)');
+    'places=0: none, for "Link existing…"');
 
   // Done together: completing one side completes the other in the same transaction; a plain link only shows it.
   const told = [];
@@ -868,7 +868,7 @@ test('a module’s notices with the host’s one worker open at its path (host-w
   await tasks.deliver([], (sub) => ({ title: sub.lang }));
   await tasks.deliver([], { title: 'x', url: '/tasks/?list=5' });
   await tasks.deliver([], 'plain text');
-  assert.equal(tasks.send, undefined, 'only deliver (audit sc-host-7)');
+  assert.equal(tasks.send, undefined, 'only deliver');
   assert.deepEqual(sent, [
     { title: 'List', url: '/tasks/?list=4', tag: 'tasks-lista-4', list_id: 4, module: 'tasks' },
     { title: 'es', url: '/tasks/', tag: 'tasks-notice', module: 'tasks' },

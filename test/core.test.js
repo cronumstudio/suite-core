@@ -358,7 +358,7 @@ test('client address: X-Forwarded-For only as far as the trusted proxies go', ()
   assert.equal(clientIp(req, { trustProxy: false }), '10.0.0.2', 'no trusted proxy: the socket');
   assert.equal(clientIp(req, { trustProxy: undefined }), '10.0.0.2');
   assert.equal(clientIp(req, { trustProxy: 'true' }), '203.0.113.9', 'one proxy: the entry it appended');
-  assert.equal(clientIp(req, { trustProxy: '2' }), '6.6.6.6', 'two proxies (say Cloudflare and the NAS)');
+  assert.equal(clientIp(req, { trustProxy: '2' }), '6.6.6.6', 'two proxies (say Cloudflare and a reverse proxy)');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '10.0.0.2' } }, { trustProxy: true }), '10.0.0.2');
 
   // Behind Cloudflare, Traefik writes Cloudflare's address: the client is in CF-Connecting-IP.

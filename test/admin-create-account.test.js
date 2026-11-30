@@ -267,7 +267,7 @@ test('WorkOS: only with the admin’s own password again, and never over a login
   const weak = await ask({ email: 'weak@example.com', password: 'password12' });
   assert.deepEqual([weak.status, weak.data.error, weak.data.detail], [400, 'password_rejected', 'The password is too common.']);
   assert.deepEqual((await ask({ email: 'short@example.com', password: 'seven77' })).data, { error: 'field_too_short', field: 'password', min: 10 },
-    'this app’s shortest, which WorkOS’s policy has too, as Settings says it (audit sc-auth-7)');
+    'this app’s shortest, which WorkOS’s policy has too, as Settings says it');
 
   workos.setDown(true);
   const down = await ask({ email: 'later@example.com' });

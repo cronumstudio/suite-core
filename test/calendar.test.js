@@ -73,7 +73,7 @@ test('the calendar asks each module someone uses, and shows their items by day, 
   assert.equal(answer.items[2].state, 'done');
   assert.equal(answer.items[0].mine, false);
   assert.equal(answer.items[1].mine, undefined, 'mine only when the module says');
-  assert.equal('time' in answer.items[4], false, 'no time of day: none is kept (audit of 6/11, sc-feat-8)');
+  assert.equal('time' in answer.items[4], false, 'no time of day: none is kept');
   assert.equal(answer.items[0].id, 'p7', 'an id as the module gives it');
 });
 

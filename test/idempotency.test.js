@@ -113,7 +113,7 @@ test('an answer too big to keep still answers once: the key is kept with a small
   assert.equal(again.status, 200);
   assert.equal(again.replayed, 'true');
   assert.deepEqual(again.data, { id: first.data.id },
-    'what was made; the header says it is a replay (audit sc-host-5: nobody read `reload` or `replayed`)');
+    'what was made; the header says it is a replay, so a client can read `reload` or `replayed`');
 });
 
 test('answers older than a day are swept', () => {

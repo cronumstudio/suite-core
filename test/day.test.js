@@ -85,7 +85,7 @@ test('the summary asks each module someone uses, and lists what is overdue, what
     'tasks Water plants',
     'tasks Dentist',
     'projects Launch call',
-  ], 'in the modules\' order and each module\'s: no time of day (audit of 6/11, sc-feat-8)');
+  ], 'in the modules\' order and each module\'s: no time of day');
   assert.deepEqual(answer.today[0], {
     module: 'tasks', type: 'task', id: 9, title: 'Call Ana', date: '2026-11-04', where: 'Inbox', url: '/tasks/?list=3&task=9',
   }, 'its url under the module\'s path; neither `mine` nor `time`, which no page reads');
