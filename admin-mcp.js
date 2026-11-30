@@ -192,6 +192,7 @@ export const INSTRUCTIONS = [
  * @param {Function} [deps.overview]   (user) → billingOverview(): what they pay, so nothing paid is deleted
  * @param {object} [deps.sharedLogin]  the identity provider, where the login is shared: unmarked on deletion
  * @param {object} [deps.devices]      from createDevices(): how many phones each account has
+ * @param {Function} [deps.metricsReport]  ({ weeks, lang }) → metrics.js report(): how much the app is used
  * @param {string} [deps.testEmails]   ADMIN_MCP_TEST_EMAILS
  * @param {object} [deps.screens]      { texts, page, externalSignIn, secondStep, login } for oauth.js
  */
@@ -199,7 +200,7 @@ export function createAdminMcp({
   database, baseUrl, appName, version = '0.0.0',
   accounts, entitlements = null, audit, sessions, limiter, confirm,
   affiliates = null, creatorInvitations = null, usageFor = null, overview = null, sharedLogin = null, devices = null,
-  testEmails = '', screens = {}, errorSentence = () => null, clock = () => Date.now(), log = console.log,
+  metricsReport = null, testEmails = '', screens = {}, errorSentence = () => null, clock = () => Date.now(), log = console.log,
 }) {
   if (!audit) throw new Error('createAdminMcp: the audit log is required (every call goes into it)');
   const BASE_URL = String(baseUrl).replace(/\/$/, '');
@@ -749,6 +750,20 @@ export function createAdminMcp({
         const revoked = creatorInvitations.revoke(id, principal, { req: principal?.request ?? null, via: viaOf(principal) });
         return { answer: { ok: true, invitation: invitationView(revoked) }, logged: [] };
       },
+    });
+  }
+
+  if (metricsReport) {
+    tool({
+      name: 'read_usage',
+      title: 'Read how much the app is used',
+      description: 'How much the app is used, by week, as /admin › Usage shows it: accounts made and active (on the web, in the phone app, through assistants), and for each module the people who opened it, opens, minutes, calls from assistants, what was made and its own figures. Test accounts and administrators are left out.',
+      reads: true,
+      properties: {
+        weeks: S.int('How many weeks, this one the last: 4, 8, 12 or 26 (default 8)', { enum: [4, 8, 12, 26] }),
+        lang: S.string('The language of the labels the modules give: en, es, fr, de or it (default en)', { enum: ['en', 'es', 'fr', 'de', 'it'] }),
+      },
+      run: (principal, args) => ({ answer: metricsReport({ weeks: args.weeks ?? 8, lang: args.lang ?? 'en' }) }),
     });
   }
 

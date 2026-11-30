@@ -25,6 +25,9 @@
  * `users.prefs` and leaving the others', and the host's own `/api/me` has
  * every module's.
  *
+ * A module may also say how much it is used (`metrics`: what people made in it
+ * by day, a few figures and tables of its own, metrics.js), for /admin › Usage.
+ *
  * A module may also say what someone has in it (`usage`: its counts, and the
  * plan caps they meet, usage.js), for the admin's Usage of an account and each
  * person's own in Settings › Plan.
@@ -1086,6 +1089,8 @@ export async function createHost({
       // And the origins: an account is made at the root, and the admin reads them there. What is
       // made in a module counts for them all the same (`made`, the root's).
       origins: null,
+      // And how much it is used: the page tells the root, which asks each module its own (metrics.js).
+      metrics: null,
       made: suite.made ?? null,
       // Whose something is, in the module's words, with the host's one brake on deletion notices:
       // its email, its push and that brake as the module's suite has them when a notice goes.
@@ -1385,6 +1390,13 @@ export async function createHost({
     suite, publicDir, version, handleSignals: false, log, mcp, resolveDeviceAction,
     // An account's usage in every module, for the administrator's connector (admin-mcp.js), as /admin's dialog shows it.
     adminUsage: (user, { activity = true } = {}) => usageOf(user, { modules: joined, uses, entitlements: suite.entitlements, log, activity }),
+    // How much each module is used, for /admin › Usage (metrics.js): each module's own figures where
+    // it gives them, and the host's pages (the day's, the calendar) as the shell tells of them too.
+    metricsModules: () => [
+      ...joined.map((m) => ({ mount: m.mount, name: m.config.app.name || m.mount, metrics: typeof m.parts.metrics === 'function' ? m.parts.metrics : null })),
+      ...[day, calendar].filter(Boolean).map((at) => ({ mount: at.slice(1, -1), name: null, page: true, metrics: null })),
+    ],
+    metricsKnown: (name) => byMount.has(name) || [day, calendar].some((at) => at && at.slice(1, -1) === name),
     // `/` and its own folders (`/calendar/`); any other address of the root is a 404 page, not the
     // host's home with its files asked for at the wrong place (audit prod-9).
     clientRoutes: ['/'],

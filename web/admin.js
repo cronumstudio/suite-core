@@ -6,7 +6,7 @@
  */
 import { $, el, clear, append } from './dom.js';
 import { api, errorMessage, SessionExpired } from './api.js';
-import { t, loadLanguage, pickLanguage, formatDateTime, formatDate, listFormat, numberFormat } from './i18n.js';
+import { t, loadLanguage, pickLanguage, formatDateTime, formatDate, listFormat, numberFormat, currentLanguage } from './i18n.js';
 import { toast, field, openDialog, formDialog, confirmDialog, slidingDetails, saveState, QUESTION_WIDTH, revealable, segmented, menu, copyText } from './ui.js';
 import { icon } from './icons.js';
 import { usageGroups, meter, percent, peakWhat, levelOf } from './usage-view.js';
@@ -22,6 +22,7 @@ const state = {
 
 const TABS = [
   ['users', 'admin.tabs.users'],
+  ['metrics', 'admin.tabs.metrics'],
   ['invitations', 'admin.tabs.invitations'],
   ['plans', 'admin.tabs.plans'],
   ['organizations', 'admin.tabs.organizations'],
@@ -163,6 +164,8 @@ async function start() {
   state.creatorInvitations = Boolean(state.config.app?.modules?.creator_invitations);
   // Where accounts come from, and what each origin brought, with modules.origins (origins.js).
   state.origins = Boolean(state.config.app?.modules?.origins);
+  // How much the app is used, with modules.metrics (metrics.js).
+  state.metrics = Boolean(state.config.app?.modules?.metrics);
   // The administrator's connector, with modules.adminMcp (admin-mcp.js).
   state.connector = Boolean(state.config.app?.modules?.adminMcp);
 
@@ -191,12 +194,13 @@ function visibleTabs() {
   return TABS.filter(([id]) => (id !== 'invitations' || state.invitations)
     && (id !== 'organizations' || state.organizations) && (id !== 'plans' || state.catalog) && (id !== 'data' || state.data)
     && (id !== 'notices' || state.notices) && (id !== 'affiliates' || state.affiliates) && (id !== 'origins' || state.origins)
-    && (id !== 'connector' || state.connector));
+    && (id !== 'connector' || state.connector) && (id !== 'metrics' || state.metrics));
 }
 
 const VIEWS = {
   users: renderUsers, invitations: renderInvitations, plans: renderPlans, organizations: renderOrganizations,
   data: renderData, notices: renderNotices, affiliates: renderAffiliates, origins: renderOrigins, connector: renderConnector, audit: renderAudit,
+  metrics: renderMetrics,
 };
 
 let showing = 0;
@@ -2201,6 +2205,99 @@ function invitationDialog(view, defaults) {
 
 /** How many weeks back the figures can go. */
 const ORIGIN_SPANS = [4, 8, 12, 26];
+
+/* ---------------------------------- usage ---------------------------------- */
+
+/**
+ * How much the app is used (metrics.js `report`): the accounts by week, every module in one table,
+ * then each module in a fold with its weeks and its own figures and tables. Newest week first.
+ * Opens and minutes only from the day the page began to tell them; the rest as far back as kept.
+ */
+async function renderMetrics(main) {
+  const asked = Number(hashQuery().get('weeks'));
+  const weeks = ORIGIN_SPANS.includes(asked) ? asked : 8;
+  const view = await api.get(`/api/admin/metrics?weeks=${weeks}&lang=${encodeURIComponent(currentLanguage() || 'en')}`);
+  const span = segmented(ORIGIN_SPANS.map((n) => ({ value: String(n), label: t('admin.origins.weeks', { n }) })), String(weeks),
+    (value) => { window.location.hash = `#/metrics?weeks=${value}`; });
+  span.setAttribute('aria-label', t('admin.origins.span'));
+  const number = (n) => (n == null ? '—' : typeof n === 'number' ? numberFormat().format(n) : String(n));
+  const lang = document.documentElement.lang || undefined;
+  const weekText = (monday) => new Date(`${monday}T12:00:00Z`).toLocaleDateString(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const sinceText = view.since
+    ? t('admin.metrics.since', { date: new Date(`${view.since}T12:00:00Z`).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) })
+    : t('admin.metrics.sinceNone');
+  const newest = (rows) => [...rows].reverse();
+  const last = (rows) => rows.at(-1);
+  const sum = (rows, key) => rows.reduce((a, r) => a + (r[key] || 0), 0);
+  const moduleName = (m) => (m.page ? t(`admin.metrics.page.${m.mount}`) : m.name || m.mount);
+  const withPeople = (n, people) => (n ? `${number(n)} (${t('admin.metrics.people', { n: people })})` : '0');
+
+  const now = last(view.accounts.weeks);
+  const accounts = el('section', { class: 'kit-stack' },
+    el('h3', { text: t('admin.metrics.accounts') }),
+    el('div', { class: 'kit-facts' },
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.total') }), el('strong', { text: number(view.accounts.total) })),
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.activeThisWeek') }), el('strong', { text: number(now.active) })),
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.madeThisWeek') }), el('strong', { text: number(now.made) }))),
+    table([t('admin.metrics.week'), t('admin.metrics.made'), t('admin.metrics.active'), t('admin.metrics.web'), t('admin.metrics.app'),
+      t('admin.metrics.assistants'), t('admin.metrics.signins')],
+    newest(view.accounts.weeks).map((w) => el('tr', {},
+      el('td', { text: weekText(w.week) }),
+      ...['made', 'active', 'web', 'app', 'mcp', 'signins'].map((key) => el('td', { text: number(w[key]) }))))));
+
+  // Every module in one table: who used it this week and the week before, and the span's totals.
+  // The host's own pages (the day's, the calendar) only once the page has told of them.
+  const shown = view.modules.filter((m) => !m.page || m.weeks.some((w) => w.opens || w.minutes));
+  const summary = el('section', { class: 'kit-stack' },
+    el('h3', { text: t('admin.metrics.modules') }),
+    table([t('admin.metrics.module'), t('admin.metrics.activeThisWeek'), t('admin.metrics.activeLastWeek'), t('admin.metrics.opens'),
+      t('admin.metrics.minutes'), t('admin.metrics.calls'), t('admin.metrics.madeThings')],
+    shown.map((m) => el('tr', {},
+      el('td', {}, el('strong', { text: moduleName(m) })),
+      el('td', { text: number(last(m.weeks).active) }),
+      el('td', { text: number(m.weeks.at(-2)?.active ?? null) }),
+      el('td', { text: number(sum(m.weeks, 'opens')) }),
+      el('td', { text: number(sum(m.weeks, 'minutes')) }),
+      el('td', { text: number(sum(m.weeks, 'calls')) }),
+      el('td', { text: m.made_label ? `${number(sum(m.weeks, 'made'))} · ${m.made_label}` : '—' })))));
+
+  const sectionOf = (m) => {
+    const figures = m.figures.length ? el('div', { class: 'kit-facts' }, m.figures.map((f) => el('div', { class: 'kit-fact' },
+      el('span', { text: f.hint ? `${f.label} (${f.hint})` : f.label }), el('strong', { text: number(f.value) })))) : null;
+    const tables = m.tables.map((tb) => el('div', { class: 'kit-stack' },
+      el('h4', { text: tb.title }),
+      tb.hint ? el('p', { class: 'kit-hint', text: tb.hint }) : null,
+      table(tb.columns, tb.rows.map((row) => el('tr', {}, row.map((cell) => el('td', { text: number(cell) })))))));
+    const byWeek = table([t('admin.metrics.week'), t('admin.metrics.active'), t('admin.metrics.opened'), t('admin.metrics.opens'),
+      t('admin.metrics.minutes'), t('admin.metrics.calls'), m.made_label || t('admin.metrics.madeThings')],
+    newest(m.weeks).map((w) => el('tr', {},
+      el('td', { text: weekText(w.week) }),
+      el('td', { text: number(w.active) }),
+      el('td', { text: number(w.people) }),
+      el('td', { text: number(w.opens) }),
+      el('td', { text: number(w.minutes) }),
+      el('td', { text: withPeople(w.calls, w.callers) }),
+      el('td', { text: m.made_label ? withPeople(w.made, w.makers) : '—' }))));
+    return slidingDetails(el('details', { class: 'kit-fold' },
+      el('summary', {}, el('span', { text: moduleName(m) }),
+        el('small', { class: 'kit-fold__now', text: t('admin.metrics.activeNow', { n: last(m.weeks).active }) }),
+        icon('chevron-down', { className: 'kit-fold__chevron' })),
+      el('div', { class: 'kit-fold__body kit-stack' },
+        m.failed ? el('p', { class: 'kit-hint', text: t('admin.metrics.failed') }) : null,
+        figures, byWeek, ...tables)));
+  };
+
+  append(main,
+    el('h2', { text: t('admin.metrics.title') }),
+    el('p', { class: 'kit-lead', text: t('admin.metrics.lead') }),
+    el('p', { class: 'kit-hint', text: `${sinceText} ${t('admin.metrics.excluded', { n: view.excluded })}` }),
+    el('div', { class: 'kit-toolbar' }, span),
+    accounts,
+    summary,
+    el('section', { class: 'kit-stack' }, el('h3', { text: t('admin.metrics.byModule') }), shown.map(sectionOf)),
+    view.host ? el('p', { class: 'kit-hint', text: t('admin.metrics.hostCalls', { n: sum(view.host.weeks, 'calls') }) }) : null,
+  );
+}
 
 /**
  * Where accounts come from and what each origin brought (origins.js `report`): a table per week,
