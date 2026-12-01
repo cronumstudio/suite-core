@@ -330,7 +330,7 @@ const short = (text) => (text.length > 60 ? `${text.slice(0, 57)}…` : text);
  * With `server`, only texts in another language than English count: the server answers codes and
  * writes what people read from the catalogs (notices, mail), and the English it has is for the
  * developer and for the assistant (MCP). Another language is told by the letters English doesn't
- * use, so "Nueva tarea" slips through; an error's message, the console and SQL don't count.
+ * use, so one written only with English letters slips through; an error's message, the console and SQL don't count.
  * `skip` leaves out files that are data, such as seeds in every language.
  *
  * Everywhere, a line with `i18n-exempt` is skipped (say why on it), and so are keys, paths, URLs,
