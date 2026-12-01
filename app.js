@@ -1135,7 +1135,7 @@ export function createApp({
   // the admin. A host says its modules and which names its page may tell; on its own, the app is one.
   if (suite.metrics) {
     registerMetricsApi(api, {
-      metrics: suite.metrics, admin: config.modules.admin,
+      metrics: suite.metrics, admin: config.modules.admin, audit,
       modules: usageModules,
       known: metricsKnown ?? ((name) => name === config.app.id),
     });

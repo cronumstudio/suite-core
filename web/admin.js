@@ -17,7 +17,7 @@ const root = $('#admin');
 const state = {
   config: null, me: null, catalog: null, organizations: false, invitations: false, data: false, notices: false, affiliates: false, connector: false,
   creatorInvitations: false,
-  affiliateMinimum: null, usersQuery: '',
+  affiliateMinimum: null, usersQuery: '', leftOutOpen: false,
 };
 
 const TABS = [
@@ -357,6 +357,8 @@ async function newUserDialog() {
   const planMore = el('div', { class: 'kit-grid', hidden: true },
     field(t('admin.users.planUntil'), until), field(t('admin.users.planNote'), note));
   plan?.addEventListener('change', () => { planMore.hidden = !plan.value; });
+  // Out of /admin › Usage from the start (metrics.js): a store's reviewer, a tester, someone of the house.
+  const ignore = state.metrics ? el('input', { type: 'checkbox' }) : null;
 
   const lead = local() ? t('admin.users.newLeadLocal') : atProvider ? t('admin.users.newLeadWorkos', { provider }) : null;
   formDialog({
@@ -372,6 +374,7 @@ async function newUserDialog() {
           local() ? t('admin.users.passwordHint') : t('admin.users.passwordHintWorkos', { provider })) : null),
       plan ? el('div', { class: 'kit-grid' }, field(t('admin.users.planName'), plan)) : null,
       plan ? planMore : null,
+      ignore ? el('label', { class: 'kit-check' }, ignore, el('span', { text: t('admin.metrics.ignoreThis') })) : null,
     ],
     actions: [
       { label: t('admin.cancel') },
@@ -399,7 +402,10 @@ async function newUserDialog() {
       try {
         const user = await send();
         if (!user) return false;
-        toast(local() ? t('admin.users.createdAs', { username: user.username }) : t('admin.users.created'));
+        // Made, and then left out: if that fails, the account is there all the same, and its dialog can do it.
+        const out = ignore?.checked ? await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored: true }).then(() => true, () => false) : true;
+        toast(!out ? t('admin.metrics.ignoreFailed')
+          : local() ? t('admin.users.createdAs', { username: user.username }) : t('admin.users.created'));
         show();
         return true;
       } catch (err) {
@@ -621,6 +627,9 @@ function userDialog(user) {
   const usageNow = el('small', { class: 'kit-fold__now', text: t('admin.usage.loading') });
   const usageBox = el('div', { class: 'kit-contents' });
   const usage = fold({ title: t('admin.usage.title'), now: usageNow }, usageBox);
+  // Whether they count in /admin › Usage (metrics.js), with modules.metrics.
+  const countsBox = state.metrics ? el('div', { class: 'kit-contents' }) : null;
+  const counts = countsBox ? fold({ title: t('admin.metrics.foldTitle'), now: '…' }, countsBox) : null;
 
   // Where they came from and what they paid: an app's that keeps origins only (origins.js).
   const originNow = el('small', { class: 'kit-fold__now', text: t('admin.usage.loading') });
@@ -689,7 +698,7 @@ function userDialog(user) {
   const { close: closeDialog, dialog: node } = openDialog({
     title: `${user.display_name} (@${user.username})`,
     wide: true,
-    content: [el('div', { class: 'kit-folds' }, profile, planSection, payments, devicesFold, usage, origin, grants, passwordSection, signInBox), endSection],
+    content: [el('div', { class: 'kit-folds' }, profile, planSection, payments, devicesFold, usage, counts, origin, grants, passwordSection, signInBox), endSection],
     actions: [{ label: t('admin.close') }],
   });
   const dialog = { close: closeDialog, node };
@@ -698,6 +707,7 @@ function userDialog(user) {
   if (devicesFold) paintDevices(devicesBox, user, devicesNow).catch(fail);
   if (grants) paintGrants(grantsBox, user, grantsNow).catch(fail);
   paintUsage(usageBox, user, usageNow).catch(() => usage.remove());
+  if (counts) paintCounts(countsBox, counts, user).catch(() => counts.remove());
   paintOrigin(originBox, user, originNow).catch(() => origin.remove());
   if (signInBox) paintSignIn().catch(fail);
 }
@@ -790,6 +800,36 @@ async function identityChoice(user) {
 function methodName(method) {
   const names = { google: 'Google', apple: 'Apple', microsoft: 'Microsoft', github: 'GitHub' };
   return names[method] || t(`admin.users.method.${method}`);
+}
+
+/**
+ * Whether an account counts in /admin › Usage (metrics.js): a box to leave it out or take it back
+ * in, saved as it is ticked. Administrators and the install's test accounts are always out, and
+ * the fold says so; the box is for the rest (the admin's own, a store's reviewer…).
+ */
+async function paintCounts(box, details, user) {
+  const { accounts } = await api.get('/api/admin/metrics/ignored');
+  let why = accounts.find((a) => a.id === user.id)?.why ?? [];
+  const nowText = () => (why.length ? t('admin.metrics.outNow') : t('admin.metrics.inNow'));
+  const check = el('input', { type: 'checkbox', checked: why.includes('chosen') });
+  check.addEventListener('change', async () => {
+    check.disabled = true;
+    try {
+      ({ why } = await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored: check.checked }));
+      toast(t(check.checked ? 'admin.metrics.ignoredOne' : 'admin.metrics.countedOne', { name: user.display_name }));
+      nowOf(details, nowText());
+    } catch (err) {
+      check.checked = !check.checked;
+      fail(err);
+    } finally {
+      check.disabled = false;
+    }
+  });
+  const always = why.filter((w) => w !== 'chosen').map((w) => t(`admin.metrics.why.${w}Always`));
+  append(clear(box),
+    el('label', { class: 'kit-check' }, check, el('span', { text: t('admin.metrics.ignoreThis') })),
+    always.length ? el('p', { class: 'kit-hint', text: always.join(' ') }) : null);
+  nowOf(details, nowText());
 }
 
 /**
@@ -2216,7 +2256,11 @@ const ORIGIN_SPANS = [4, 8, 12, 26];
 async function renderMetrics(main) {
   const asked = Number(hashQuery().get('weeks'));
   const weeks = ORIGIN_SPANS.includes(asked) ? asked : 8;
-  const view = await api.get(`/api/admin/metrics?weeks=${weeks}&lang=${encodeURIComponent(currentLanguage() || 'en')}`);
+  const [view, { accounts: leftOut }, { users }] = await Promise.all([
+    api.get(`/api/admin/metrics?weeks=${weeks}&lang=${encodeURIComponent(currentLanguage() || 'en')}`),
+    api.get('/api/admin/metrics/ignored'),
+    api.get('/api/admin/users'),
+  ]);
   const span = segmented(ORIGIN_SPANS.map((n) => ({ value: String(n), label: t('admin.origins.weeks', { n }) })), String(weeks),
     (value) => { window.location.hash = `#/metrics?weeks=${value}`; });
   span.setAttribute('aria-label', t('admin.origins.span'));
@@ -2287,6 +2331,47 @@ async function renderMetrics(main) {
         figures, byWeek, ...tables)));
   };
 
+  // Who is left out and why; one more by its email or @username, or one taken back in. The figures anew after either.
+  const setCounts = async (user, ignored) => {
+    try {
+      await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored });
+      toast(t(ignored ? 'admin.metrics.ignoredOne' : 'admin.metrics.countedOne', { name: user.display_name }));
+      // Drawn anew with the fold still open, where the change was made.
+      state.leftOutOpen = true;
+      show();
+    } catch (err) { fail(err); }
+  };
+  const who = el('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', list: 'admin-metrics-accounts' });
+  const choices = el('datalist', { id: 'admin-metrics-accounts' },
+    users.filter((u) => !leftOut.some((o) => o.id === u.id && o.why.includes('chosen')))
+      .map((u) => el('option', { value: u.email || `@${u.username}`, label: u.display_name })));
+  const addOne = (ev) => {
+    ev.preventDefault();
+    const typed = who.value.trim().toLowerCase();
+    if (!typed) return;
+    const user = users.find((u) => (u.email || '').toLowerCase() === typed || `@${u.username}`.toLowerCase() === typed || u.username.toLowerCase() === typed);
+    if (!user) { toast(t('admin.metrics.noSuchAccount', { query: who.value.trim() })); return; }
+    setCounts(user, true);
+  };
+  const outFold = slidingDetails(el('details', { class: 'kit-fold', open: Boolean(state.leftOutOpen) },
+    el('summary', {}, el('span', { text: t('admin.metrics.leftOut') }),
+      el('small', { class: 'kit-fold__now', text: t('admin.metrics.excludedShort', { n: leftOut.length }) }),
+      icon('chevron-down', { className: 'kit-fold__chevron' })),
+    el('div', { class: 'kit-fold__body kit-stack' },
+      el('p', { class: 'kit-hint', text: t('admin.metrics.leftOutLead') }),
+      el('form', { class: 'kit-row kit-row--end', onSubmit: addOne },
+        field(t('admin.metrics.addLabel'), who), choices,
+        el('button', { type: 'submit', class: 'kit-btn', text: t('admin.metrics.add') })),
+      leftOut.length ? table([t('admin.metrics.account'), t('fields.email'), t('admin.metrics.reason'), ''],
+        leftOut.map((u) => el('tr', {},
+          el('td', {}, el('strong', { text: u.display_name }), el('small', { text: `@${u.username}` })),
+          el('td', { text: u.email || '—' }),
+          el('td', { text: listFormat({ type: 'conjunction' }).format(u.why.map((w) => t(`admin.metrics.why.${w}`))) }),
+          el('td', {}, u.why.includes('chosen') ? el('button', {
+            type: 'button', class: 'kit-btn kit-btn--small', text: t('admin.metrics.countAgain'),
+            onClick: () => setCounts(u, false),
+          }) : null)))) : null)));
+
   append(main,
     el('h2', { text: t('admin.metrics.title') }),
     el('p', { class: 'kit-lead', text: t('admin.metrics.lead') }),
@@ -2296,6 +2381,7 @@ async function renderMetrics(main) {
     summary,
     el('section', { class: 'kit-stack' }, el('h3', { text: t('admin.metrics.byModule') }), shown.map(sectionOf)),
     view.host ? el('p', { class: 'kit-hint', text: t('admin.metrics.hostCalls', { n: sum(view.host.weeks, 'calls') }) }) : null,
+    el('section', { class: 'kit-stack' }, outFold),
   );
 }
 

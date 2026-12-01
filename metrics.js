@@ -37,7 +37,7 @@
  *   accounts.whenRemoved(metrics.forget);
  *   registerMetricsApi(api, { metrics, modules: () => [{ mount, name, metrics }], known: (name) => … });
  */
-import { sendJson, requireAdmin, unauthorized, badRequest, readJson, int } from './http.js';
+import { sendJson, requireAdmin, unauthorized, badRequest, notFound, readJson, int } from './http.js';
 import { testEmailPatterns, fitsTestEmail } from './admin-mcp.js';
 import { weekOf } from './origins.js';
 
@@ -70,6 +70,17 @@ export function metricsSchema(d) {
   );
   CREATE INDEX IF NOT EXISTS ix_usage_days_day ON usage_days (day);`);
 }
+
+/** Migration 43: the accounts the administrator chose to leave out of the figures (theirs, a store's reviewer…). */
+export function metricsIgnoredSchema(d) {
+  d.exec(`CREATE TABLE IF NOT EXISTS metrics_ignored (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    at      TEXT NOT NULL
+  );`);
+}
+
+/** Why an account is left out: an administrator, a test account by its email, or chosen in /admin. */
+export const LEFT_OUT_WHY = Object.freeze(['admin', 'test', 'chosen']);
 
 /** A label in the administrator's language: a text as it is, an object by language, else English. */
 export function labelIn(value, lang = 'en') {
@@ -133,10 +144,31 @@ export function createMetrics({ database, accounts, testEmails = '', clock = () 
     userId, day, module, VIAS.includes(via) ? via : 'web', opens, secs, DAY_OPENS_MAX, DAY_SECONDS_MAX);
   }
 
-  /** The accounts left out of the figures: administrators and the install's test accounts. */
+  /**
+   * The accounts left out of the figures, with why (LEFT_OUT_WHY): administrators, the install's
+   * test accounts and those the administrator chose. Their counters are still kept: one taken back
+   * into the figures counts again with all it did.
+   */
+  function leftOut() {
+    const chosen = new Set(database.all('SELECT user_id FROM metrics_ignored').map((r) => r.user_id));
+    return database.all('SELECT id, username, display_name, email, role FROM users ORDER BY id')
+      .map((u) => ({
+        id: u.id, username: u.username, display_name: u.display_name, email: u.email || null,
+        why: [u.role === 'admin' && 'admin', fitsTestEmail(patterns, u.email) && 'test', chosen.has(u.id) && 'chosen'].filter(Boolean),
+      }))
+      .filter((u) => u.why.length);
+  }
+
   function excludedIds() {
-    const rows = database.all('SELECT id, role, email FROM users');
-    return rows.filter((u) => u.role === 'admin' || fitsTestEmail(patterns, u.email)).map((u) => u.id);
+    return leftOut().map((u) => u.id);
+  }
+
+  /** An account out of the figures (`on`), or back in them. → false when there is no such account. */
+  function ignore(userId, on) {
+    if (!database.get('SELECT id FROM users WHERE id = ?', userId)) return false;
+    if (on) database.run('INSERT OR IGNORE INTO metrics_ignored (user_id, at) VALUES (?, ?)', userId, new Date(clock()).toISOString());
+    else database.run('DELETE FROM metrics_ignored WHERE user_id = ?', userId);
+    return true;
   }
 
   /** Every figure for the last `weeks` weeks; `modules`, the host's ({ mount, name, metrics }). */
@@ -276,18 +308,20 @@ export function createMetrics({ database, accounts, testEmails = '', clock = () 
   /** An account that goes takes its counters with it. */
   function forget(userId) {
     database.run('DELETE FROM usage_days WHERE user_id = ?', userId);
+    database.run('DELETE FROM metrics_ignored WHERE user_id = ?', userId);
   }
 
-  return { beat, report, excludedIds, sweep, forget };
+  return { beat, report, excludedIds, leftOut, ignore, sweep, forget };
 }
 
 /**
  * The page's beat (`POST /api/metrics/beat`), for anyone signed in, and the figures for the admin
  * (`GET /api/admin/metrics?weeks=8&lang=es`). `modules()`: the host's modules ({ mount, name,
  * metrics }); `known(name)`: whether a module's name is one the page may tell (a mount, or one of
- * the host's own pages).
+ * the host's own pages). The accounts left out (`GET /api/admin/metrics/ignored`), and one put out
+ * or back in by the admin (`PUT /api/admin/metrics/ignored/:id { ignored }`, in the activity log).
  */
-export function registerMetricsApi(api, { metrics, modules = () => [], known = () => true, admin = true }) {
+export function registerMetricsApi(api, { metrics, modules = () => [], known = () => true, admin = true, audit = null }) {
   api.post('/api/metrics/beat', async (ctx) => {
     if (!ctx.user) throw unauthorized();
     const body = await readJson(ctx.req);
@@ -308,5 +342,18 @@ export function registerMetricsApi(api, { metrics, modules = () => [], known = (
     if (!METRIC_SPANS.includes(weeks)) throw badRequest('field_invalid', { field: 'weeks', options: METRIC_SPANS });
     const lang = String(ctx.query?.get('lang') || 'en').slice(0, 2).toLowerCase();
     sendJson(ctx.res, 200, metrics.report({ weeks, lang, modules: modules() }));
+  });
+  api.get('/api/admin/metrics/ignored', (ctx) => {
+    requireAdmin(ctx);
+    sendJson(ctx.res, 200, { accounts: metrics.leftOut() });
+  });
+  api.put('/api/admin/metrics/ignored/:id', async (ctx) => {
+    requireAdmin(ctx);
+    const id = int(ctx.params.id, { field: 'id', min: 1 });
+    const body = await readJson(ctx.req);
+    if (typeof body?.ignored !== 'boolean') throw badRequest('field_invalid', { field: 'ignored' });
+    if (!metrics.ignore(id, body.ignored)) throw notFound('user_not_found');
+    audit?.record({ action: 'admin.metrics.ignore', actor: ctx.user, req: ctx.req, targetType: 'user', targetId: id, meta: { ignored: body.ignored } });
+    sendJson(ctx.res, 200, { id, ignored: body.ignored, why: metrics.leftOut().find((u) => u.id === id)?.why ?? [] });
   });
 }
