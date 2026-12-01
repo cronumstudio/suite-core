@@ -683,13 +683,13 @@ test('amounts are checked, and the dates read from the environment', (t) => {
   assert.match(config({ EARLY_ACCESS_PLAN: 'pro' }).errors.join(), /EARLY_ACCESS_PLAN needs EARLY_ACCESS_UNTIL/);
   assert.match(config({ FOUNDER_OFFER_UNTIL: '2027-02-01' }).warnings.join(), /FOUNDER_OFFER_UNTIL does nothing without/);
 
-  const blackFriday = { EARLY_ACCESS_UNTIL: '2026-11-27', FOUNDER_OFFER_UNTIL: '2027-02-01' };
-  assert.equal(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2026-12-01' }).install.billing.founderJoinUntil, '2026-12-01T00:00:00.000Z');
-  assert.equal(config(blackFriday).install.billing.founderJoinUntil, undefined, 'without it, the early access decides');
-  assert.deepEqual(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2027-02-01' }).errors, [], 'it may end with the offer');
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2026-11-27' }).errors.join(), /must come after EARLY_ACCESS_UNTIL/);
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2027-03-01' }).errors.join(), /can't come after FOUNDER_OFFER_UNTIL/);
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: 'soon' }).errors.join(), /FOUNDER_JOIN_UNTIL "soon" is not a date/);
+  const earlyAccess = { EARLY_ACCESS_UNTIL: '2026-11-27', FOUNDER_OFFER_UNTIL: '2027-02-01' };
+  assert.equal(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2026-12-01' }).install.billing.founderJoinUntil, '2026-12-01T00:00:00.000Z');
+  assert.equal(config(earlyAccess).install.billing.founderJoinUntil, undefined, 'without it, the early access decides');
+  assert.deepEqual(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2027-02-01' }).errors, [], 'it may end with the offer');
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2026-11-27' }).errors.join(), /must come after EARLY_ACCESS_UNTIL/);
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2027-03-01' }).errors.join(), /can't come after FOUNDER_OFFER_UNTIL/);
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: 'soon' }).errors.join(), /FOUNDER_JOIN_UNTIL "soon" is not a date/);
   assert.match(config({ FOUNDER_JOIN_UNTIL: '2026-12-01' }).warnings.join(), /FOUNDER_JOIN_UNTIL does nothing without/);
 });
 

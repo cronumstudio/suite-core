@@ -1314,7 +1314,7 @@
   "kit.plan.founderNote": "Facturé à l’année. Votre prix reste le même tant que vous restez abonné.",
   "kit.plan.founderUntil": "Disponible jusqu’au {date}.",
   "kit.founder.notice": "Merci de faire partie des fondateurs de {app}. L’accès anticipé est terminé et {app} est désormais ouvert à tous. Jusqu’au {date}, vous pouvez garder Pro à votre prix de fondateur.",
-  "kit.founder.offerTitle": "Black Friday : {plan} à {price} par an au lieu de {regular}",
+  "kit.founder.offerTitle": "Prix fondateur : {plan} à {price} par an au lieu de {regular}",
   "kit.founder.offerText": "Abonnez-vous d’ici le {date} et le prix fondateur est à vous pour toujours : {price} chaque année, tant que vous restez abonné.",
   "kit.founder.buy": "Acheter",
   "kit.founder.later": "Pas maintenant",

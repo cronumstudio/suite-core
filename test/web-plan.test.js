@@ -1015,7 +1015,7 @@ test('the founder’s offer: its words are the server’s amounts and date, and 
   let noted = null;
   assert.equal(await starting({ 'PATCH /api/me': (body) => { noted = body; return { data: { user: {} } }; } }), true);
   const [dialog] = openNotices();
-  assert.equal(dialog.find('h2')[0].textContent, 'Black Friday: Pro for €19 a year instead of €35');
+  assert.equal(dialog.find('h2')[0].textContent, 'Founder price: Pro for €19 a year instead of €35');
   assert.equal(dialog.find('p')[0].textContent, 'Subscribe by November 30 and the founder’s price is yours for good: €19 every year, for as long as you stay subscribed.');
   assert.deepEqual(footerOf(dialog).map(textOf), ['Not now', 'Buy']);
   assert.deepEqual(noted, { prefs: { founder_notice_seen: true } }, 'the server stamps it, for every device');

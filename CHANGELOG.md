@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.354.0 — 2026-12-01
+
+- **The founder's offer says what it is** (`kit.founder.offerTitle`, five catalogs): its title
+  starts "Founder price" instead of naming the season it ran in; the price, the regular one and the
+  date stay as they were. A test's variable says early access, and a comment of `tools/i18n.mjs`
+  gives its example without another language.
+
 ## 0.353.0 — 2026-11-30
 
 - **/admin › Usage: accounts left out by hand** (`metrics.js`, suite migration 43). Besides
