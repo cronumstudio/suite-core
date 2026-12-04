@@ -1050,7 +1050,7 @@ test('createSuite: a family whose every adult asks to go stops renewing; one com
   const bob = suite.accounts.create({ username: 'bob', password: 'bob-password' });
   suite.organizations.addMember(home.id, bob.id, 'admin');
   await notify('evt_1', home.id);
-  // A family's plan has no seats (products' `seats: false`, #73): the provider's quantity 1 would cap it here.
+  // A family's plan has no seats (products' `seats: false`): the provider's quantity 1 would cap it here.
   suite.database.run("UPDATE entitlement_grants SET quantity = NULL WHERE subject_type = 'organization'");
   const methods = () => api.calls.map(([method]) => method);
 

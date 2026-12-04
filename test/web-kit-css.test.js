@@ -42,7 +42,7 @@ test('the shared components are the kit\'s, each with its states', () => {
   assert.match(rules, /\.kit-round-check::before \{ content: ""; position: absolute; inset: -10px; \}/);
 });
 
-test('a button chip takes a finger’s tap in 24 px at least, as the round check does (ui-movil-12)', () => {
+test('a button chip takes a finger’s tap in 24 px at least, as the round check does', () => {
   // «2 completed» measured 23 px tall: under WCAG 2.5.8's 24. The drawing stays as it is.
   const coarse = /@media \(pointer: coarse\) \{\s*button\.kit-chip \{ position: relative; \}\s*button\.kit-chip::before \{ content: ""; position: absolute; inset: -(\d+)px 0; \}\s*\}/.exec(rules);
   assert.ok(coarse, 'an invisible margin above and below, with a finger only');
@@ -59,7 +59,7 @@ test('the shared block names only the kit\'s and the brand\'s variables, never a
 test('the apps\' names for the kit\'s variables are the kit\'s now, and the radius is 10 px', () => {
   assert.match(rules, /--kit-faint: color-mix\(in oklab, var\(--kit-muted\) 78%, var\(--kit-bg\)\);/);
   assert.match(rules, /--kit-border-strong: color-mix\(in oklab, var\(--kit-border\) 82%, var\(--kit-text\)\);/);
-  // One family of corners, the look's (dup-css-13): the kit's old names are three of them, the
+  // One family of corners, the look's: the kit's old names are three of them, the
   // suite's one radius 10 px in Cronum (Tasks' was 12) and 12 in Clean.
   const root = /:root \{([^}]*)\}/.exec(rules)[1];
   assert.match(root, /--kit-radius: var\(--look-r-md\);/);
@@ -88,7 +88,7 @@ test('the Clean look\'s quiet sidebar is the kit\'s, once for every module', () 
   assert.doesNotMatch(rules, /\.kit-nav__item \{ min-height: 44px; \}/, 'the 44 px of before is gone');
 });
 
-test('the widths where layouts change are the brand\'s tokens: 640 and 960, as the frame does (dup-css-16)', () => {
+test('the widths where layouts change are the brand\'s tokens: 640 and 960, as the frame does', () => {
   assert.match(tokens, /--cr-bp-phone: 640px;/);
   assert.match(tokens, /--cr-bp-tablet: 960px;/);
   // Every other @media width of the kit's sheets is one it says why: the sign-in's two halves.
@@ -97,7 +97,7 @@ test('the widths where layouts change are the brand\'s tokens: 640 and 960, as t
 });
 
 /*
- * The look's scale (rule 24 of web-kit.md, dup-css-13): every --look-* has a value in the Cronum
+ * The look's scale (rule 24 of web-kit.md): every --look-* has a value in the Cronum
  * look (:root) and in Clean, and a sheet says the name alone. A number beside it was the Cronum
  * size in a second place, and one for each use: 14, 14.5, 15, 15.5, 16, 17 for the same body.
  */
@@ -129,7 +129,7 @@ test('every look variable read has a value in the Cronum look and in Clean, on a
   assert.equal(clean.get('look-r-xl'), '18px');
 });
 
-test('sides are logical in the kit\'s sheets, physical only where it says why (dup-css-19)', () => {
+test('sides are logical in the kit\'s sheets, physical only where it says why', () => {
   // Each of these follows the pointer's coordinates, or is a drawing (the round check's tick).
   const allow = /^\.kit-drag-ghost$|^\.kit-round-check::after$|^\.cw-drop$/;
   for (const file of SHEETS) {

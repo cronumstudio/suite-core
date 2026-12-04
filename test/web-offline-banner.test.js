@@ -2,7 +2,7 @@
  * The banner of a module without a signal (web/ui.js offlineBanner, web-kit.md rule 18), without a
  * browser: shown the moment the browser says the signal went, with no request failing first;
  * gone when it is back and nothing waits; while what waits is sent, how many; a discreet
- * «Reintentar» only when the module gives one; the same words never drawn twice; and the notice
+ * "Try again" only when the module gives one; the same words never drawn twice; and the notice
  * of what only the server can show (offlineNotice).
  *
  *   npm test
@@ -103,7 +103,7 @@ test('offlineBanner: a change made online is no banner, one made offline is said
   }
 });
 
-test('offlineBanner: what the module knows counts too, «Reintentar» is discreet, nothing loaded says only the server', () => {
+test('offlineBanner: what the module knows counts too, "Try again" is discreet, nothing loaded says only the server', () => {
   signal.onLine = true;
   let lost = true;
   let loaded = false;
@@ -262,7 +262,7 @@ test('offlineBanner: without a shell yet nothing is drawn, and it is once the sh
   }
 });
 
-test('offlineNotice: «Necesita conexión» and that it shows once the signal is back', () => {
+test('offlineNotice: "Needs a connection" and that it shows once the signal is back', () => {
   const notice = offlineNotice({ className: 'kit-settings__offline' });
   assert.equal(notice.getAttribute('class'), 'kit-notice kit-settings__offline');
   assert.equal(notice.getAttribute('role'), 'status');

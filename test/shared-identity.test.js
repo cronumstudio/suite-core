@@ -73,7 +73,7 @@ async function serve(t, workos, { sharedIdentity = true, adminIdentity = true } 
     env: {
       DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'workos', WORKOS_API_KEY: 'sk_test',
       WORKOS_CLIENT_ID: 'client', WORKOS_AUTHKIT_DOMAIN: workos.url, WORKOS_API_URL: workos.url,
-      // Required with a shared login and the MCP on (config.js, audit sc-mcp-2).
+      // Required with a shared login and the MCP on (config.js).
       WORKOS_MCP_AUDIENCE: 'http://127.0.0.1/mcp',
     },
     log: () => {}, exitOnError: false,
@@ -124,7 +124,7 @@ test('identityMark: app_<id> and the name in ASCII, as WorkOS takes them', () =>
   assert.ok(errors({ sharedIdentity: 'yes' }).some((e) => e.includes('accounts.sharedIdentity')));
 });
 
-test('a shared login with the MCP on does not start without WORKOS_MCP_AUDIENCE; on its own, a warning as before (audit sc-mcp-2)', () => {
+test('a shared login with the MCP on does not start without WORKOS_MCP_AUDIENCE; on its own, a warning as before', () => {
   const ENV = { AUTH_PROVIDER: 'workos', WORKOS_API_KEY: 'k', WORKOS_CLIENT_ID: 'c', WORKOS_AUTHKIT_DOMAIN: 'https://auth.example.com', BASE_URL: 'https://work.example.com' };
   const resolved = (accounts, env = {}, modules = {}) => resolveConfig({ app: { id: 'demo', name: 'Demo' }, accounts, modules }, { ...ENV, ...env });
   const missing = resolved({ sharedIdentity: true });
@@ -151,7 +151,7 @@ test('a shared login: noted at WorkOS, asked about when the person uses another 
   const bea = person('bea', 'user_bea');
   const cai = person('cai', 'user_cai');
   // They sign in with Google, as this fake's sign-ins say: no password at WorkOS to give again
-  // before their account goes (api.js identityCheck, audit authz-9).
+  // before their account goes (api.js identityCheck).
   for (const [who, id] of [[ana, 'user_ana'], [bea, 'user_bea'], [cai, 'user_cai']]) suite.workosPeople.signedIn(who.user, { id }, 'GoogleOAuth');
 
   // Whoever was here before this app noted itself is noted once, by its name in ASCII.

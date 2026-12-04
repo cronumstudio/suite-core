@@ -60,6 +60,9 @@ export const MODULES = Object.freeze({
   // Where each account came from (a link's tag, the site before, how it was made) and each payment
   // with its account's origin (origins.js); nothing is kept on anyone's device for it.
   origins: false,
+  // How much the app is used, for /admin › Usage (metrics.js): accounts active by the week and, for
+  // each module, opens and minutes as its page tells them, its assistants' calls and what was made.
+  metrics: false,
 });
 
 const PRODUCT_KEYS = new Set([
@@ -328,7 +331,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
 
   const rl = isObject(p.rateLimits) ? p.rateLimits : {};
   // The limiter's own list (rate-limit.js), once: a copy here had drifted, and refused `billing`
-  // and `devicesRefused`, which the limiter takes (audit sc-host-6).
+  // and `devicesRefused`, which the limiter takes.
   const rateLimits = { ...DEFAULT_LIMITS, ...rl };
   for (const [key, value] of Object.entries(rateLimits)) {
     if (!Object.hasOwn(DEFAULT_LIMITS, key)) errors.push(`rateLimits.${key} is not a limit`);
@@ -362,7 +365,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // With WorkOS half set up nobody could sign in, not even the administrator.
     if (missing.length) errors.push(`AUTH_PROVIDER=workos, but these are missing: ${missing.join(', ')}`);
     // Under WorkOS the first administrator is whoever signs in with ADMIN_EMAIL verified: without
-    // it everyone who signs in is a user, and nobody reaches the admin panel (audit work-srv-10).
+    // it everyone who signs in is a user, and nobody reaches the admin panel.
     if (!String(env.ADMIN_EMAIL || '').trim()) {
       warnings.push('ADMIN_EMAIL is not set: with AUTH_PROVIDER=workos it is the verified address that administers, and without it nobody who signs in becomes an administrator');
     }
@@ -372,7 +375,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // With the login shared by the suite's products (accounts.sharedIdentity: one WorkOS
     // environment for several apps), that is not an install that might not have it yet but the
     // very case it is for: a token someone gave a client for another app would open this
-    // MCP, and make them an account here. It doesn't start without it (audit sc-mcp-2); the
+    // MCP, and make them an account here. It doesn't start without it; the
     // variable workos.js reads, as production sets it.
     if (modules.mcp && accounts.sharedIdentity && !String(env.WORKOS_MCP_AUDIENCE || '').trim()) {
       errors.push(`WORKOS_MCP_AUDIENCE is required with accounts.sharedIdentity and the MCP on: without it, MCP tokens issued for another app of the same WorkOS environment are accepted here. Set it to ${String(env.BASE_URL || 'BASE_URL').replace(/\/+$/, '')}/mcp, with that resource in WorkOS`);
@@ -479,7 +482,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
   if (env.EARLY_ACCESS_PLAN) {
     const until = Date.parse(env.EARLY_ACCESS_UNTIL || '');
     // The date is the first day after the early access, as everything that reads it takes it
-    // (`now < until`), and as Work's .env.example says (audit work-srv-10).
+    // (`now < until`), and as Work's .env.example says.
     if (Number.isNaN(until)) errors.push('EARLY_ACCESS_PLAN needs EARLY_ACCESS_UNTIL, the first day after the early access (2027-01-01 keeps 31 December in it)');
     else earlyAccess = { plan: env.EARLY_ACCESS_PLAN, until: new Date(until).toISOString() };
   }

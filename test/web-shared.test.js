@@ -100,7 +100,7 @@ test('each change goes through the app and the page asks again', async () => {
   assert.deepEqual(calls, [['permission', 3, 2, 'view'], ['load']]);
 
   // Taking it back from Ana, who accepted it, asks first, as the share dialog does (share.js);
-  // from Ben, whose invitation has no answer, it goes at once (Martin, 10/11).
+  // from Ben, whose invitation has no answer, it goes at once.
   calls.length = 0;
   const anaAgain = page.all().find((n) => n.getAttribute('class') === 'kit-shared__person' && /Ana/.test(n.textContent));
   anaAgain.all().find((n) => n.getAttribute('aria-label') === t('kit.shared.remove', { name: 'Ana' })).dispatch('click');

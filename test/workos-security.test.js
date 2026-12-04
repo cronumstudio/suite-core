@@ -529,9 +529,9 @@ test('the client: a user found by email, and one made with a password and its em
   }
 });
 
-/* ------------------------------ audit of 6/11 ------------------------------ */
+/* ------------------------------ security checks ------------------------------ */
 
-test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s reason too (audit sc-auth-7)', async () => {
+test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s reason too', async () => {
   const { person, call, workos } = start({ options: { minPasswordLength: 10 } });
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   const nine = await call('POST', '/api/me/sign-in/password', { as: ada, body: { current_password: 'correct horse', password: 'ninechars' } });
@@ -549,14 +549,14 @@ test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s
   assert.equal(owner.security.logins.minPasswordLength, 12, 'the admin\'s new accounts follow it too (api.js)');
 });
 
-test('a password check tells WorkOS where it comes from (audit sc-auth-13)', async () => {
+test('a password check tells WorkOS where it comes from', async () => {
   const { person, call, workos } = start();
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   await call('POST', '/api/me/sign-in/two-factor/setup', { as: ada, body: { password: 'correct horse' } });
   assert.deepEqual(workos.checked.at(-1), { email: 'ada@example.com', ip: '127.0.0.1' });
 });
 
-test('the codes of the second step at WorkOS have the brake a local one has (audit sc-auth-13)', async () => {
+test('the codes of the second step at WorkOS have the brake a local one has', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-workos-brake-'));
   const database = openDatabase({ dataDir: dir, name: 'brake' });
   migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });
@@ -576,7 +576,7 @@ test('the codes of the second step at WorkOS have the brake a local one has (aud
   assert.equal(workos.people.get(ada.workosId).factors.length, 1, 'still on');
 });
 
-test('before what can\'t be undone, the password at WorkOS of whoever has one; Google & co. their session (audit authz-9)', async () => {
+test('before what can\'t be undone, the password at WorkOS of whoever has one; Google & co. their session', async () => {
   const { person, security, workos } = start();
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   const gil = person({ username: 'gil', method: 'GoogleOAuth' });

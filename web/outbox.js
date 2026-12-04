@@ -16,7 +16,7 @@
  *   waits, and so does a server that says it is busy (429, also 408 and 425):
  *   with the signal back the page, the new worker and the queue start at once,
  *   and something before the server answered a burst with 429, which dropped
- *   the changes one after another (audit of 6/11, sc-shell-11). Listening, it
+ *   the changes one after another. Listening, it
  *   tries again when the server said (`Retry-After`), or in half a minute. A
  *   conflict (409) goes to the app, which decides (Notes keeps a conflict
  *   copy); anything else that can't be fixed by retrying is dropped and
@@ -294,7 +294,7 @@ export function createOutbox({
  * What an app left in its queue on this device, sent while the app isn't on the page: Cronum Work's
  * shell asks each module that isn't on screen to bring its copy up to date (its fresh.js), and a
  * change made in a module the person then left waited until that module was opened again on this
- * device: days, for ticks made on a phone (audit of 6/11, sc-shell-3).
+ * device: days, for ticks made on a phone.
  *
  * Only what goes through cleanly, oldest first. A creation swaps its provisional id in the stored
  * queue, as the outbox does, and `onCreated` hears it. The first change that doesn't get a plain yes

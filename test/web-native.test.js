@@ -212,7 +212,7 @@ test('in a browser’s tab and in the host’s own installed app too, a module�
     win.store = store;
     return win;
   };
-  // A tab: an invitation's mail, a bookmark, an old domain (audit of 6/11, work-web-7).
+  // A tab: an invitation's mail, a bookmark, an old domain.
   assert.equal(hostShellAddress(SHELL, tab('https://work.example.com/tasks/list/12')), `/?open=${encodeURIComponent('/tasks/list/12')}`, 'a browser');
   assert.equal(hostShellAddress(SHELL, tab('https://work.example.com/notes/#/n/5', { userAgent: ANDROID })), `/?open=${encodeURIComponent('/notes/#/n/5')}`, 'Android’s browser');
   // Back from paying: the shell reads `billing` in its own address.
@@ -672,7 +672,7 @@ test('deleting one’s account in the app: the app told first, then the site’s
     const view = await settingsPage({}, {
       config: { app: { id: 'demo', modules: {} }, provider: 'workos', deletion_days: 30 },
       server: {
-        // Whether they have a password at WorkOS, which the dialog asks for if so (audit authz-9): not with Google.
+        // Whether they have a password at WorkOS, which the dialog asks for if so: not with Google.
         'GET /api/me/sign-in': { data: { method: 'google', password: false } },
         'POST /api/me/deletion': { data: { ok: true, delete_after: '2026-11-21T10:00:00.000Z', ...answer } },
       },
@@ -857,7 +857,7 @@ test('installKind: how this device installs a web app, for Settings › Modules'
   assert.equal(kind('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 CronumWorkApp/0.5.1'), 'ios', 'the app on an iPhone');
 });
 
-test('with WorkOS, erasing asks for the password they have there, and only then (audit authz-9)', async () => {
+test('with WorkOS, erasing asks for the password they have there, and only then', async () => {
   const erase = async (signIn) => {
     let sent = null;
     const view = await settingsPage({}, {

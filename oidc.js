@@ -192,7 +192,7 @@ export function createOidcAccounts({
   const PROVIDER = `oidc:${new URL(oidc.issuer || 'https://unset').host}`;
 
   // One cookie per sign-in, for 30 minutes, read with the suite's parseCookies (http.js
-  // signInFlowCookies; audit sc-auth-6 and sc-auth-10, as in workos-accounts.js).
+  // signInFlowCookies, as in workos-accounts.js).
   const flows = signInFlowCookies({ cookie: stateCookie, secure: secureCookies });
   const redirect = (res, target) => {
     res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });

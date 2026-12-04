@@ -123,7 +123,7 @@ export function registerWorkosSecurityApi(router, {
   minPasswordLength = 8, trustProxy = process.env.TRUST_PROXY, clock = () => Date.now(),
 }) {
   // `n`: the shortest it takes, which the sentence says (errors.password_rejected), WorkOS's reason
-  // too when it refuses one (`detail`): the person is told what to change (audit sc-auth-7).
+  // too when it refuses one (`detail`): the person is told what to change.
   const rejected = (detail) => badRequest('password_rejected', { n: minPasswordLength, ...(detail ? { detail } : {}) });
   const record = (ctx, action, targetType, targetId, meta) =>
     audit?.record({ action, actor: ctx.user, req: ctx.req, targetType, targetId, meta });
@@ -170,7 +170,7 @@ export function registerWorkosSecurityApi(router, {
     const account = await workos.account(workosId(user));
     const right = await workos.checkPassword({
       email: account?.email, password: String(password ?? ''),
-      // Where it comes from, which WorkOS logs and brakes by (audit sc-auth-13: it went as null).
+      // Where it comes from, which WorkOS logs and brakes by (it went as null).
       ip: clientIp(ctx.req, { trustProxy }) || null,
       userAgent: String(ctx.req.headers?.['user-agent'] || '').slice(0, 300) || null,
     });
@@ -184,7 +184,7 @@ export function registerWorkosSecurityApi(router, {
    * A code of the authenticator app they have at WorkOS (`id`), given by whoever is signed in: with
    * the brake of the second step's codes (rate-limit.js checkCode, per account and address), as a
    * local one has. A million values and an open session (or the admin's password known) were no
-   * reason to let them be tried without limit (audit sc-auth-13).
+   * reason to let them be tried without limit.
    */
   async function confirmCode(ctx, id, code) {
     const allowed = limiter ? limiter.checkCode(ctx.req, ctx.user.id) : { allowed: true };
@@ -221,7 +221,7 @@ export function registerWorkosSecurityApi(router, {
    * Before what can't be undone from the account (erasing its data, a copy that replaces it,
    * deleting it; api.js identityCheck): the password they have at WorkOS, when they sign in with
    * one, with the brake of sign-in. Whoever signs in with Google & co. has none to give: their
-   * open session, as before. Without one it erased everything (audit authz-9).
+   * open session, as before. Without one it erased everything.
    */
   async function confirmIdentity(ctx, user, password) {
     const id = users.workosIdOf(user.id);

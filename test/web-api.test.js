@@ -190,7 +190,7 @@ test('api.with: the same client with options on every call, a call\'s own winnin
   }
 });
 
-test('api: a 413 from whatever stands before the server (Cloudflare\'s page) is too big, not a failure; the server\'s own keeps its code (prod-14)', async () => {
+test('api: a 413 from whatever stands before the server (Cloudflare\'s page) is too big, not a failure; the server\'s own keeps its code', async () => {
   const page = {
     ok: false, status: 413, headers: { get: () => null },
     json: async () => { throw new SyntaxError('Unexpected token <'); },

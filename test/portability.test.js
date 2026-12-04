@@ -202,7 +202,7 @@ test('the declaration is checked against the database: a mistake stops the start
   database.close();
 });
 
-test('a table’s JSON written a slice at a time is JSON.stringify’s, byte for byte (perf-srv-14)', async () => {
+test('a table’s JSON written a slice at a time is JSON.stringify’s, byte for byte', async () => {
   const rows = Array.from({ length: 4321 }, (_, i) => ({
     id: i + 1, title: i % 7 ? `Task ${i}` : 'two\nlines, "quoted" \\ and ✓ ünïcode', done: i % 3 === 0 ? 1 : 0, at: i % 5 ? null : '2026-11-13T10:00:00Z',
     ...(i % 11 === 0 ? { blob: { $blob: 'AAEC' } } : {}), score: i / 3,
@@ -219,7 +219,7 @@ test('a table’s JSON written a slice at a time is JSON.stringify’s, byte for
   assert.ok(answered);
 });
 
-test('an export read on its own connection lets others in, writes the same copy, and is of one moment (perf-srv-14)', async (t) => {
+test('an export read on its own connection lets others in, writes the same copy, and is of one moment', async (t) => {
   const box = install(t);
   const s = seedSource(box);
   // Enough tasks for it to pause in the middle of a table, not only between tables.
@@ -361,7 +361,7 @@ test('someone’s copy goes into another install as new data of the account that
   const other = target.suite.accounts.create({ username: 'zoe', displayName: 'Zoe' });
   target.db.run("INSERT INTO lists (owner_id, name) VALUES (?, 'Zoe list')", other.id);
   const me = target.suite.accounts.create({ username: 'ana.cloud', displayName: 'Ana C', email: 'ana@cloud.example', role: 'user' });
-  // Her account here speaks Italian, in Rome: a module's copy doesn't change that for all of it (portable-14).
+  // Her account here speaks Italian, in Rome: a module's copy doesn't change that for all of it.
   target.db.run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify({ lang: 'it', tz: 'Europe/Rome' }), me.id);
 
   const plan = await target.portability.planFile(file, { mode: 'account', user: me });
@@ -456,7 +456,7 @@ const passingLists = (box, handedOver = []) => ({
   },
 });
 
-test('“replace” passes on what the person shares, says so first, and their copy comes back as theirs alone (audit 6/11, portable-3)', async (t) => {
+test('“replace” passes on what the person shares, says so first, and their copy comes back as theirs alone', async (t) => {
   const box = install(t);
   const s = seedSource(box);
   const file = path.join(box.dir, 'ana.zip');
@@ -482,7 +482,7 @@ test('“replace” passes on what the person shares, says so first, and their c
   assert.notEqual(hers[0].id, s.l1);
   assert.equal(box.db.get('SELECT COUNT(*) AS n FROM shares WHERE list_id = ?', hers[0].id).n, 0, 'not shared with anyone');
   assert.equal(result.replaced.lists, undefined, 'nothing of hers was left to empty but the group');
-  // She and whoever shares with her resync: a list has a new owner. Carl, who shares nothing with her, is left alone (perf-srv-11).
+  // She and whoever shares with her resync: a list has a new owner. Carl, who shares nothing with her, is left alone.
   assert.deepEqual(box.events.filter((e) => e.event === 'resync').map((e) => [...e.audience].sort()), [[s.ana.id, s.ben.id].sort()]);
   assert.deepEqual(erasedFor, [s.ana.id], 'what keeps something of it elsewhere (a host’s links) is told');
 });
@@ -505,7 +505,7 @@ test('a whole install’s copy brought back passes nothing on: the shares come w
   assert.deepEqual(handedOver, []);
 });
 
-test('`after`: with every row in, inside the transaction, the app learns the new ids (audit 6/11, notes-srv-1)', async (t) => {
+test('`after`: with every row in, inside the transaction, the app learns the new ids', async (t) => {
   const source = install(t);
   const s = seedSource(source);
   const oldTask = source.db.get("SELECT id FROM tasks WHERE title = 'Milk'").id;
@@ -582,7 +582,7 @@ test('erasing one’s data: what others share passes on first, then goes what th
   assert.equal(box.db.get('SELECT COUNT(*) AS n FROM shares WHERE list_id = ? AND user_id = ?', s.l2, s.ana.id).n, 1,
     'ben’s Garden is still shared with her: what others share is left alone');
   assert.ok(box.suite.accounts.byId(s.ana.id), 'the account stays');
-  // She and Ben resync, a list changed hands; Carl shares nothing with her and is left alone (perf-srv-11).
+  // She and Ben resync, a list changed hands; Carl shares nothing with her and is left alone.
   assert.deepEqual(box.events.map((e) => [e.event, [...e.audience].sort()]), [['resync', [s.ana.id, s.ben.id].sort()]]);
   assert.equal(box.suite.audit.list({ action: 'data.erase' })[0].meta.rows, 4);
 });
@@ -707,7 +707,7 @@ test('a whole install into a clean one: accounts by email, new or left out; shar
   await rejectsWith(cloud.portability.applyFile(file, { mode: 'install', user: anaHere }), 'import_already_applied');
 });
 
-test('a whole install carries who pays: a renewal after the move reaches the same person under the new id (audit sc-data-48)', async (t) => {
+test('a whole install carries who pays: a renewal after the move reaches the same person under the new id', async (t) => {
   const source = install(t);
   seedSource(source);
   // A gap in the ids, as when an account is deleted: after the move the ids no longer match.
@@ -1153,7 +1153,7 @@ test('the routes: someone’s own data down and up, the whole install for the ad
   assert.equal((await call(asAna, 'POST', '/api/me/import', Buffer.from('nope'), 'application/zip')).status, 400);
 });
 
-test('what stands before the server cuts big requests: the import takes no more than the install says, and says how much (prod-14)', async (t) => {
+test('what stands before the server cuts big requests: the import takes no more than the install says, and says how much', async (t) => {
   const MB = 1024 * 1024;
   // Behind Cloudflare (trustProxy), below its 100 MB; IMPORT_MAX_MB says otherwise; a mistake stops the start.
   const config = (product, env = {}) => resolveConfig({ ...PRODUCT, ...product }, { DATA_DIR: os.tmpdir(), ...env });
@@ -1188,7 +1188,7 @@ test('what stands before the server cuts big requests: the import takes no more 
   assert.deepEqual(answer.app.imports, { max_bytes: MB });
 });
 
-/* --------------------------- the data audit of 6/11 --------------------------- */
+/* ------------------------------ data checks ------------------------------ */
 
 /** The copy at `file` again, with `extra` entries added: as someone would pad it by hand. */
 async function padded(file, target, extra) {
@@ -1203,7 +1203,7 @@ async function padded(file, target, extra) {
   }
 }
 
-test('pending imports: one per person and mode, nothing the copy doesn’t name, a ceiling on the folder (sc-data-13, portable-11)', async (t) => {
+test('pending imports: one per person and mode, nothing the copy doesn’t name, a ceiling on the folder', async (t) => {
   const MB = 1024 * 1024;
   const box = install(t);
   const s = seedSource(box);
@@ -1240,7 +1240,7 @@ test('pending imports: one per person and mode, nothing the copy doesn’t name,
   assert.ok((await tight.receive(fs.createReadStream(file), { mode: 'install', user: s.ana }).catch((err) => err)).code !== 'data_busy');
 });
 
-test('the whole install’s copy carries the addresses that asked for no more invitations (sc-data-19)', async (t) => {
+test('the whole install’s copy carries the addresses that asked for no more invitations', async (t) => {
   const source = install(t);
   const s = seedSource(source);
   source.db.run("INSERT INTO mail_suppressions (email, created_at) VALUES ('quiet@example.com', '2026-11-01T00:00:00.000Z')");
@@ -1262,7 +1262,7 @@ test('the whole install’s copy carries the addresses that asked for no more in
     [{ email: 'quiet@example.com', created_at: '2026-10-01T00:00:00.000Z' }], 'one already here stays as it was');
 });
 
-test('a host’s modules brought in one run, without organizations: each account and each plan once (portable-13)', async (t) => {
+test('a host’s modules brought in one run, without organizations: each account and each plan once', async (t) => {
   const source = install(t);
   const s = seedSource(source);
   const at = '2026-11-01T00:00:00.000Z';
@@ -1292,7 +1292,7 @@ test('a host’s modules brought in one run, without organizations: each account
   await rejectsWith(target.portability.applyFile(later, { mode: 'install' }), 'import_install_again');
 });
 
-test('a column dropped since says so, and old copies that carry it still come in (portable-18)', async (t) => {
+test('a column dropped since says so, and old copies that carry it still come in', async (t) => {
   const source = install(t);
   const s = seedSource(source);
   const file = path.join(source.dir, 'ana.zip');

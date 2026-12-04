@@ -1,7 +1,7 @@
 /**
  * The agents of Settings › Your AI and of a host's first start (web/agents.js): the same ones,
  * in the same order, as cronumstudio.com/work/ under Connect, each with its steps in words of
- * the five catalogs (audit 2026-11-06, claims-ai-4).
+ * the five catalogs.
  *
  *   npm test
  */

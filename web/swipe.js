@@ -8,7 +8,7 @@
  *
  *   rowSwipe(row, {
  *     left: [trashAction(() => trash(note))],
- *     right: () => [{ label: pinWords(note), iconName: 'pin', tone: 'accent', run: () => pin(note) }],   // «Fijar» or «Quitar»
+ *     right: () => [{ label: pinWords(note), iconName: 'pin', tone: 'accent', run: () => pin(note) }],   // "Pin" or "Unpin"
  *   });
  *   keepSwipe(row);   // nothing to do on it, and still the finger's: swiping it does nothing
  *
@@ -23,7 +23,7 @@
  * - A side has one action or two, in the order the finger reaches them: the first at 82 px, the
  *   second at 168; past 230 px the row comes harder, a quarter of the finger's way. With nothing
  *   that way the row doesn't move that way. `left` and `right` are arrays, or functions asked when
- *   the swipe starts, so the words say what the row is now («Fijar» or «Quitar»).
+ *   the swipe starts, so the words say what the row is now ("Pin" or "Unpin").
  * - Right to left it is mirrored: `right` is towards the line's end, where a reader of that
  *   language reads on.
  * - The row keeps the finger whatever it has: `data-own-swipe` (a sign that its sideways finger is
@@ -71,7 +71,7 @@ export function swipeStretch(dx) {
   return far > GIVE_FROM ? Math.sign(dx) * (GIVE_FROM + (far - GIVE_FROM) * GIVE) : dx;
 }
 
-/** To the trash, the same on every row: the kit's «Borrar» in red. `run` deletes it and offers Undo. */
+/** To the trash, the same on every row: the kit's "Delete" in red. `run` deletes it and offers Undo. */
 export function trashAction(run, { label = null } = {}) {
   return { label: label || t('kit.delete'), iconName: 'trash', tone: 'danger', run };
 }

@@ -166,7 +166,7 @@ test('Settings › Modules: the modules in order with their lines, and under the
   }
 });
 
-test('Settings › Modules inside Work installed: no button for Work, which is this window, and the steps say the module opens in the browser (pwa-6)', async () => {
+test('Settings › Modules inside Work installed: no button for Work, which is this window, and the steps say the module opens in the browser', async () => {
   memory.clear();
   const answer = { host: { name: 'Cronum Work', hints: 'home.modules.', icon: '/icons/favicon.svg' }, modules: MODULES, calendar_shown: false, day_shown: true };
   const realMatch = globalThis.matchMedia;

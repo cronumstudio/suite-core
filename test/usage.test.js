@@ -142,7 +142,7 @@ test('the plans of many at once are what of() says of each', (t) => {
   const { users, host } = setup(t, { accounts: 40 });
   const many = host.ofMany(users);
   for (const user of users) assert.deepEqual(many.get(user.id), host.of(user), `user ${user.id}`);
-  // And where each comes from, for the admin's list of accounts (perf-srv-9): what sourceOf() says.
+  // And where each comes from, for the admin's list of accounts: what sourceOf() says.
   const plans = host.plansOfMany(users);
   for (const user of users) {
     assert.deepEqual(plans.get(user.id), { entitled: host.of(user), source: host.sourceOf(user) }, `user ${user.id}`);
@@ -180,7 +180,7 @@ test('the calls of the month say the day the account was made, in either way it 
   assert.equal(usageOf(user, options).mcp.since, null, 'unknown: the whole month counts');
 });
 
-test('only the dialog of one account asks the modules when each last changed (perf-srv-5)', async (t) => {
+test('only the dialog of one account asks the modules when each last changed', async (t) => {
   const asked = [];
   const module = {
     mount: 'alpha', config: { app: { id: 'alpha', name: 'Alpha' } }, view: { entitlements: null },

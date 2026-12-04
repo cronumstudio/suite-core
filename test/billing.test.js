@@ -1,7 +1,7 @@
 /**
  * Billing: signed webhooks turned into grants, once and in order; checkout
  * and portal; the routes. With the suite's own signed provider, which is what
- * the hosted suite's accounts service speaks.
+ * an external accounts service can speak.
  *
  *   npm test
  */
@@ -307,7 +307,7 @@ test('what waited for someone since before the guard was on is foreign when they
   assert.equal(database.get('SELECT COUNT(*) AS n FROM billing_pending').n, 0);
 });
 
-test('a login whose id changed (relinked) keeps its renewals: the subscription’s person, else its customer’s, before waiting (audit billing-16)', (t) => {
+test('a login whose id changed (relinked) keeps its renewals: the subscription’s person, else its customer’s, before waiting', (t) => {
   const { database, entitlements, accounts, clock } = setup(t);
   const provider = signedProvider({ id: 'paddle', secret: SECRET });
   const bea = accounts.create({ username: 'bea' });
@@ -683,13 +683,13 @@ test('amounts are checked, and the dates read from the environment', (t) => {
   assert.match(config({ EARLY_ACCESS_PLAN: 'pro' }).errors.join(), /EARLY_ACCESS_PLAN needs EARLY_ACCESS_UNTIL/);
   assert.match(config({ FOUNDER_OFFER_UNTIL: '2027-02-01' }).warnings.join(), /FOUNDER_OFFER_UNTIL does nothing without/);
 
-  const blackFriday = { EARLY_ACCESS_UNTIL: '2026-11-27', FOUNDER_OFFER_UNTIL: '2027-02-01' };
-  assert.equal(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2026-12-01' }).install.billing.founderJoinUntil, '2026-12-01T00:00:00.000Z');
-  assert.equal(config(blackFriday).install.billing.founderJoinUntil, undefined, 'without it, the early access decides');
-  assert.deepEqual(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2027-02-01' }).errors, [], 'it may end with the offer');
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2026-11-27' }).errors.join(), /must come after EARLY_ACCESS_UNTIL/);
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: '2027-03-01' }).errors.join(), /can't come after FOUNDER_OFFER_UNTIL/);
-  assert.match(config({ ...blackFriday, FOUNDER_JOIN_UNTIL: 'soon' }).errors.join(), /FOUNDER_JOIN_UNTIL "soon" is not a date/);
+  const earlyAccess = { EARLY_ACCESS_UNTIL: '2026-11-27', FOUNDER_OFFER_UNTIL: '2027-02-01' };
+  assert.equal(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2026-12-01' }).install.billing.founderJoinUntil, '2026-12-01T00:00:00.000Z');
+  assert.equal(config(earlyAccess).install.billing.founderJoinUntil, undefined, 'without it, the early access decides');
+  assert.deepEqual(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2027-02-01' }).errors, [], 'it may end with the offer');
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2026-11-27' }).errors.join(), /must come after EARLY_ACCESS_UNTIL/);
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: '2027-03-01' }).errors.join(), /can't come after FOUNDER_OFFER_UNTIL/);
+  assert.match(config({ ...earlyAccess, FOUNDER_JOIN_UNTIL: 'soon' }).errors.join(), /FOUNDER_JOIN_UNTIL "soon" is not a date/);
   assert.match(config({ FOUNDER_JOIN_UNTIL: '2026-12-01' }).warnings.join(), /FOUNDER_JOIN_UNTIL does nothing without/);
 });
 
@@ -711,7 +711,7 @@ test('whether a subscription renews or ends at its period’s end, kept from eac
 });
 
 /*
- * What a signing provider (Paddle, in cronum-cloud) can't vouch for. These branches keep the
+ * What a signing provider (Paddle) can't vouch for. These branches keep the
  * founder's price from being forged in a browser and one person's customer from going to another;
  * they live here so a change to billing.js that breaks them fails suite-core's own tests.
  */

@@ -584,7 +584,7 @@ test('a 402 anywhere: why, in words, with a button to the plan; anything else is
   assert.equal(lastToast().find('button').length, 0, 'without `open`, the words alone');
 });
 
-test('a plan’s name in every language: Settings, the errors and the web say the same (audit billing-9, billing-11)', async () => {
+test('a plan’s name in every language: Settings, the errors and the web say the same', async () => {
   const { errorMessage } = await import('../web/api.js');
   const said = {};
   try {
@@ -671,7 +671,7 @@ test('back from the checkout: the mark leaves the address, thanks, and the plan 
   assert.equal(toasts().length, count + 1, 'only the thanks');
 });
 
-test('back from a checkout begun in a module’s window, in the host’s shell: the same key, so the plan from before is known (audit billing-8)', async () => {
+test('back from a checkout begun in a module’s window, in the host’s shell: the same key, so the plan from before is known', async () => {
   globalThis.history = { state: null, replaceState: () => {} };
   globalThis.CustomEvent = class CustomEvent { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } };
   const app = document.documentElement.dataset.app;
@@ -1015,7 +1015,7 @@ test('the founder’s offer: its words are the server’s amounts and date, and 
   let noted = null;
   assert.equal(await starting({ 'PATCH /api/me': (body) => { noted = body; return { data: { user: {} } }; } }), true);
   const [dialog] = openNotices();
-  assert.equal(dialog.find('h2')[0].textContent, 'Black Friday: Pro for €19 a year instead of €35');
+  assert.equal(dialog.find('h2')[0].textContent, 'Founder price: Pro for €19 a year instead of €35');
   assert.equal(dialog.find('p')[0].textContent, 'Subscribe by November 30 and the founder’s price is yours for good: €19 every year, for as long as you stay subscribed.');
   assert.deepEqual(footerOf(dialog).map(textOf), ['Not now', 'Buy']);
   assert.deepEqual(noted, { prefs: { founder_notice_seen: true } }, 'the server stamps it, for every device');
@@ -1077,7 +1077,7 @@ test('the founder’s offer: Buy is Settings’ checkout, and Not now just close
   closeNotices();
 });
 
-test('a 402 met by any call: the notice that says it, from any module, carries «See plans» (audit of 6/11, billing-6)', async () => {
+test('a 402 met by any call: the notice that says it, from any module, carries «See plans»', async () => {
   const { api, errorMessage, setPlanOpener } = await import('../web/api.js');
   const { toast } = await import('../web/ui.js');
   const refused = (data) => async () => ({ status: 402, data: { error: 'plan_limit', plan: 'free', plan_name: 'Free', ...data } });

@@ -52,7 +52,7 @@ function confirmPassword(limiter, ctx, user, password) {
  * with a password here gives it again, with the code of its second step if it
  * has one. An account whose password is the identity provider's gives that one
  * (`providerPassword(ctx, user, password)`, WorkOS: workos-security.js
- * confirmIdentity, audit authz-9), where an open session alone erased everything.
+ * confirmIdentity), where an open session alone erased everything.
  * One that signs in elsewhere still (Google, a company's sign-in) has only its
  * open session: the days an account waits before it goes are its way back.
  * → (ctx, user, body) => a promise (awaited by whoever asks), or an error.
@@ -206,7 +206,7 @@ export function registerAuthApi(router, {
       for (const endpoint of endpoints.slice(0, 10)) {
         database.run('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?', ctx.user.id, endpoint);
       }
-      // And those turned on in this session, also where the page couldn't say where they come (pwa-2).
+      // And those turned on in this session, also where the page couldn't say where they come.
       const key = sessions.keyFor?.(ctx.sessionToken);
       if (key && database.columnsOf?.('push_subscriptions').includes('session_key')) {
         database.run('DELETE FROM push_subscriptions WHERE user_id = ? AND session_key = ?', ctx.user.id, key);
@@ -218,7 +218,7 @@ export function registerAuthApi(router, {
     // the provider asks who it is, rather than letting in whoever it still has signed in.
     if (ctx.user) sessions.markSignedOut?.(ctx.res);
     if (ctx.user) audit?.record({ action: 'auth.logout', actor: ctx.user, req: ctx.req });
-    // Out of the shared login too (Martin, 25/11: signing out of Work signs out of every Cronum
+    // Out of the shared login too (signing out of Work signs out of every Cronum
     // product): a provider that can end the session from here does, whatever page asked and
     // whether or not it goes to the provider's page after (an invitation's, a phone's connect page).
     // One that can't (OIDC) gives its sign-out address, as before.
@@ -271,7 +271,7 @@ export function registerPushApi(router, { push, texts, appName, sessionKeyOf = (
       auth: body.auth ?? body.keys?.auth,
       label: body.label ?? null,
       lang: body.lang ?? null,
-      // The session it is turned on in: closed, the notices go with it (pwa-2).
+      // The session it is turned on in: closed, the notices go with it.
       sessionKey: sessionKeyOf(ctx),
     });
     // Whose device it now is: the page remembers that this person turned notices on here (settings.js).
@@ -509,7 +509,7 @@ export function registerProfileApi(router, {
       const atProvider = sessions.idpSessionsOf?.(user.id, { key: ctx.params.key }) || [];
       const device = devices ? sessions.deviceOfKey?.(user.id, ctx.params.key) ?? null : null;
       if (!sessions.revoke(user.id, ctx.params.key)) throw notFound('session_not_found');
-      // Its notices too: they carry task titles and list names to that device's locked screen (pwa-2).
+      // Its notices too: they carry task titles and list names to that device's locked screen.
       push?.forgetSession(user.id, ctx.params.key);
       if (device != null && devices.revoke(user.id, device)) {
         record(ctx, 'device.revoke', 'device', device, { by: 'owner' });
@@ -809,7 +809,7 @@ export function registerAdminApi(router, {
   };
   /**
    * withPlan() of every account, in a few queries for all of them (their logins elsewhere, their
-   * groups, their grants) instead of four or more for each one (audit of 6/11, perf-srv-9).
+   * groups, their grants) instead of four or more for each one.
    */
   const withPlans = (users) => {
     const ids = users.map((user) => user.id);

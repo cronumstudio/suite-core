@@ -30,7 +30,7 @@ export const offersCopy = (err) => isNotYours(err) && Boolean(err?.data?.copy);
 /**
  * Someone pressed something only its owner may do (delete, empty the trash…): the button is there
  * for everyone, as in Projects, and says whom to ask, as the server would (not_yours), instead of
- * vanishing without a word (audit ownership-5). `owner` is a name.
+ * vanishing without a word. `owner` is a name.
  */
 export function tellNotYours(owner) {
   toast(t('errors.not_yours', { owner: owner ?? '' }), { error: true });
@@ -38,7 +38,7 @@ export function tellNotYours(owner) {
 
 /**
  * Asks "Take a copy?" for that refusal. Resolves true or false. `files: false` says the copy
- * goes without the files (Tasks' copy of a task; audit ownership-17).
+ * goes without the files (Tasks' copy of a task).
  */
 export function askCopy(err, { parent = null, files = true } = {}) {
   return confirmDialog(t(files ? 'kit.ownership.copyText' : 'kit.ownership.copyTextNoFiles', { owner: err?.data?.owner ?? '' }), {

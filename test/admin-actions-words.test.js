@@ -1,7 +1,7 @@
 /**
  * Every action the server writes to the audit log has its words in Administration › Activity, in
  * every language (`admin.actions.*`, web/admin.js actionText): without them the row and the filter
- * show the identifier (sc-ui-7).
+ * show the identifier.
  *
  *   npm test
  */

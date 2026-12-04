@@ -1,6 +1,6 @@
 /**
  * The suite's test kit: what every app's tests need to start a server of its own and talk to it,
- * in one place instead of a copy in each smoke test that drifts from the others (audit tests-4).
+ * in one place instead of a copy in each smoke test that drifts from the others.
  * Plain Node, nothing to install; it imports nothing else of the suite but its two fakes.
  *
  *   import { createHarness, startApp, client, mcp } from '../server/suite/tools/test-kit.mjs';

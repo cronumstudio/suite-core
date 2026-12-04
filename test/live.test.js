@@ -245,7 +245,7 @@ test('a channel ends with its session in the one channel for every module too', 
   next.close();
 });
 
-test('the host’s streams ask for their session once a heartbeat, not once a module (perf-srv-10)', async () => {
+test('the host’s streams ask for their session once a heartbeat, not once a module', async () => {
   const open = new Set(['kept', 'gone', 'later']);
   const asked = [];
   const stillIn = (userId, token) => { asked.push(token); return open.has(token); };

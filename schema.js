@@ -38,8 +38,9 @@ import { strangerInvitesSchema, strangerInvitesKeepSchema } from './stranger-inv
 import { adminNoticesSchema } from './admin-notices.js';
 import { adminMcpSchema } from './admin-mcp.js';
 import { termsSchema } from './terms.js';
+import { metricsSchema, metricsIgnoredSchema } from './metrics.js';
 
-/** Migration 33: `email = ? COLLATE NOCASE` on users read the whole table (audit sc-data-25). */
+/** Migration 33: `email = ? COLLATE NOCASE` on users read the whole table. */
 function usersEmailSchema(d) {
   d.exec('CREATE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
 }
@@ -132,4 +133,8 @@ export const SUITE_MIGRATIONS = Object.freeze([
   { version: 40, name: 'affiliate-settings', up: affiliateSettingsSchema },
   // Whether an account must accept the install's terms, and when it did and which version (terms.js).
   { version: 41, name: 'terms-acceptance', up: termsSchema },
+  // A day's counters of each person in each module, as the app's page tells them (metrics.js).
+  { version: 42, name: 'usage-days', up: metricsSchema },
+  // The accounts the administrator leaves out of the usage figures (metrics.js).
+  { version: 43, name: 'metrics-ignored', up: metricsIgnoredSchema },
 ]);

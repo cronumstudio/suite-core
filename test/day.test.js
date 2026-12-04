@@ -85,7 +85,7 @@ test('the summary asks each module someone uses, and lists what is overdue, what
     'tasks Water plants',
     'tasks Dentist',
     'projects Launch call',
-  ], 'in the modules\' order and each module\'s: no time of day (audit of 6/11, sc-feat-8)');
+  ], 'in the modules\' order and each module\'s: no time of day');
   assert.deepEqual(answer.today[0], {
     module: 'tasks', type: 'task', id: 9, title: 'Call Ana', date: '2026-11-04', where: 'Inbox', url: '/tasks/?list=3&task=9',
   }, 'its url under the module\'s path; neither `mine` nor `time`, which no page reads');
@@ -445,7 +445,7 @@ test('every: what was done counts the modules taken out of the evening notice to
   assert.equal((await day.done(ana, { day: '2026-11-04', every: true })).done.length, 1, 'and for whoever asks for all of it');
 });
 
-test('with 200 overdue or more, today\'s things stay, and the notice counts every overdue one (audit of 6/11, sc-feat-5)', async () => {
+test('with 200 overdue or more, today\'s things stay, and the notice counts every overdue one', async () => {
   const late = Array.from({ length: 230 }, (_, i) => ({ type: 'task', id: i + 1, title: `Late ${i + 1}`, date: addDays('2026-11-04', -1 - i) }));
   const today = [1, 2, 3].map((n) => ({ type: 'task', id: 1000 + n, title: `Today ${n}`, date: '2026-11-04' }));
   // As Tasks gives it: the oldest first, a list.
@@ -475,7 +475,7 @@ test('with 200 overdue or more, today\'s things stay, and the notice counts ever
   assert.deepEqual((await broken.agenda(ana, { today: '2026-11-04' })).failed, ['tasks'], 'no list: that module failed');
 });
 
-test('whether someone uses each module is asked once a module for the whole summary (audit of 6/11, sc-host-11)', async () => {
+test('whether someone uses each module is asked once a module for the whole summary', async () => {
   const asked = [];
   const part = { agenda: () => [], done: () => [] };
   const day = createDay({

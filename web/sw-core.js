@@ -79,7 +79,7 @@ var SUITE_KIT_FILES = [
   '/suite/fonts/geist-mono-latin.woff2', '/suite/fonts/space-grotesk-latin.woff2', '/suite/fonts/inter-latin.woff2',
   '/suite/theme.js', '/suite/base.js', '/suite/dom.js', '/suite/i18n.js', '/suite/api.js', '/suite/icons.js', '/suite/ui.js',
   '/suite/shell.js', '/suite/plan-return.js', '/suite/update.js', '/suite/app-start.js', '/suite/live.js', '/suite/mount.js', '/suite/local.js', '/suite/outbox.js', '/suite/settings-queue.js',
-  '/suite/signin.js', '/suite/signin-form.js', '/suite/terms.js', '/suite/settings.js', '/suite/plan.js', '/suite/usage-view.js', '/suite/markdown.js', '/suite/qr.js', '/suite/drag.js', '/suite/swipe.js', '/suite/links.js', '/suite/shared.js', '/suite/people.js', '/suite/share.js', '/suite/invitation.js', '/suite/ownership.js',
+  '/suite/signin.js', '/suite/signin-form.js', '/suite/terms.js', '/suite/settings.js', '/suite/plan.js', '/suite/usage-view.js', '/suite/metrics-beat.js', '/suite/markdown.js', '/suite/qr.js', '/suite/drag.js', '/suite/swipe.js', '/suite/links.js', '/suite/shared.js', '/suite/people.js', '/suite/share.js', '/suite/invitation.js', '/suite/ownership.js',
   '/suite/public-page.js', '/suite/public-page.css',
   '/suite/keyboard.js', '/suite/agents.js', '/suite/images.js', '/suite/files.js', '/suite/time-zone.js', '/suite/days.js', '/suite/palette.js', '/suite/pickers.js',
   '/suite/push.js', '/suite/worker.js', '/suite/native.js', '/suite/celebrate.js', '/suite/signal.js',
@@ -290,7 +290,7 @@ function suiteWorker(options) {
     caches.open(version).then(function (cache) {
       // A host's copy is one release, whole (`codeFirst`): the network's answer only fills a hole
       // in it, never replaces what it holds, which may be the next release's while this worker is
-      // still the one in charge: the shell of one with the kit of the other opened blank (sc-shell-9).
+      // still the one in charge: the shell of one with the kit of the other opened blank.
       if (!codeFirst) return cache.put(key || request, copy);
       return cache.match(key || request).then(function (kept) { return kept ? undefined : cache.put(key || request, copy); });
     });
@@ -382,7 +382,7 @@ function suiteWorker(options) {
           ? previous().then(function (old) {
             return bringAll(cache, old).then(function (left) {
               // What is only nice to have comes the same way, from the old copy while its hash is the
-              // same: the catalogs and notice icons travelled whole with every release (sc-shell-13).
+              // same: the catalogs and notice icons travelled whole with every release.
               // One that doesn't come is left out, and the note below doesn't name it.
               return suiteInTurns(optional, function (url) {
                 return bring(cache, old, url).then(function (verdict) { if (verdict !== 'kept') left.push(url); },
@@ -543,7 +543,7 @@ function suiteWorker(options) {
   });
 
   // The browser (or its push service) renewed the subscription: the server is told the new one,
-  // or the notices stopped with nobody knowing (audit of 6/11, pwa-3). The session's cookie goes
+  // or the notices stopped with nobody knowing. The session's cookie goes
   // with it; without one the server refuses and the next start of a page renews it.
   self.addEventListener('pushsubscriptionchange', function (event) {
     var old = event.oldSubscription;
@@ -643,7 +643,7 @@ function suiteOpenModule(clients, target, data, moduleOf, holds) {
     if (!mine.some(top)) {
       // The module of the notice installed as an app of its own (its page left the mark): its own
       // page, which opens in that app. `/?open=` is outside its scope: an iPhone showed the whole
-      // of Work in a sheet over it, and Android the browser (pwa-7).
+      // of Work in a sheet over it, and Android the browser.
       return suiteAloneHere(moduleOf(new URL(target, origin).pathname)).then(function (alone) {
         return self.clients.openWindow(alone ? target : holds[0] + '?open=' + encodeURIComponent(target));
       });

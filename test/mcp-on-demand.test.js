@@ -95,7 +95,7 @@ test('tools kept on demand: out of the list, named by the door, read and run thr
   assert.match(more.description, /: add_subtask, share_list\. When the user asks/, 'the door names what is behind it');
   assert.deepEqual(more.annotations, { title: 'More tools', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   assert.equal(list.find((t) => t.name === 'work_use_tool').annotations.destructiveHint, false, 'nothing destructive goes through it');
-  // sc-mcp-22: as many names as there are behind it, and the door's own arguments checked as any tool's.
+  // as many names as there are behind it, and the door's own arguments checked as any tool's.
   assert.equal(more.inputSchema.properties.names.maxItems, 2);
   assert.match(said(await mcp.callTool(ADA, 'work_more_tools', { names: ['add_subtask', 'share_list', 'list_items'] })),
     /^Invalid arguments for work_more_tools: "names" can have at most 2 items/);

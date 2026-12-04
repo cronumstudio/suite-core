@@ -361,7 +361,7 @@ test('arguments that fit, and the forms the tools have always read, reach the to
   await ok({ from: 'a', items: [{ title: 'ham', quantity: 200, unit: 'g' }] });
   await ok({ lag: 1, items: [{ quantity: 1 }] }); // what `required` names is the tool's to ask for
   assert.equal(calls.length, 6);
-  // sc-mcp-6 (audit 6/11): a tool reads `args.done === true` and `Number.isInteger(args.lag)`; a text stays as it came.
+  // a tool reads `args.done === true` and `Number.isInteger(args.lag)`; a text stays as it came.
   assert.deepEqual(calls[1], { from: 12, lag: 3, done: false, quantity: 2.5 }, 'numbers and booleans in quotes become what they say');
 });
 
@@ -447,7 +447,7 @@ test('an answer to a path ending in /mcp or /sse, or to an MCP client, goes chun
   }
 });
 
-test('sc-mcp-6: "false" is false and "30" is 30 for the tool, inside lists too; a text stays a text', async () => {
+test('"false" is false and "30" is 30 for the tool, inside lists too; a text stays a text', async () => {
   const { coerceArguments } = await import('../mcp.js');
   const seen = [];
   const mcp = createMcpServer({
@@ -482,7 +482,7 @@ test('sc-mcp-6: "false" is false and "30" is 30 for the tool, inside lists too; 
   assert.deepEqual(given, { apply: 'false' }, 'the object given is not changed');
 });
 
-test('sc-mcp-15: GET /mcp is a 405 after the token, and DELETE still a 204', async (t) => {
+test('GET /mcp is a 405 after the token, and DELETE still a 204', async (t) => {
   const { base } = await start(t);
   const get = await fetch(`${base}/mcp`, { headers: { Authorization: 'Bearer good-token', Accept: 'text/event-stream' } });
   assert.equal(get.status, 405, 'no server→client channel held open');
@@ -496,7 +496,7 @@ test('sc-mcp-15: GET /mcp is a 405 after the token, and DELETE still a 204', asy
   assert.equal((await fetch(`${base}/mcp`, { method: 'DELETE', headers: { Authorization: 'Bearer good-token', 'Mcp-Session-Id': 'x' } })).status, 204);
 });
 
-test('sc-mcp-20: params null is no params, a bad one a JSON-RPC error, and an unexpected error says nothing of itself', async (t) => {
+test('params null is no params, a bad one a JSON-RPC error, and an unexpected error says nothing of itself', async (t) => {
   const logged = [];
   const { call } = await start(t, {
     log: (...line) => logged.push(line.join(' ')),

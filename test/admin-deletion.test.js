@@ -169,7 +169,7 @@ test('the admin deleting someone who pays: their own subscription ends first, at
     'and goes on, Bob its owner');
 });
 
-test('a group left with nobody in it is archived, and its own subscription stops renewing at its period’s end (Martin, 13/11)', async (t) => {
+test('a group left with nobody in it is archived, and its own subscription stops renewing at its period’s end', async (t) => {
   const { suite, provider, admin } = await serve(t);
   // Ada alone in her group, which pays its own.
   const ada = suite.accounts.create({ username: 'ada', displayName: 'Ada', password: 'ada-password' });

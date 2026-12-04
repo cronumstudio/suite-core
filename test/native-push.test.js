@@ -384,7 +384,7 @@ test('APNs: a refused provider token is made again at once; Apple down is an ans
   nowhere.close();
 });
 
-test('APNs: a connection that goes quiet is dropped at the timeout, and the next notice opens another (audit sc-host-3)', async (t) => {
+test('APNs: a connection that goes quiet is dropped at the timeout, and the next notice opens another', async (t) => {
   // Apple that takes the request and never answers: what a half-open connection looks like.
   const apple = await fakeApple(t);
   apple.silent = true;
@@ -989,7 +989,7 @@ test('in a host, the reminder a module names is the module’s, with or without 
     assert.equal((await tasks.deliver(tasks.subscriptionsOf([ana.id]), notice, { reminder: { id: 7, at: AT } })).skipped, 1, wrap.name);
     assert.equal((await tasks.deliver(tasks.subscriptionsOf([ana.id]), notice, { reminder: { id: '7', at: AT, module: 'projects' } })).skipped, 1, wrap.name);
     assert.equal((await tasks.deliver([tasks.subscriptionsOf([ana.id])[0]], notice, { reminder: { id: '7', at: AT } })).skipped, 1, wrap.name);
-    // Only deliver: a send to one row, spread from the host's push, would go out unmarked (audit sc-host-7).
+    // Only deliver: a send to one row, spread from the host's push, would go out unmarked.
     assert.equal(tasks.send, undefined, wrap.name);
     assert.equal(tasks.sendTo, undefined, wrap.name);
     assert.equal((await projects.deliver(projects.subscriptionsOf([ana.id]), notice, { reminder: { id: '7', at: AT } })).skipped, 0, wrap.name);

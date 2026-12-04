@@ -1,5 +1,5 @@
 /**
- * An invitation with the plan, at /i/<token> (creator-invitations.js): one short screen. «Hi, María.
+ * An invitation with the plan, at /i/<token> (creator-invitations.js): one short screen. "Hi, Maria.
  * Your Pro account is ready» («Hi there» on a link that names nobody), the plan it gives (some months,
  * until a day, for good), the invitation's email (fixed: the link proves it is theirs) or a field for
  * theirs when it names none, a password, for a creator their code already written and checked as they
@@ -138,7 +138,7 @@ const choices = (code, sample) => ({
   ...(code ? { code: cleanCode(code.input.value) } : {}), sample_data: Boolean(sample?.checked), locale: currentLanguage(),
 });
 
-/** «Hi, María.» for one person's invitation; a link for many greets anyone. */
+/** "Hi, Maria." for one person's invitation; a link for many greets anyone. */
 const hello = (inv) => (inv.name ? t('creatorInvite.hello', { name: inv.name }) : t('creatorInvite.helloAnyone'));
 
 /** The plan it gives: for some months, until a day, or for good. */

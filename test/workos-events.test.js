@@ -1,8 +1,8 @@
 /**
  * A password reset on AuthKit's own page revokes everything here
  * (workos-events.js): WorkOS's Events API, asked every minute, with the place
- * it got to kept in app_meta. The audit's last row of the revocation matrix
- * (verify-a: "olvidé mi contraseña" en AuthKit).
+ * it got to kept in app_meta. The last row of the revocation matrix
+ * ("I forgot my password" on AuthKit).
  *
  *   npm test
  */

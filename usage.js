@@ -28,7 +28,7 @@
  * `active_at` is shown only in the admin's dialog of one account: that is the only place it is
  * asked for. Everywhere else (Settings › Plan, the admin's list) `usage` and `usageAll` get a
  * second argument, `{ activity: false }`, and a module may leave out what it costs to find it
- * (MAX of dates over whole tables: ~90 % of both routes, audit of 6/11, perf-srv-5); whatever it
+ * (MAX of dates over whole tables: ~90 % of both routes); whatever it
  * answers, `active_at` is null there. The dialog asks with `{ activity: true }`, as before.
  *
  * `id` is one of USAGE_ITEMS, which the admin panel has words for. A count with
@@ -278,7 +278,7 @@ export function registerUsageApi(api, { accounts, usageFor, peaksFor = null }) {
 export function registerOwnUsageApi(api, { usageFor }) {
   api.get('/api/me/usage', (ctx) => {
     if (!ctx.user) throw unauthorized();
-    // Settings › Plan shows no dates: the module needn't look for its last change (perf-srv-5).
+    // Settings › Plan shows no dates: the module needn't look for its last change.
     sendJson(ctx.res, 200, usageFor(ctx.user, { activity: false }));
   });
 }

@@ -51,6 +51,7 @@ import { billingProviderOf, storeProviderOf } from './providers.js';
 import { createAffiliates, registerAffiliatesApi } from './affiliates.js';
 import { createCreatorInvitations, registerCreatorInvitationsApi, INVITATION_PATH } from './creator-invitations.js';
 import { createOrigins, registerOriginsApi } from './origins.js';
+import { createMetrics, registerMetricsApi } from './metrics.js';
 import { createTerms, registerTermsApi, TERMS_PATH, OPEN_ROUTES as TERMS_OPEN_ROUTES } from './terms.js';
 import { createStoreBilling, registerStoreApi } from './stores.js';
 import { createWorkosClient, WorkosUnavailable } from './workos.js';
@@ -307,7 +308,7 @@ export function createSuite({
   }
   // A group archived with nobody left in it (its last member's account deleted, a kind kept when
   // empty): its own subscriptions stop renewing at the end of their period, since nobody is left to
-  // cancel them (Martin's decision of 13/11/2026). Only with organizations, and a provider that can
+  // cancel them. Only with organizations, and a provider that can
   // stop one.
   if (organizations && billing?.enabled) {
     organizations.whenArchived(({ organization }) => billing.organizationArchived(organization.id));
@@ -360,6 +361,10 @@ export function createSuite({
     // A limit of its plan an account runs into, once each (a host tells of its modules' too).
     entitlements.whenLimit(origins.limitReached);
   }
+  // How much the app is used (metrics.js), for /admin › Usage: the page's beats, and the figures
+  // read from the audit log and the modules when an administrator asks.
+  const metrics = config.modules.metrics ? createMetrics({ database, accounts, testEmails: install.adminMcpTestEmails, log }) : null;
+  if (metrics) accounts.whenRemoved((userId) => metrics.forget(userId));
   // An account that goes lets go of its links, subscriptions and grants here, never of its login.
   if (config.billing?.forgetOnRemove && (billing || stores)) {
     accounts.whenRemoved((userId) => {
@@ -666,7 +671,7 @@ export function createSuite({
     sessions.purge();
     // Invitations to addresses without an account, after a year (stranger-invites.js).
     strangers?.purge?.();
-    // The notices of the sessions that just went, after them (pwa-2).
+    // The notices of the sessions that just went, after them.
     push?.purgeSessions();
     limiter.purge();
     audit.purge(365);
@@ -709,7 +714,7 @@ export function createSuite({
   // The email of something offered (share-mail.js), in the app's own clothes.
   const shareMail = createShareMail({ mailer, texts, brand, baseUrl: install.baseUrl, strangers, signupUrl: signupUrl('/'), log });
   // One brake on offers and one on deletion notices for everything the install shares: in the host,
-  // every module's (audit sc-data-22), so four modules don't make four limits and four notices.
+  // every module's, so four modules don't make four limits and four notices.
   const shareBrake = createShareBrake({ offersPerHour: SUITE_OFFERS_PER_HOUR });
   const goneBrake = createGoneBrake();
   // Creators invited before they have an account (creator-invitations.js), with the affiliates and
@@ -772,12 +777,12 @@ export function createSuite({
   made = {
     config, database, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, uploads, texts, entitlements,
     organizations, billing, workos, oidc, idp, oauth, mailer, accountMail, ensureAdmin, purge, authenticateToken,
-    shareMail, shareBrake, goneBrake, affiliates, creatorInvitations, origins, terms,
+    shareMail, shareBrake, goneBrake, affiliates, creatorInvitations, origins, terms, metrics,
     // The first thing someone creates, noted once for the figures by origin; null without them.
     made: origins?.made ?? null,
     /**
      * Whose something is (ownership.js), made once: its refusals, its notices of something deleted in
-     * the person's language, and the hand-over of what someone leaving shared (audit ownership-20).
+     * the person's language, and the hand-over of what someone leaving shared.
      * Its notices speak the app's words (`hooks.texts`, its catalogs over the suite's) and go with
      * the push, email and brake on the suite when they go, a test's stand-ins too.
      */
@@ -802,7 +807,7 @@ export function createSuite({
 /**
  * Paths clients use to negotiate authentication, not part of the web app: what an MCP client
  * looks for (RFC 9728, RFC 8414) and OAuth's own. Any other /.well-known/ is a plain not_found:
- * telling a search for openid-configuration or security.txt "No OAuth here" misled them (audit prod-10).
+ * telling a search for openid-configuration or security.txt "No OAuth here" misled them.
  */
 const DISCOVERY_PATHS = ['/.well-known/oauth-protected-resource', '/.well-known/oauth-authorization-server',
   '/register', '/authorize', '/token', '/oauth'];
@@ -906,7 +911,7 @@ export function clientTexts(flat) {
 export function healthOf(database, versionOf) {
   try {
     // `SELECT 1` opened no transaction and read nothing: it answered with the file broken or
-    // unreadable underneath (audit work-srv-1). A page of the schema is read here, and, since the
+    // unreadable underneath. A page of the schema is read here, and, since the
     // server's own connection keeps its pages in memory (WAL), once more by a connection of its
     // own, read-only (it never makes a file that went missing): one page from the disk, a
     // millisecond, for a check that runs every half a minute.
@@ -947,6 +952,7 @@ export function createApp({
   version = '0.0.0', watchRoot = null, handleSignals = true, log = console.log, portable = null,
   sweep = null, offersMcp = null, frames = 'none', embeds = [],
   deviceActions = null, resolveDeviceAction = null, storage = null, billingReturn = null, adminUsage = null, firsts = true,
+  metricsModules = null, metricsKnown = null,
 }) {
   const {
     config, sessions, accounts, tokens, audit, limiter, twoFactor, live, push, texts, entitlements, organizations,
@@ -998,6 +1004,8 @@ export function createApp({
         ...(suite.creatorInvitations && config.modules.admin ? { creator_invitations: true } : {}),
         // With origins kept, /admin › Origins (origins.js).
         ...(suite.origins && config.modules.admin ? { origins: true } : {}),
+        // With usage counted, /admin › Usage (metrics.js).
+        ...(suite.metrics && config.modules.admin ? { metrics: true } : {}),
         // The program on: Settings links to the person's panel (/afiliados), on the web only.
         ...(suite.affiliates?.enabled ? { recommend: true } : {}),
         // The administrator's connector (admin-mcp.js): /admin › Connector.
@@ -1029,7 +1037,7 @@ export function createApp({
     });
   }
   // With WorkOS, the password and the second step from Settings too (made below). Its password
-  // asked again before what can't be undone, as a local one is (identityCheck, audit authz-9).
+  // asked again before what can't be undone, as a local one is (identityCheck).
   let workosSecurity = null;
   const providerPassword = install.authProvider === 'workos'
     ? (ctx, user, password) => workosSecurity?.confirmIdentity?.(ctx, user, password) : null;
@@ -1042,8 +1050,8 @@ export function createApp({
       workos: suite.workosClient, users: suite.workosPeople, accounts, sessions, limiter, audit,
       appName: config.app.name, twoFactor: install.workos?.twoFactor, revokeEverything: suite.revokeEverything,
       adminIdentity: config.accounts.adminIdentity === true, freshSignIns: suite.freshSignIns ?? null,
-      // The shortest password Settings says and checks before WorkOS is asked (audit sc-auth-7), and
-      // the address a password check comes from, as WorkOS is told it (sc-auth-13).
+      // The shortest password Settings says and checks before WorkOS is asked, and
+      // the address a password check comes from, as WorkOS is told it.
       minPasswordLength: config.accounts.minPasswordLength, trustProxy: install.trustProxy,
       // A login the admin makes for a new account carries this app's mark, as a sign-in here gives it.
       mark: config.accounts.sharedIdentity ? identityMark(config.app) : null,
@@ -1071,6 +1079,8 @@ export function createApp({
       invitations: suite.creatorInvitations, limiter, baseUrl: install.baseUrl, admin: config.modules.admin,
     });
   }
+  // What /admin › Usage asks of the modules (metrics.js): a host's, or the app itself on its own.
+  const usageModules = metricsModules ?? (() => [{ mount: config.app.id, name: config.app.name, metrics: null }]);
   // The administrator's connector (admin-mcp.js, modules.adminMcp): an MCP of its own at /admin/mcp,
   // with an authorization server that only an administrator may say yes to, after confirming who
   // they are again: with WorkOS, their password (and code) at WorkOS or a sign-in again, as /admin
@@ -1085,6 +1095,7 @@ export function createApp({
       again: (back) => `/auth/login?prompt=login&return=${encodeURIComponent(back)}`,
     } : localConfirmation({ limiter, twoFactor: localPasswords ? twoFactor : null }),
     affiliates: suite.affiliates ?? null, creatorInvitations: suite.creatorInvitations ?? null, usageFor: adminUsage, devices: suite.devices ?? null,
+    metricsReport: suite.metrics ? ({ weeks, lang }) => suite.metrics.report({ weeks, lang, modules: usageModules() }) : null,
     overview: billing?.enabled || suite.stores?.enabled
       ? (user) => billingOverview(user, { instances: [billing, suite.stores], entitlements, organizations }) : null,
     sharedLogin: config.accounts.sharedIdentity ? suite.idp : null,
@@ -1119,6 +1130,15 @@ export function createApp({
   // An account's origin and its payments, for the admin's panel (origins.js).
   if (suite.origins && config.modules.admin) {
     registerOriginsApi(api, { origins: suite.origins, accounts, visitsToken: install.originVisitsToken });
+  }
+  // How much the app is used (metrics.js): the page's beat for whoever is signed in, the figures for
+  // the admin. A host says its modules and which names its page may tell; on its own, the app is one.
+  if (suite.metrics) {
+    registerMetricsApi(api, {
+      metrics: suite.metrics, admin: config.modules.admin, audit,
+      modules: usageModules,
+      known: metricsKnown ?? ((name) => name === config.app.id),
+    });
   }
   if (organizations) registerOrganizationsApi(api, { organizations, audit, baseUrl: install.baseUrl });
   if (push) {
@@ -1490,7 +1510,7 @@ export function createApp({
         sendJson(res, 404, { error: 'not_found' });
         return;
       }
-      // `/api` itself is the API's too: JSON, never the app's page (audit prod-9).
+      // `/api` itself is the API's too: JSON, never the app's page.
       if (pathname === '/api') {
         sendJson(res, 404, { error: 'not_found' });
         return;
@@ -1557,7 +1577,7 @@ export function createApp({
       if (publicDir) {
         if (serveStatic(publicDir, pathname === '/' ? '/index.html' : pathname, res)) return;
         // A dotfile's path (`/.env`, `/.git/config`) is never the app's: a 404, not its page, which
-        // scanners took for the file (audit prod-9).
+        // scanners took for the file.
         if (pathname.split('/').some((part) => part.startsWith('.'))) {
           sendText(res, 404, 'Not found');
           return;
@@ -1571,7 +1591,7 @@ export function createApp({
           }
           if (clientRoutes.includes(pathname) && serveStatic(publicDir, '/index.html', res)) return;
           // Anything else is a page that says so, with the way back: the app's page at a path it
-          // doesn't know drew nothing, its files asked for under that path (audit prod-9).
+          // doesn't know drew nothing, its files asked for under that path.
           notFoundPage(req, res);
           return;
         }
@@ -1594,7 +1614,7 @@ export function createApp({
 
   // handle() catches what a route throws; the server (runtime.js) is for whatever escapes it. Made
   // when it is first asked for: a module's createApp() in a host never listens (the host's does),
-  // so it never needs one (audit sc-host-12).
+  // so it never needs one.
   let server = null;
   const serverOf = () => (server ??= serverFor(handle, alerts));
 

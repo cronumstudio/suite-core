@@ -331,7 +331,7 @@ test('a host’s Settings › Modules and About call its parts modules, and say 
   for (const lang of languages) {
     const c = catalogs[lang];
     for (const key of ['kit.about.hostHint', 'kit.about.modulesTitle', 'kit.about.modulesHint']) {
-      assert.match(c[key], word[lang], `${lang} ${key}: modules, as Settings › Modules and the home say (audit of 6/11, work-web-13)`);
+      assert.match(c[key], word[lang], `${lang} ${key}: modules, as Settings › Modules and the home say`);
       assert.doesNotMatch(c[key].replaceAll('{app}', ''), /\bapps?\b/i, `${lang} ${key}`);
     }
     // The shell has no icon at the top of a menu: its bar at the side, or a phone's tabs.

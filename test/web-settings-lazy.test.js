@@ -1,7 +1,7 @@
 /**
  * Settings (web/settings.js) open without agents.js and usage-view.js, which only Your AI's agents
- * and prompt and Settings › Plan's usage draw: each is asked for when its section is (audit of 6/11,
- * sc-ui-11), and both stay in the worker's kit for without a signal (sw-core.js). A file of its
+ * and prompt and Settings › Plan's usage draw: each is asked for when its section is,
+ * and both stay in the worker's kit for without a signal (sw-core.js). A file of its
  * own: it watches which of the kit's files this process loads.
  *
  *   npm test

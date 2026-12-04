@@ -8,10 +8,10 @@
  * own keeps its instruction as before.
  *
  * The agents and their steps are the ones cronumstudio.com/work/ gives under
- * Connect (the web's shared/work.js and its #connect-words), as they were on
+ * Connect, as they were on
  * 2026-11-11: Claude's Customize › Connectors, ChatGPT's Plugins, Grok and
  * Perplexity. Nothing checks the two against each other: a change in one is
- * made in the other by hand. Gemini isn't offered (web#60): its custom
+ * made in the other by hand. Gemini isn't offered: its custom
  * connectors are only for adults with a personal account in the US. The marks
  * are each maker's own, in one colour (the text's), drawn from
  * @lobehub/icons-static-svg 1.98.0 and, for VS Code, @vscode/codicons 0.0.36.

@@ -23,8 +23,8 @@ export function openDatabase({ path, name = 'app', dataDir = process.env.DATA_DI
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL');
-  // With WAL, NORMAL never corrupts the file; a power cut may lose the last commits, not the base
-  // (audit sc-data-25). FULL synced every commit to the disk.
+  // With WAL, NORMAL never corrupts the file; a power cut may lose the last commits, not the base.
+  // FULL synced every commit to the disk.
   db.exec('PRAGMA synchronous = NORMAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA busy_timeout = 5000');
@@ -38,8 +38,8 @@ const KEEPABLE = /^\s*(?:SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH)\b/i;
 
 /** The suite's handle around a `DatabaseSync` the app already has. */
 export function wrapDatabase(db, { path = null } = {}) {
-  // Each call prepared its statement again, and preparing was up to half of a route's CPU
-  // (audit of 6/11, perf-srv-6). A statement here is only ever run whole (all, get, run: never
+  // Each call prepared its statement again, and preparing was up to half of a route's CPU.
+  // A statement here is only ever run whole (all, get, run: never
   // iterated), so one kept is never in use when it is asked for again; SQLite prepares it again by
   // itself when the schema changes, and every call binds all its parameters anew (those not given
   // are null, as in a new one). Text made with a varying number of `?` is kept too, up to the cap.
@@ -113,8 +113,8 @@ export function wrapDatabase(db, { path = null } = {}) {
     columnsOf: (table) => all(`PRAGMA table_info("${String(table).replaceAll('"', '""')}")`).map((c) => c.name),
     /**
      * Lets SQLite gather what its planner needs (`PRAGMA optimize`): without it, it has no
-     * statistics and chooses blind (perf-srv-6). `first`, at the start: every table that has none
-     * yet (0x10002), ~0.1 s on the audit's database of 70 MB; later (the clean-ups), only the tables
+     * statistics and chooses blind. `first`, at the start: every table that has none
+     * yet (0x10002), ~0.1 s on a database of 70 MB; later (the clean-ups), only the tables
      * whose data changed enough to matter. Whole tables, never a sample (`analysis_limit`): sampled
      * statistics made My Day's queries choose a date index over the list's, ten times slower.
      */

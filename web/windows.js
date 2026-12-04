@@ -1,5 +1,5 @@
 /**
- * The windows of Cronum Work's one-document shell (architecture §21.6, Work's r2/ventanas.md §2.3):
+ * The windows of Cronum Work's one-document shell (architecture §21.6):
  * one to four columns side by side, each with one window or two stacked (four make a 2×2), a
  * module in each. A window is the shell's `<section class="cw-win">` with its head
  * (`.cw-win__head`) and its body; once made it never moves in the document —its module keeps its
@@ -29,7 +29,7 @@
  *   shown, moved, another focused, a phone's screen) restores it first.
  * - Phones (< 768 px): one window at a time filling the desk, a bar of tabs at the bottom
  *   (`.cw-tabs`, one per module), the one way to change module. No sideways swipe changes it
- *   (Martin, 14/11: in most views a sideways finger already does something of its own, a row to
+ *   (in most views a sideways finger already does something of its own, a row to
  *   the trash or its toggle, Next's line, the Gantt, so a swipe between modules served almost
  *   nowhere and came in by mistake). The desk only pans vertically (kit: windows.css), so the
  *   page never scrolls sideways.
@@ -113,7 +113,7 @@ const round = (n) => Math.round(n * 10000) / 10000;
  * A layout as the windows take it, from whatever was kept or asked: `{ cols: [{ w, wins: [module,
  * module?], h? }], focus }`, with 1–4 columns, two windows a column at most and four in all, each
  * module once; `w` a column's share of the width (fr), `h` the top window's share of a column of
- * two. A window may come as `{ module, route }` (ventanas.md). `modules`, when given, is what
+ * two. A window may come as `{ module, route }`. `modules`, when given, is what
  * may be shown.
  */
 export function normalizeLayout(input, { modules } = {}) {

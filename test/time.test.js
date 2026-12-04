@@ -24,7 +24,7 @@ test('the server’s zone: the one the install names (TZ), else UTC, never the m
   assert.equal(SERVER_TIME_ZONE, serverTimeZone(process.env));
 });
 
-test('isoInstant: a stored instant as ISO, an SQLite stamp being UTC (audit of 6/11, sc-feat-14)', () => {
+test('isoInstant: a stored instant as ISO, an SQLite stamp being UTC', () => {
   assert.equal(isoInstant('2026-11-04T10:00:00.000Z'), '2026-11-04T10:00:00.000Z');
   assert.equal(isoInstant('2026-11-04T10:00:00+02:00'), '2026-11-04T08:00:00.000Z', 'its zone, as it says');
   assert.equal(isoInstant('2026-11-04 10:00:00'), '2026-11-04T10:00:00.000Z', "datetime('now'): UTC");
@@ -33,7 +33,7 @@ test('isoInstant: a stored instant as ISO, an SQLite stamp being UTC (audit of 6
 });
 
 test('knownTimeZone answers the same when asked again, and keeps no more than its cap of names', () => {
-  // Kept after the first time (perf-srv-1): the second answer is the first one, valid or not.
+  // Kept after the first time: the second answer is the first one, valid or not.
   for (let i = 0; i < 2; i++) {
     assert.equal(knownTimeZone('america/new_york'), 'America/New_York');
     assert.equal(knownTimeZone('Nowhere/Land'), null);

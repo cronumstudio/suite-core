@@ -465,8 +465,8 @@ export function createOrganizations({
           if (heir != null) {
             database.run("UPDATE memberships SET role = 'owner' WHERE organization_id = ? AND user_id = ?", id, heir);
           } else if (archive(id)) {
-            // Nobody left in it: what it pays would renew with nobody to cancel it (billing hooks this,
-            // Martin's decision of 13/11/2026). Noted in the log, as a deletion is.
+            // Nobody left in it: what it pays would renew with nobody to cancel it (billing hooks this).
+            // Noted in the log, as a deletion is.
             for (const hook of archivedHooks) hook({ organization, reason: 'empty' });
             audit?.record({
               action: 'org.archive', targetType: 'organization', targetId: id, organizationId: id,

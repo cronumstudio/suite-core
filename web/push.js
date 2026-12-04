@@ -62,7 +62,7 @@ function appleTab() {
  * of the browser's subscription (signin.js `forgetPush`), and coming back the same person gets
  * them again without a tap (settings.js renewNotices); someone else signing in here doesn't. It
  * used to keep the subscription and the server forgot it: Tasks said «This device receives
- * notifications» and nothing came (audit of 6/11, pwa-3).
+ * notifications» and nothing came.
  */
 const ON_KEY = 'kit.push.on';
 const onHere = () => {
@@ -197,7 +197,7 @@ export async function devicePushSubscription(publicKey, { ask = true, wait = WOR
  * (Settings, Tasks' banner), so a device is the same row and gets the same care whoever asked.
  * Tasks had its own: it named the device «iPhone (app)» where Settings gave the browser's words,
  * and after the install's keys changed it sent the server the old subscription, which reached
- * nobody (audit of 6/11, pwa-13).
+ * nobody.
  *
  * As devicePushSubscription: permission first, from the tap; then the install's key (`key`, or
  * `() => key` to ask a server for it once permission is given), the browser's subscription for it

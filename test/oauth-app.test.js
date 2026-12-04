@@ -2,7 +2,7 @@
  * The built-in OAuth for the MCP in an app made with createSuite() and createApp(), over real
  * HTTP: the whole dance a client like Claude does, with the app's sessions, accounts, texts and
  * switches. test/oauth.test.js holds the server on its own; this is what every app's smoke test
- * used to go through again (Tasks' section 16, Next's 11: audit tests-3), proved here once. An
+ * used to go through again (each app's own section), proved here once. An
  * app keeps only its own wiring: its colour, its texts, its tools and its Settings.
  *
  *   npm test

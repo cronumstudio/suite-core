@@ -2,7 +2,7 @@
  * The payment providers an install can name: BILLING_PROVIDER, the web's checkout (billing.js),
  * and STORE_BILLING, purchases in the App Store and Google Play (stores.js). The suite knows them
  * only by what is registered here, never by name, so a provider may live outside this repository:
- * the hosted suite's image registers its own before the app starts (a module given to
+ * a deployment registers its own before the app starts (a module given to
  * `node --import` that calls `registerBillingProvider`), and an install without it just can't
  * name it. Registering again under the same id replaces the one before.
  *
@@ -27,8 +27,8 @@
  *   { id, fromEnv(env, { errors }) → the install's stores ({ provider: id, … }) or null,
  *     create(install, { products, log }) → the adapter stores.js describes }
  *
- * This copy registers `stripe` and no store provider. The hosted suite registers its own (Paddle,
- * RevenueCat) from a private repository.
+ * This copy registers `stripe` and no store provider. A deployment can register its own (Paddle,
+ * RevenueCat) from outside this repository.
  */
 import { stripeBilling } from './stripe.js';
 
