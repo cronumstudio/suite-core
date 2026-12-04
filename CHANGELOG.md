@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.355.1 — 2026-12-04
+
+- **A table's cells read apart in plain text** (`web/markdown.js` `plainText`). Its cells came out
+  glued together, so a note list's excerpt of a body that starts with a table, such as the
+  properties an importer puts under the title, read "PropertyValueAuthorAda…". Now the cells of a
+  row are joined by " · " and the rows by a space ("Property · Value Author · Ada"); empty cells
+  add nothing, and a row made only of dashes (a second rule) no words. Everything else
+  `plainText` gives, and `parseMarkdown` and `renderMarkdown`, are as before.
+
 ## 0.355.0 — 2026-12-04
 
 - **A new email asks for the current password** (`api.js` registerMeApi, `web/settings.js`): with
