@@ -38,7 +38,7 @@ Each shared piece takes the best version the apps already had:
 | Live updates | Tasks + that app | SSE hub of Tasks with the event ids and replay designed in that app |
 | Translations | That app + Next | One `t()` for server and browser, CLDR plurals, parity and lint tools |
 | Push, uploads | Tasks | Web Push without dependencies (RFC 8291/8292); uploads checked by content |
-| Plans | Tasks | `planes.js`: catalog, per-user plan, barriers already placed |
+| Plans | Tasks | `plans.js`: catalog, per-user plan, barriers already placed |
 | Web kit | Tasks, Next, that app | `el()`, API client, theme, service worker, update notice, offline outbox |
 
 ## 3. Repository layout
@@ -86,7 +86,10 @@ suite-core/
   affiliates.js         done   referral codes and creators' campaigns: who brought whom, commissions, months given, payouts
   admin-mcp.js          done   the administrator's connector: /admin/mcp, its own OAuth, rules kept by the server
   creator-invitations.js done  invitations with the plan (a creator's code, or the plan alone): a link, and the account, plan and code made when someone enters
+  metrics.js            done   how much the app is used: accounts active by week, each module's opens, minutes, assistants' calls and what was made
   origins.js            done   where each account came from (a link's tag, the site before, how it was made) and each payment with its origin
+  about.js              done   Settings › About's notice of the code: its exact source, licence, closed parts, legal links (SOURCE_*, *_URL)
+  terms.js              done   the install's terms, accepted once by each new account: the box, /auth/terms, the record (TERMS_VERSION)
   mcp.js                done   Streamable HTTP transport, tool registry, prompts
   live.js               done   SSE hub with audiences, event ids and replay
   i18n.js               done   catalogs, language negotiation, t() on the server
@@ -279,7 +282,9 @@ Environment variables configure the install, never the product (`config.js` read
 `BILLING_PROVIDER` (`stripe` or one registered from outside) with `STRIPE_*` or its own, `EARLY_ACCESS_UNTIL`,
 `FOUNDER_OFFER_UNTIL`, `FOUNDER_JOIN_UNTIL` and `EARLY_ACCESS_PLAN`,
 `STORE_BILLING` (a registered store provider) with its own variables, `MAIL_PROVIDER` (`log` |
-`smtp`) with `MAIL_*`, `ALERT_EMAIL`; `VAPID_*`; with `push.native`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`,
+`smtp`) with `MAIL_*`, `ALERT_EMAIL`; `SECURITY_CONTACT`; for Settings › About (about.js) `SOURCE_URL`,
+`SOURCE_REVISION`, `SOURCE_MODIFIED`, `SOURCE_CLOSED`, `TERMS_URL`, `PRIVACY_URL`, `COOKIES_URL`, `LEGAL_URL`,
+`SUPPORT_URL`, and `SIGNUP_URL` for the public pages; `TERMS_VERSION`, the version of the terms new accounts accept (terms.js); `VAPID_*`; with `push.native`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`,
 `APNS_TOPIC` and `FCM_SERVICE_ACCOUNT`; with `appLinks`, `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256`. Three product settings may be overridden
 per install: `PLANS` (JSON, same shape as `plans`), `DEFAULT_PLAN` and `SIGNUP`.
 An old variable name (`RECARGA_EN_CALIENTE`, `PORT_HOST`, `PUERTO`, `PUBLIC_URL`) stops the start and
@@ -786,7 +791,16 @@ single sign-on across the apps — which replaces the identity bridge once plann
 and Tasks. `oidc.js` signs in with PKCE, a state and a nonce, checks the ID token against the
 provider's keys (`jwt.js`, shared with WorkOS: RS256 or ES256, issuer, audience, dates, nonce), and
 turns the person into an account with `accounts.fromIdentity()`: linked by a verified email, the
-admin email taking over the first administrator, or created. AI clients keep the app's own OAuth,
+admin email taking over the first administrator, or created. A new account follows `accounts.signup`
+(SIGNUP) as local ones do: unless it is `open`, only the admin email or a verified email with an
+invitation waiting gets one, and anyone else returns with `?auth_error=signup_closed`; accounts the
+admin made with an email are linked by it. Since v0.357.0 an account is linked by its email only
+when the address is confirmed here or the account has no password here (one the admin made for
+that person): an address someone typed into their profile links nobody. Everything here needs the
+provider to send `email_verified=true`; the log says which it was when someone is kept out (no
+verified email, an account linked to another id there, or no account). Invitations are made with
+local accounts only, so with OIDC `SIGNUP=invite` works as `admin` (said at the start).
+AI clients keep the app's own OAuth,
 whose consent screen sends whoever isn't signed in to the provider and back. The variables are
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (empty for a public client), `OIDC_SCOPES`
 and `OIDC_NAME` (the button: "Sign in with Authentik").
@@ -796,11 +810,13 @@ add a code from an authenticator app to their password (TOTP, RFC 6238: SHA-1, 3
 digits, a step of drift either side). Setting it up asks for the password again, gives the secret
 and its `otpauth://` address (the QR code), and turns it on only once a first code proves the app
 has it; ten recovery codes, shown then and kept as hashes, each work once. The secret is kept
-encrypted (AES-256-GCM) with a key derived from the session secret, so a copy of the database alone
-doesn't give it; a new SESSION_SECRET makes it unreadable, the recovery codes still work, and an
+encrypted (AES-256-GCM) with a key derived from the session secret, so with SESSION_SECRET set a
+copy of the database alone doesn't give it; a new SESSION_SECRET makes it unreadable, the recovery codes still work, and an
 administrator can turn the second step off. Each code works once (the step it belongs to is kept).
-Between the password and the code there is no session, only a challenge signed with the session
-secret that lasts five minutes. It is asked at every door a password opens: `/api/auth/login`
+Between the password and the code there is no session, only a challenge that lasts five minutes,
+signed with a key the server makes when it starts and keeps only in memory: not the session secret,
+which without SESSION_SECRET is kept in the database, so a copy of the database can't make one. A
+restart asks anyone halfway through for the password again. It is asked at every door a password opens: `/api/auth/login`
 answers `two_factor_required` with the challenge and `/api/auth/login/code` opens the session; the
 OAuth consent screen asks for the code before giving permission; and a new password from a link
 changes nothing without the code, since reading someone's mail is not enough. With WorkOS or OIDC
@@ -930,7 +946,7 @@ https address counts as none. `GET /api/admin/users/:id/payments` (instance admi
 whenever the web's or the stores' payments are on, a 404 otherwise) lists every subscription of
 the account's and of the groups it owns or administers, in both instances, live or over (a refund
 often comes after the end), newest first, each with its `ref` and `dashboard_url`
-(`billingForAdmin`). Admin › Users › an account › Payments shows them, with «Manage charges»
+(`billingForAdmin`). Admin › Users › an account › Payments shows them, with "Manage charges"
 opening that page apart (`target=_blank`, `noopener noreferrer`); one without a link names its ref,
 to search for in the provider's dashboard.
 
@@ -1044,7 +1060,9 @@ become purchases, and a full `charge.refunded` a refund; everything else is ackn
 ignored. The webhook to set in Stripe's dashboard is `BASE_URL/api/billing/webhook`.
 
 > `paddle.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js), with the price and product ids of the apps it sells (`catalog`).
-> What follows is its design, kept here because billing.js's options were made with it.
+> What follows is its design, kept here because billing.js's options were made with it. The `PADDLE_*` variables and
+> `billing.paddleProductIds` belong to that provider: an install without it has none of them, and suite-core alone
+> refuses `BILLING_PROVIDER=paddle`.
 
 **Paddle** (`paddle.js`, **done**, v0.38.0; the merchant of record chosen on 2026-10-02: it charges
 each country's VAT, invoices and refunds). `BILLING_PROVIDER=paddle`, `PADDLE_API_KEY`
@@ -1077,15 +1095,17 @@ Work, and another app on its own), and every destination of the account gets eve
 people this app knows by the same WorkOS id. Before this version such an event linked the person's
 customer here, waited 400 days in `billing_pending` for someone who never opens the app, and was
 granted when a product of the other one had a key of this catalog's name (`custom_data.product`
-was read for a price this install doesn't know). Four guards, set in `suite.config.js` and all off
-by default:
+was read for a price this install doesn't know). Three guards, set in `suite.config.js` and all off
+by default, plus a fourth that the Paddle provider adds to them (`paddleProductIds`, through its
+`rules.keys`, providers.js); without that provider, config.js stops the start on it as an unknown
+setting:
 
 ```js
 billing: {
   ignoreUnknownProducts: true,  // an event (not a refund) for a product not in `products` is 'foreign'
   app: 'work',                  // custom_data.app on the checkout; an event that names another app is foreign
   strictPrices: true,           // Paddle: the product only from the products' prices, never custom_data.product
-  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // Paddle: whose product each event is
+  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // only with the Paddle provider: whose product each event is
 },
 ```
 
@@ -1108,11 +1128,13 @@ sale: its outcome is `'ignored'`, nothing is granted, and the log names the pric
 before `strictPrices` goes on, every price that subscriptions still renew on goes in `price`,
 `founderPrice` or `oldPrices` (a list, or one per environment). Without `paddleProductIds`, nothing
 tells the two apart, and `strictPrices` with `ignoreUnknownProducts` calls such a renewal foreign:
-an install sets the three together. Paddle's product ids differ between the sandbox and the live
+an install sets `strictPrices`, `ignoreUnknownProducts` and `paddleProductIds` together. Paddle's product ids differ between the sandbox and the live
 account, so `paddleProductIds` is one list per environment; with Paddle on, a single list, or none
 for `PADDLE_ENV`, stops the start.
 
 > `revenuecat.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js); `stores.js` and its interface stay.
+> The `REVENUECAT_*` variables and `POST /api/billing/revenuecat/webhook` below are that adapter's: an install without
+> it has neither.
 
 **Several providers and the stores** (v0.78.0; RevenueCat chosen to start easy
 and free, with a move to Apple's and Google's own APIs kept open). People buy for
@@ -1358,7 +1380,7 @@ apps learned the hard way:
 3. Sign-in and discovery: `/auth/*`, `/.well-known/*`, `/oauth/*`. Discovery paths that the install
    does not serve answer a JSON 404, never the app's HTML, or MCP clients choke on it: OAuth's
    with "No OAuth here", any other `/.well-known/*` with `not_found`, but `security.txt`
-   (RFC 9116, `SECURITY_CONTACT`) and, with `appLinks`, the phones' `apple-app-site-association` and
+   (RFC 9116, `SECURITY_CONTACT`, else `ADMIN_EMAIL`; with neither, `not_found` too) and, with `appLinks`, the phones' `apple-app-site-association` and
    `assetlinks.json` (app-links.js: JSON, no session, no redirect, an hour's cache; a host's at its root
    only, a page that is the root taking only `/`). `/api` itself is the API's JSON 404 too.
 4. `/mcp`.
@@ -1587,7 +1609,12 @@ sends the account again; what changes someone who already exists still asks ever
 (Google, Apple, a company's sign-in) is confirmed by a sign-in made after the server asked instead
 (v0.274.0), which leaves the page: the panel asks for it before the form shows
 (`POST /api/admin/confirm`), so nothing typed in it is lost, and the form's accounts go in for
-those 10 minutes. An email WorkOS already has is someone's
+those 10 minutes. Since v0.357.0 making someone an administrator, made new (here or by the
+install's import, `create.role`) or by changing their role, asks the same where `confirmAdmin`
+exists, and so does a new email for another administrator; and an admin's own email and password
+are not changed here (`use_me_email`, `use_me_password`) but in Settings, which asks for the
+current password. With local accounts nothing of this is asked again yet: another administrator
+can still be made, and change the first one's sign-in, with the session alone. An email WorkOS already has is someone's
 login, perhaps of another app: `409 email_taken_provider`, never made again. A login made for an
 account that then can't be made is deleted. Where the install doesn't own the logins, and with
 OIDC, no password can be given (`password_not_here`): the account waits, as before, for its
@@ -1749,7 +1776,9 @@ kit's), then Notes is built on it whole, then the others as they move to English
   headers that can't be broken into— or, by default, writes the message in the server's log, so an
   install without a mail server can still pass a link on. `account-mail.js` carries what local
   accounts need: a link to confirm an email (48 h), a new password when the old one is forgotten
-  (1 h, once, every other session closed; the answer is the same whether the account exists), the
+  (1 h, once, every other session closed, only to a confirmed email; the answer is the same whether
+  the account exists, and since v0.357.0 it comes before the mail server is spoken to; since
+  v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
   admin's invitations (7 days; the link is also returned, to pass on by hand) and open sign-up.
   Every link is a single-use token kept as a hash; the brake limits requests per address and links
   per inbox. The texts are the suite's, in each person's language. Since v0.212.0 each one also goes
@@ -1759,7 +1788,12 @@ kit's), then Notes is built on it whole, then the others as they move to English
   sends its own. Without a mail server nothing pretends otherwise (v0.16.0): `/api/auth/config`
   says `mail: false`, so screens don't promise a link that won't arrive; an invitation comes back
   `sent: false` with its link; and the admin can confirm an email by hand (`email_verified` on
-  `PATCH /api/admin/users/:id`), which is the only way to confirm one there. With a mail server
+  `PATCH /api/admin/users/:id`), which is the only way to confirm one there; the start says how
+  many addresses are left unconfirmed (v0.357.0). An address has one confirmed owner: another
+  account may type it in, which neither blocks nor reveals it, and confirming it takes it from
+  those that only typed it (`accounts.releaseEmail`). `ADMIN_EMAIL` is taken as confirmed for the
+  first administrator (the operator vouches for it), and an install whose admin was made before
+  gets it confirmed once at its next start. With a mail server
   (v0.17.0), the app checks it once at the start —it answers, encrypts, takes the account— and
   says so in the log (`[mail] SMTP ready` or why not); a message that fails later is logged with
   its reason and answered `mail_failed` (502), except a forgotten password, whose answer never
@@ -1965,7 +1999,7 @@ Every app gets these from the suite and the conformance tests check them:
   behaviour it inherits: headers, `/health` and `/version`, sign-in and sign-out, the brute-force
   brake, CSRF, the MCP `401` challenge (for an app without an MCP, `--no-mcp`: `/mcp` and the
   OAuth metadata a JSON 404 with no challenge, v0.65.0), JSON 404 on discovery paths, translations
-  complete. Only HTTP to the app itself, so it runs the same on a laptop, a NAS, in a container or
+  complete. Only HTTP to the app itself, so it runs the same on a laptop, a home server, in a container or
   against production (read-only there: no credentials, `--no-brake`). Each app's smoke test calls
   it, then tests its own domain, and the shared container checks run it against every image built.
 
@@ -2192,22 +2226,22 @@ What a host may add to its MCP, each off without `createHost({ mcpOptions })` (0
   get its prefix (`list_projects` → `next_list_projects`): whole words with an underscore only.
 - **`recordChanges`**: an `mcp.tool` line in the audit log for each call that changed something
   (not `readOnlyHint`, no error): who, the tool and its module, and the assistant (`via`), never
-  the arguments. The admin's Activity shows the assistant with whoever acted («@ana · via Claude
-  Code»).
+  the arguments. The admin's Activity shows the assistant with whoever acted ("@ana · via Claude
+  Code").
 - **`maxResultChars`**: an answer cut at a whole line past that many characters, saying how much
   was left out and how to ask for less (`capResult`).
 
 Every MCP server (mcp.js) hands its tools the assistant a call comes from as `principal.via`
-(«Claude Code», «ChatGPT», «Codex»…): what its client said of itself in `initialize`
+("Claude Code", "ChatGPT", "Codex"…): what its client said of itself in `initialize`
 (`clientInfo`, `clientLabel`), a known assistant by its short name (`Anthropic/ClaudeAI` is
-«Claude») and any other in 24 letters at most, carried in the session's id (`<uuid>.<label in
+"Claude") and any other in 24 letters at most, carried in the session's id (`<uuid>.<label in
 base64url>`) so a deployment doesn't forget it while the client goes on with the same session; a
 label of an earlier version is named again as this one would. It names the
 assistant for whoever reads it and proves nothing; without a session there is none. A module may
 write it next to who did something (Tasks: created and changed by).
 
-A name that is no tool answers the tools whose name ends in it («Did you mean
-projects_list_projects or next_list_projects?»).
+A name that is no tool answers the tools whose name ends in it ("Did you mean
+projects_list_projects or next_list_projects?").
 
 ### 21.2.1 The apps' old addresses, for a while
 
@@ -2285,7 +2319,7 @@ without it. A search's cards are shown as the module's `search` gives them, none
   for each list (0.291.0). `POST /api/links
   { from, to, together }` links what exists: 201 `{ link }`, or, for a pair linked already, 200
   `{ link, existed: true }` with that link as it was (`together` unchanged; 0.291.0), so a page
-  says «already linked» and offers no undo (`linkItems()` → `{ link, existed }`; `links.connect()`
+  says "already linked" and offers no undo (`linkItems()` → `{ link, existed }`; `links.connect()`
   on the server, `links.link()` the link alone). `PATCH /api/links/:id { together }` and `DELETE
   /api/links/:id` change or remove a link, never the things.
 - **Done together** is per link. The module calls, where it completes something,
@@ -2362,14 +2396,16 @@ module ever gave, and it is no longer kept (0.291.0).
   show it again. Settings has a section of the host's (`host.calendarFeed` in every module's
   config), with `GET`, `POST` (made, or made again: the old link stops at once) and `DELETE
   /api/me/calendar-feed` → `{ included, feed: { url, webcal, created_at, used_at } | null }`,
-  each change in the audit log (`calendar_feed.created`, `.renewed`, `.removed`). The file is
+  each change in the audit log (`calendar_feed.created`, `.renewed`, `.removed`). A new password, a
+  reset and "sign out everywhere" turn it off too (`revokeEverything`, through `whenRevoked`):
+  Settings showed it to whoever had a session, and it needs none. The file is
   RFC 5545: what the calendar page shows (the modules the person uses), from 60 days ago up to a
   year in all, one VEVENT an item with a stable UID (`<module>-<type>-<id>@<host>`), all day
   (DTEND the day after its last) or, with a time on one day, half an hour at it in UTC from the
   person's zone; ✓ before a done one's title, TRANSP:TRANSPARENT, its link in URL and
   DESCRIPTION. `Cache-Control: private, max-age=900`, an ETag (304 when nothing changed),
   `REFRESH-INTERVAL` of an hour. A wrong token is 404 and braked as a bad token is
-  (`checkToken`). Settings' «Open in Apple Calendar» is the `webcal:` address; in the phone app,
+  (`checkToken`). Settings' "Open in Apple Calendar" is the `webcal:` address; in the phone app,
   only where it says it opens it (`can('webcal')`, app 0.6.5): for older builds, which open only
   http and https outside, the answer's `subscribe`, `GET /api/calendar/subscribe/<token>.ics`,
   sends there (302, `no-store`), so the browser the app opens hands it to Calendar (0.271.0). Where the host declares the plan feature `calendar.feed` (plans.js: Pro's in
@@ -2441,7 +2477,7 @@ older host took only a list).
   page too (`agenda` for the morning, `done` for the evening: `DAY_PARTS`), and only of that part;
   `PATCH { prefs: { day: { morning: { modules: { notes: false } } } } }` changes that module alone,
   `true` bringing it back. `/api/modules` says what each module gives the summary (`day: ['agenda',
-  'done']`, a host with `day` only). Settings has their section, «Daily summary», in the host's group
+  'done']`, a host with `day` only). Settings has their section, "Daily summary", in the host's group
   (`kit.day.*`): each notice's switch and time, a switch for each module in use that gives that
   notice something (when there are two or more), and a button to its page, for a host with push. A
   module with nothing for a part leaves that function out of its `day` (Next and Notes have no
@@ -2601,7 +2637,7 @@ The app on its own never sees any of it: its /sw.js, scope and manifest stay as 
 
 ### 21.6 Windows in one page
 
-Cronum Work's one-document shell (behind `WORK_SHELL`) mounts each module
+Cronum Work's one-document shell mounts each module
 in a window of one page instead of a page or a frame each. The kit's `web/windows.js` and
 `windows.css` place those windows; the shell makes them (`windowOf(module)` → a `.cw-win` with its
 `.cw-win__head` and `.cw-win__body`) and mounts, pauses and unmounts the modules it is told to.
@@ -2666,7 +2702,7 @@ The model and its moves are pure functions exported with it (`applyColumns`, `sl
 Cronum Work's one-document shell opens every module in a window of one page (`mount(root, ctx)`,
 web/mount.js) instead of a page or a frame each. Three options of `createHost` serve what that page
 needs; all are off by default, and a host that doesn't ask for them answers exactly as before
-(§9). Work turns them on with its `WORK_SHELL` flag only.
+(§9). Work turns them on for its shell, the only way it starts.
 
 ```js
 const host = await createHost({

@@ -1,7 +1,7 @@
 /**
  * A module mounted in a page that isn't its own: Cronum Work's one-document shell opens each
  * module in a window of one page with `mount(root, ctx)` (the module's main.js), instead of a page
- * or a frame per module (architecture §21, Work's r2/ventanas.md). What the kit needs for it:
+ * or a frame per module (architecture §21). What the kit needs for it:
  *
  * - `workRegistry()`: the shell's services for the whole page (`document[Symbol.for('cronum.work')]`:
  *   `open`, `live`, `theme`, `language`, `signOut`, the one way out, and `updates` and `applyUpdate`,

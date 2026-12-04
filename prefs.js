@@ -5,7 +5,7 @@
  * Each app kept its own copy of the same three things — reading the column,
  * putting its keys on top of the row without dropping the others' (in Cronum
  * Work the row is everyone's), and what the browser sees of the account — and
- * the copies had drifted (audit 2026-10-23, A7). Now a module says only what
+ * the copies had drifted. Now a module says only what
  * is its own, with `createApp({ prefs })` (or `createModule().prefs` in a
  * host):
  *

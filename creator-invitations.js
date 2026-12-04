@@ -506,7 +506,8 @@ export function createCreatorInvitations({
    * code is checked before anything is made; an email that already has an account is 409
    * `account_exists` (the page then asks them to sign in with it). `before()` runs once all of that
    * passed, just before the account is made (the route's brake, which then counts accounts, not
-   * typing mistakes). → what settle() says, and `signed_in`.
+   * typing mistakes); with an email they wrote, before it is looked up, so every look counts.
+   * → what settle() says, and `signed_in`.
    */
   async function accept(token, { password, email = null, code = null, sample = false, locale = null } = {},
     { req = null, res = null, before = null } = {}) {
@@ -517,8 +518,11 @@ export function createCreatorInvitations({
     if (!address) throw badRequest('field_required', { field: 'email' });
     if (typeof password !== 'string' || !password) throw badRequest('field_required', { field: 'password' });
     accounts.checkPassword(password, passwordMin);
+    // An address the caller chose (a link that names none): the brake first, so that whether it
+    // has an account here or at the provider can't be asked over and over (each asks the provider).
+    if (!row.email) before?.();
     if (await existingOf(address)) throw conflict('account_exists');
-    before?.();
+    if (row.email) before?.();
     // Its origin, for the figures by origin: an invitation, whatever link brought the page.
     const kept = typeof origins === 'function' ? origins() : origins;
     if (kept?.arriving && kept?.pack) kept.arriving(req, kept.pack({ src: isCreator(row) ? 'creator' : 'invitation' }));

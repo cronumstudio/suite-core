@@ -103,7 +103,7 @@ test('each version leaves exactly the standard’s codewords, and remainder bits
 test('what it draws reads back, with any mask and at every size', () => {
   const texts = [
     'a', 'HELLO WORLD', 'Café, niño y 😀',
-    'otpauth://totp/Next%3Amartin?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Next&algorithm=SHA1&digits=6&period=30',
+    'otpauth://totp/Next%3Aana?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Next&algorithm=SHA1&digits=6&period=30',
     'x'.repeat(14), 'x'.repeat(15), 'x'.repeat(122), 'x'.repeat(123), 'x'.repeat(180), 'x'.repeat(181), 'x'.repeat(213),
   ];
   for (const text of texts) {

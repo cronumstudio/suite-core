@@ -192,6 +192,7 @@ export const INSTRUCTIONS = [
  * @param {Function} [deps.overview]   (user) → billingOverview(): what they pay, so nothing paid is deleted
  * @param {object} [deps.sharedLogin]  the identity provider, where the login is shared: unmarked on deletion
  * @param {object} [deps.devices]      from createDevices(): how many phones each account has
+ * @param {Function} [deps.metricsReport]  ({ weeks, lang }) → metrics.js report(): how much the app is used
  * @param {string} [deps.testEmails]   ADMIN_MCP_TEST_EMAILS
  * @param {object} [deps.screens]      { texts, page, externalSignIn, secondStep, login } for oauth.js
  */
@@ -199,7 +200,7 @@ export function createAdminMcp({
   database, baseUrl, appName, version = '0.0.0',
   accounts, entitlements = null, audit, sessions, limiter, confirm,
   affiliates = null, creatorInvitations = null, usageFor = null, overview = null, sharedLogin = null, devices = null,
-  testEmails = '', screens = {}, errorSentence = () => null, clock = () => Date.now(), log = console.log,
+  metricsReport = null, testEmails = '', screens = {}, errorSentence = () => null, clock = () => Date.now(), log = console.log,
 }) {
   if (!audit) throw new Error('createAdminMcp: the audit log is required (every call goes into it)');
   const BASE_URL = String(baseUrl).replace(/\/$/, '');
@@ -500,10 +501,15 @@ export function createAdminMcp({
   tool({
     name: 'disable_account',
     title: 'Disable an account',
-    description: 'Disables an account as /admin does: it is signed out everywhere and can\'t sign in until enabled again; nothing of it is deleted. Never an administrator\'s.',
+    description: 'Disables an account as /admin does: it is signed out everywhere and can\'t sign in until enabled again; nothing of it is deleted. Never an administrator\'s, nor one its owner asked to delete: they can still take that back, so only deleting it in /admin keeps them out.',
     properties: { account: ACCOUNT },
     required: ['account'],
-    run: setDisabled(true),
+    run: (principal, args) => {
+      // Already disabled by the deletion its owner asked for, which signing in takes back: "disabled"
+      // would be said and nothing done.
+      if (findAccount(args.account).delete_after) throw conflict('admin_mcp_deletion_waiting');
+      return setDisabled(true)(principal, args);
+    },
   });
   tool({
     name: 'enable_account',
@@ -749,6 +755,20 @@ export function createAdminMcp({
         const revoked = creatorInvitations.revoke(id, principal, { req: principal?.request ?? null, via: viaOf(principal) });
         return { answer: { ok: true, invitation: invitationView(revoked) }, logged: [] };
       },
+    });
+  }
+
+  if (metricsReport) {
+    tool({
+      name: 'read_usage',
+      title: 'Read how much the app is used',
+      description: 'How much the app is used, by week, as /admin › Usage shows it: accounts made and active (on the web, in the phone app, through assistants), and for each module the people who opened it, opens, minutes, calls from assistants, what was made and its own figures. Test accounts and administrators are left out.',
+      reads: true,
+      properties: {
+        weeks: S.int('How many weeks, this one the last: 4, 8, 12 or 26 (default 8)', { enum: [4, 8, 12, 26] }),
+        lang: S.string('The language of the labels the modules give: en, es, fr, de or it (default en)', { enum: ['en', 'es', 'fr', 'de', 'it'] }),
+      },
+      run: (principal, args) => ({ answer: metricsReport({ weeks: args.weeks ?? 8, lang: args.lang ?? 'en' }) }),
     });
   }
 

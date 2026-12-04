@@ -330,7 +330,7 @@ const short = (text) => (text.length > 60 ? `${text.slice(0, 57)}…` : text);
  * With `server`, only texts in another language than English count: the server answers codes and
  * writes what people read from the catalogs (notices, mail), and the English it has is for the
  * developer and for the assistant (MCP). Another language is told by the letters English doesn't
- * use, so "Nueva tarea" slips through; an error's message, the console and SQL don't count.
+ * use, so one written only with English letters slips through; an error's message, the console and SQL don't count.
  * `skip` leaves out files that are data, such as seeds in every language.
  *
  * Everywhere, a line with `i18n-exempt` is skipped (say why on it), and so are keys, paths, URLs,
@@ -446,8 +446,8 @@ export function kitDuplicates(dir, languages = LANGUAGES, { allow = [], override
     if (allowed.has(key)) continue;
     if (key in suite) {
       if (same(key, key)) found.push(`${key}: the suite's own text in every language, nothing to override`);
-      // With `overrides`, a word of the kit is the kit's in every module (audit of 6/11,
-      // ux-textos-20): an app saying it otherwise is told, unless it says why (`allow`).
+      // With `overrides`, a word of the kit is the kit's in every module:
+      // an app saying it otherwise is told, unless it says why (`allow`).
       else if (overrides && /^kit\./.test(key)) found.push(`${key}: a word of the kit, said otherwise by the app`);
       continue;
     }
@@ -463,7 +463,7 @@ export function kitDuplicates(dir, languages = LANGUAGES, { allow = [], override
 /* ------------------------------- typography ------------------------------- */
 
 /**
- * Texts written the way the suite writes them (audit of 6/11, ux-textos-14 and -17): quotes are the
+ * Texts written the way the suite writes them: quotes are the
  * language's own («…», “…”, „…“), never straight ones; an apostrophe is ’, never '; and a way through
  * menus reads with ›, never →. `dir` is a catalog folder (an app's public/i18n, or the suite's);
  * `allow`, keys left out, with why: a text that must stay as another place has it word for word

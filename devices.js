@@ -528,7 +528,7 @@ export function registerDevicesApi(router, {
       throw err;
     }
     // The value travels once, here. After that only its hash remains. `user_id` is the account the
-    // token acts for, so the app can tell a sign-in of the same account from another's (work-app).
+    // token acts for, so the app can tell a sign-in of the same account from another's.
     sendJson(ctx.res, 200, { token: result.token, token_type: 'Bearer', device: result.device, user_id: result.user.id });
   }));
 

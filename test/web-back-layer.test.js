@@ -1,6 +1,6 @@
 /**
  * The layers the system's Back closes (web/ui.js backLayer): Settings and the pages over Work's
- * desk, each with an entry in the history while it is open (audit of 6/11, work-web-8). A window
+ * desk, each with an entry in the history while it is open. A window
  * with a history of its own, driven from node.
  *
  *   node --test test/web-back-layer.test.js

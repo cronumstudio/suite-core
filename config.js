@@ -32,6 +32,8 @@ import { appLinksFrom } from './app-links.js';
 import { organizationKinds } from './organizations.js';
 import { DEFAULT_LIMITS } from './rate-limit.js';
 import { isObject } from './http.js';
+import { aboutFromEnv } from './about.js';
+import { termsFromEnv } from './terms.js';
 
 /** The modules an app can switch on or off, and their defaults. */
 export const MODULES = Object.freeze({
@@ -58,6 +60,9 @@ export const MODULES = Object.freeze({
   // Where each account came from (a link's tag, the site before, how it was made) and each payment
   // with its account's origin (origins.js); nothing is kept on anyone's device for it.
   origins: false,
+  // How much the app is used, for /admin › Usage (metrics.js): accounts active by the week and, for
+  // each module, opens and minutes as its page tells them, its assistants' calls and what was made.
+  metrics: false,
 });
 
 const PRODUCT_KEYS = new Set([
@@ -326,7 +331,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
 
   const rl = isObject(p.rateLimits) ? p.rateLimits : {};
   // The limiter's own list (rate-limit.js), once: a copy here had drifted, and refused `billing`
-  // and `devicesRefused`, which the limiter takes (audit sc-host-6).
+  // and `devicesRefused`, which the limiter takes.
   const rateLimits = { ...DEFAULT_LIMITS, ...rl };
   for (const [key, value] of Object.entries(rateLimits)) {
     if (!Object.hasOwn(DEFAULT_LIMITS, key)) errors.push(`rateLimits.${key} is not a limit`);
@@ -360,7 +365,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // With WorkOS half set up nobody could sign in, not even the administrator.
     if (missing.length) errors.push(`AUTH_PROVIDER=workos, but these are missing: ${missing.join(', ')}`);
     // Under WorkOS the first administrator is whoever signs in with ADMIN_EMAIL verified: without
-    // it everyone who signs in is a user, and nobody reaches the admin panel (audit work-srv-10).
+    // it everyone who signs in is a user, and nobody reaches the admin panel.
     if (!String(env.ADMIN_EMAIL || '').trim()) {
       warnings.push('ADMIN_EMAIL is not set: with AUTH_PROVIDER=workos it is the verified address that administers, and without it nobody who signs in becomes an administrator');
     }
@@ -370,7 +375,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // With the login shared by the suite's products (accounts.sharedIdentity: one WorkOS
     // environment for several apps), that is not an install that might not have it yet but the
     // very case it is for: a token someone gave a client for another app would open this
-    // MCP, and make them an account here. It doesn't start without it (audit sc-mcp-2); the
+    // MCP, and make them an account here. It doesn't start without it; the
     // variable workos.js reads, as production sets it.
     if (modules.mcp && accounts.sharedIdentity && !String(env.WORKOS_MCP_AUDIENCE || '').trim()) {
       errors.push(`WORKOS_MCP_AUDIENCE is required with accounts.sharedIdentity and the MCP on: without it, MCP tokens issued for another app of the same WorkOS environment are accepted here. Set it to ${String(env.BASE_URL || 'BASE_URL').replace(/\/+$/, '')}/mcp, with that resource in WorkOS`);
@@ -425,6 +430,11 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     if (nativePush.missing.fcm.length) warnings.push(`push.native: notices for Android phones are off, this is missing: ${nativePush.missing.fcm.join(', ')}`);
     nativePush = { apns: nativePush.apns, fcm: nativePush.fcm };
   }
+  // Invitations are made with local accounts only: with OIDC, "invite" lets in nobody "admin" doesn't.
+  if (authProvider === 'oidc' && accounts.signup === 'invite') {
+    warnings.push('SIGNUP is "invite" but invitations are made with local accounts only: with AUTH_PROVIDER=oidc it works as "admin". '
+      + 'Make each account in /admin with the person\'s email (it is linked when they sign in), or use SIGNUP=open');
+  }
   if (accounts.signup !== 'admin' && mail.provider === 'log') {
     warnings.push(`Sign-up is "${accounts.signup}" but MAIL_PROVIDER is log: confirmation and invitation links only reach the server's log`);
   }
@@ -477,7 +487,7 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
   if (env.EARLY_ACCESS_PLAN) {
     const until = Date.parse(env.EARLY_ACCESS_UNTIL || '');
     // The date is the first day after the early access, as everything that reads it takes it
-    // (`now < until`), and as Work's .env.example says (audit work-srv-10).
+    // (`now < until`), and as Work's .env.example says.
     if (Number.isNaN(until)) errors.push('EARLY_ACCESS_PLAN needs EARLY_ACCESS_UNTIL, the first day after the early access (2027-01-01 keeps 31 December in it)');
     else earlyAccess = { plan: env.EARLY_ACCESS_PLAN, until: new Date(until).toISOString() };
   }
@@ -492,6 +502,9 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
   // Links to the site that open the app on a phone (app-links.js): the product's pages and ids,
   // the install's Team ID and signing certificate.
   const appLinks = appLinksFrom(p.appLinks, env, errors, warnings);
+  // What Settings › About says of the code that runs and of whoever runs it (about.js): SOURCE_*,
+  // the legal links, and where the public pages invite people to sign up (SIGNUP_URL).
+  const about = aboutFromEnv(env, warnings);
 
   const install = {
     baseUrl,
@@ -535,8 +548,13 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     // What a site's own server says to tell of a visit (ORIGIN_VISITS_TOKEN, origins.js): with
     // modules.origins, POST /api/origins/visits takes it; empty, that route isn't there.
     originVisitsToken: originVisitsTokenOf(env.ORIGIN_VISITS_TOKEN, modules, warnings),
-    // Where /.well-known/security.txt sends reports of a security problem (SECURITY_CONTACT).
-    securityContact: securityContactOf(env.SECURITY_CONTACT, warnings),
+    // Where /.well-known/security.txt sends reports of a security problem (SECURITY_CONTACT, else
+    // ADMIN_EMAIL); null: whoever runs the install named nobody, and there is no security.txt.
+    securityContact: securityContactOf(env.SECURITY_CONTACT, env.ADMIN_EMAIL, warnings),
+    about,
+    // The terms new accounts accept (terms.js): TERMS_URL and PRIVACY_URL as About links them, and
+    // TERMS_VERSION; null when neither page is linked, and then nobody is asked.
+    terms: termsFromEnv(env, about.links, warnings),
     // The biggest copy of data an import takes over HTTP, in MB (IMPORT_MAX_MB); null: portability.js's own.
     importMaxMb: importMaxMbOf(env.IMPORT_MAX_MB, env.TRUST_PROXY || p.trustProxy, errors),
     hotReload: env.HOT_RELOAD === 'true',
@@ -804,20 +822,25 @@ function productsFor(products, billing, errors) {
   return out;
 }
 
-/** Cronum Studio's address for reports of a security problem: the suite's own, until an install names its own. */
-export const SECURITY_CONTACT = 'mailto:hello@cronumstudio.com';
+/** A bare email, as SECURITY_CONTACT and ADMIN_EMAIL may say it. */
+const BARE_EMAIL = /^[^\s@:/]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * SECURITY_CONTACT: a mailto: or https: address (RFC 9116), or a bare email, which becomes a
- * mailto:. Anything else is said once and the suite's address stands: a typo there must not stop the app.
+ * mailto:. Empty, the install's administrator (ADMIN_EMAIL): reports about an install go to
+ * whoever runs it, never to the suite's authors. Neither: null, and no security.txt is served.
+ * A mistake is said once and the administrator's address stands: a typo there must not stop the app.
  */
-function securityContactOf(value, warnings) {
+function securityContactOf(value, adminEmail, warnings) {
   const given = String(value ?? '').trim();
-  if (!given) return SECURITY_CONTACT;
+  const admin = String(adminEmail ?? '').trim();
+  const fallback = BARE_EMAIL.test(admin) ? `mailto:${admin}` : null;
+  if (!given) return fallback;
   if (/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/i.test(given)) return given;
-  if (/^[^\s@:/]+@[^\s@]+\.[^\s@]+$/.test(given)) return `mailto:${given}`;
-  warnings.push(`SECURITY_CONTACT "${given}" is not a mailto: or https: address: ${SECURITY_CONTACT} is used`);
-  return SECURITY_CONTACT;
+  if (BARE_EMAIL.test(given)) return `mailto:${given}`;
+  warnings.push(`SECURITY_CONTACT "${given}" is not a mailto: or https: address: ${fallback
+    ? 'the administrator’s (ADMIN_EMAIL) is used' : 'no security.txt is served'}`);
+  return fallback;
 }
 
 /**

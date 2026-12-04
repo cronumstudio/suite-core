@@ -8,10 +8,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { createSuite, createApp } from '../app.js';
 
-async function start(t, env = {}) {
+async function start(t, env = {}, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-account-mail-'));
   const lines = [];
   const suite = createSuite({
@@ -20,7 +21,7 @@ async function start(t, env = {}) {
       ADMIN_PASSWORD: 'root-password', ADMIN_EMAIL: 'root@example.com', ...env },
     log: (line) => lines.push(line), exitOnError: false,
   });
-  const app = createApp({ suite, handleSignals: false, log: (line) => lines.push(line) });
+  const app = createApp({ suite, handleSignals: false, log: (line) => lines.push(line), ...options });
   const server = await app.listen();
   t.after(async () => { await app.close(); suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -48,7 +49,7 @@ async function start(t, env = {}) {
 
 test('a forgotten password: a link by mail, one hour, once; the same answer for nobody', async (t) => {
   const { suite, lines, browser, mails } = await start(t);
-  const ada = suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com' });
+  const ada = suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
   const phone = browser();
   await phone('POST', '/api/auth/login', { username: 'ada', password: 'old-password' });
 
@@ -70,7 +71,7 @@ test('a forgotten password: a link by mail, one hour, once; the same answer for 
   assert.equal((await anyone('GET', '/api/auth/me')).data.user.id, ada.id);
   assert.equal((await phone('GET', '/api/auth/me')).data.user, null, 'every other session ends');
   assert.equal((await anyone('POST', '/api/auth/reset', { token: message.token, password: 'another-one-9' })).data.error, 'link_invalid');
-  assert.ok(suite.accounts.byId(ada.id).email_verified_at, 'the email is now known to be theirs');
+  assert.ok(suite.accounts.byId(ada.id).email_verified_at, 'the email is still known to be theirs');
   assert.ok(suite.accounts.verify('ada', 'a-brand-new-one'));
 
   // A newer link replaces the older one; an old one expires.
@@ -93,6 +94,33 @@ test('a forgotten password: a link by mail, one hour, once; the same answer for 
   let status = 200;
   for (let i = 0; i < 6 && status === 200; i++) status = (await anyone('POST', '/api/auth/forgot', { login: `x${i}@example.com` })).status;
   assert.equal(status, 429);
+});
+
+test('a forgotten password: no link to an address that isn’t confirmed, and a session alone can’t change the address', async (t) => {
+  // With preferences the suite serves PATCH /api/me, where the email is changed.
+  const { suite, lines, browser, mails } = await start(t, {}, { prefs: { defaults: { sort: 'updated' } } });
+  const eve = suite.accounts.create({ username: 'eve', password: 'eve-password', email: 'eve@example.com' });
+  const anyone = browser();
+  let mark = lines.length;
+  assert.deepEqual((await anyone('POST', '/api/auth/forgot', { login: 'eve' })).data, { ok: true }, 'the same answer');
+  assert.deepEqual(mails(mark), [], 'not confirmed: no link');
+  suite.accounts.update(eve.id, { emailVerified: true });
+  mark = lines.length;
+  await anyone('POST', '/api/auth/forgot', { login: 'eve' });
+  assert.deepEqual(mails(mark).map((m) => m.to), ['eve@example.com'], 'confirmed: the link');
+
+  // Whoever holds her open session for a moment can't point the address elsewhere and reset.
+  const session = browser();
+  await session('POST', '/api/auth/login', { username: 'eve', password: 'eve-password' });
+  const moved = await session('PATCH', '/api/me', { email: 'someone-else@example.com' });
+  assert.equal(moved.status, 400);
+  assert.equal(moved.data.error, 'field_required');
+  assert.equal(suite.accounts.byId(eve.id).email, 'eve@example.com', 'the address stays');
+  // Changed with her password, the new address gets no link until it is confirmed.
+  assert.equal((await session('PATCH', '/api/me', { email: 'eve@new.example', current_password: 'eve-password' })).status, 200);
+  mark = lines.length;
+  await anyone('POST', '/api/auth/forgot', { login: 'eve' });
+  assert.deepEqual(mails(mark).filter((m) => m.token?.startsWith('pr_')), [], 'a new address, not confirmed yet: no link');
 });
 
 test('confirming an email: the link is for that email only', async (t) => {
@@ -230,4 +258,36 @@ test('a mail server that fails: said at the start, logged with its reason, and a
   const invited = await admin('POST', '/api/admin/invitations', { email: 'hal@example.com' });
   assert.equal(invited.status, 201);
   assert.equal(invited.data.sent, false, 'the invitation exists; its link is passed on by hand');
+});
+
+test('a forgotten password: answered before the mail server is, so how long it takes says nothing', async (t) => {
+  // A mail server that takes the connection and never answers.
+  const held = new Set();
+  const silent = net.createServer((socket) => { held.add(socket); socket.on('close', () => held.delete(socket)); });
+  await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  t.after(() => { for (const socket of held) socket.destroy(); silent.close(); });
+  const { suite, browser } = await start(t, {
+    MAIL_PROVIDER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: String(silent.address().port), MAIL_SECURE: 'none',
+    MAIL_FROM: 'Demo <demo@example.com>',
+  });
+  suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
+  const started = Date.now();
+  assert.deepEqual((await browser()('POST', '/api/auth/forgot', { login: 'ada@example.com' })).data, { ok: true });
+  assert.ok(Date.now() - started < 3000, `answered at once, not after the mail server (${Date.now() - started} ms)`);
+  assert.equal(suite.database.get("SELECT COUNT(*) AS n FROM account_tokens WHERE purpose = 'reset'").n, 1,
+    'the link is on its way all the same');
+  for (const socket of held) socket.destroy();
+});
+
+test('a forgotten password: a log that fails after the mail is sent rejects nothing nobody waits for', async (t) => {
+  const { suite } = await start(t);
+  suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
+  // The log failing once the mail is out (a database closed while the mail server still talked).
+  const record = suite.audit.record.bind(suite.audit);
+  suite.audit.record = (entry) => {
+    if (entry.action === 'account.reset.sent') throw new Error('the database is closed');
+    return record(entry);
+  };
+  const { sent } = await suite.accountMail.requestReset('ada@example.com');
+  await assert.doesNotReject(sent, 'the route never waits for it, so a rejection would go unhandled');
 });

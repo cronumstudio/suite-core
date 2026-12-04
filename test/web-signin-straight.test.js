@@ -1,6 +1,6 @@
 /**
  * Signing in with a provider (WorkOS, OpenID Connect) at its page straight away, without this
- * site's card and its button first (Martin, 5/11: the app's card, then the provider's page of
+ * site's card and its button first (the app's card, then the provider's page of
  * another colour, read as one redirection too many): when it does, and when the card stays.
  *
  *   npm test
@@ -167,7 +167,7 @@ test('straightToProvider: never in a frame nor in the suite\'s app, once a minut
   assert.equal(straightToProvider({ storage: broken, now, framed: false, app: false }), false);
 });
 
-test('back to an account waiting to be deleted, «No, let it go» shows the card, not the provider again (audit sc-auth-5)', () => {
+test('back to an account waiting to be deleted, "No, let it go" shows the card, not the provider again', () => {
   // The straight redirection was over a minute ago: the minute no longer holds it back.
   storage.set('suite.signInStraight', String(Date.now() - 120_000));
   at('/?account_deletion=ticket-1&until=2026-12-01T00:00:00Z');
@@ -181,7 +181,7 @@ test('back to an account waiting to be deleted, «No, let it go» shows the card
   assert.deepEqual(card().links, ['Sign in', 'Create an account']);
 });
 
-test('with the site\'s data blocked, naming sessionStorage throws, and the card stays as before (audit sc-auth-5)', () => {
+test('with the site\'s data blocked, naming sessionStorage throws, and the card stays as before', () => {
   const kept = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
   Object.defineProperty(globalThis, 'sessionStorage', {
     configurable: true, get() { throw new Error('SecurityError: access is denied for this document'); },

@@ -198,7 +198,7 @@ test('a module no longer mounted is not gone, and a link whose module left shows
   assert.throws(() => links.of(bob, 'alpha:item:1'), { code: 'not_found' }, 'not his');
 });
 
-test('whoever only sees something can’t change its links: link, unlink, «together» or add from it (audit of 6/11, sc-feat-2)', (t) => {
+test('whoever only sees something can’t change its links: link, unlink, "together" or add from it', (t) => {
   const database = openDatabase({ path: ':memory:' });
   t.after(() => database.close());
   database.exec('CREATE TABLE users (id INTEGER PRIMARY KEY)');
@@ -260,7 +260,7 @@ test('whoever only sees something can’t change its links: link, unlink, «toge
   assert.equal(links.canLink(bob, 'alpha:item:1'), true);
 });
 
-test('linking a pair linked already says so, and hands that link (audit of 6/11, sc-feat-11)', (t) => {
+test('linking a pair linked already says so, and hands that link', (t) => {
   const { database, links } = setup(t);
   database.run("INSERT INTO alpha_items (id, user_id, text) VALUES (1, 1, 'Plan')");
   database.run("INSERT INTO beta_items (id, user_id, text) VALUES (1, 1, 'Task')");
@@ -273,7 +273,7 @@ test('linking a pair linked already says so, and hands that link (audit of 6/11,
   assert.equal(links.link(ana, 'alpha:item:1', 'beta:item:1').id, made.link.id, 'link() still gives the link alone');
 });
 
-test('a search may leave out where to create: "Link existing…" never shows them (audit of 6/11, sc-feat-15)', (t) => {
+test('a search may leave out where to create: "Link existing…" never shows them', (t) => {
   const { database, links, modules } = setup(t);
   database.run("INSERT INTO beta_items (id, user_id, text) VALUES (1, 1, 'Review')");
   let asked = 0;
@@ -297,7 +297,7 @@ test('likeOf: what was typed, found anywhere, its % _ and \\ as themselves', (t)
   assert.deepEqual(found('k\\s'), ['back\\slash']);
 });
 
-test('a title is kept as whoever made the link sees it: a rename they can no longer see never reaches them (audit of 6/11, sc-feat-16)', (t) => {
+test('a title is kept as whoever made the link sees it: a rename they can no longer see never reaches them', (t) => {
   const { database, links: _ignored, modules } = setup(t);
   const users = new Map([[1, ana], [2, bob]]);
   const links = createLinks({ database, modules: () => modules, userOf: (id) => users.get(Number(id)) || null });

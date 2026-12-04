@@ -221,3 +221,30 @@ test('the brake: per account, per address, tokens only on failure, persisted', (
   now += 16 * 60 * 1000;
   assert.ok(limiter.purge() > 0, 'what left the window is purged');
 });
+
+test('the brake: a good sign-in or code clears its own account, never the address', (t) => {
+  const database = setup(t);
+  const now = Date.parse('2026-01-01T10:00:00Z');
+  const limiter = createRateLimiter({ database, secret: 'k', clock: () => now, trustProxy: false });
+  const here = { headers: {}, socket: { remoteAddress: '198.51.100.20' } };
+
+  // Wrong passwords for many accounts from one address, then a good one for an account of its own.
+  for (let i = 0; i < 59; i++) limiter.loginFailed(here, `someone-${i}`);
+  limiter.loginFailed(here, 'ada');
+  assert.equal(limiter.checkLogin(here, 'zoe').allowed, false, 'sixty failures brake the address');
+  limiter.loginSucceeded(here, 'ada');
+  assert.equal(limiter.checkLogin(here, 'zoe').allowed, false, 'a sign-in of its own does not clear the address');
+  limiter.codeSucceeded(here, 1);
+  assert.equal(limiter.checkLogin(here, 'zoe').allowed, false, 'nor does a good code');
+
+  // What the success clears is that account's own count.
+  const there = { headers: {}, socket: { remoteAddress: '198.51.100.21' } };
+  for (let i = 0; i < 9; i++) limiter.loginFailed(there, 'bob');
+  limiter.loginSucceeded(there, 'bob');
+  for (let i = 0; i < 9; i++) limiter.loginFailed(there, 'bob');
+  assert.equal(limiter.checkLogin(there, 'bob').allowed, true, 'the account starts again after a good sign-in');
+  for (let i = 0; i < 4; i++) limiter.codeFailed(there, 2);
+  limiter.codeSucceeded(there, 2);
+  for (let i = 0; i < 4; i++) limiter.codeFailed(there, 2);
+  assert.equal(limiter.checkCode(there, 2).allowed, true, 'and its codes after a good code');
+});

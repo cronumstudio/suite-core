@@ -8,6 +8,8 @@
  *   table keeps its hash, to find it, and the token encrypted with a key derived from the session
  *   secret, for Settings to show it again: the database file alone gives no one's calendar.
  * · Made again, the old address stops answering at once; turned off, the row goes.
+ * · A new password, a reset and "sign out everywhere" turn it off too (revoke.js, through the host's
+ *   whenRevoked): whoever had the account for a while may have copied it from Settings.
  * · Read-only, and what the calendar page shows: the modules the person uses, with the same
  *   permissions, from FEED_PAST_DAYS ago up to a year (CALENDAR_MAX_DAYS) in all.
  * · Where the host's plans name `calendar.feed` (FEED_FEATURE), only for a plan with it: without
@@ -78,9 +80,10 @@ export function createCalendarFeeds({ database, sign, clock = () => new Date() }
     return of(userId);
   }
 
-  /** Someone's link turned off: whether there was one. */
-  function remove(userId) {
-    return database.run('DELETE FROM host_calendar_feeds WHERE user_id = ?', userId).changes > 0;
+  /** Someone's link turned off (`before`: only one made before that ISO date): whether there was one. */
+  function remove(userId, { before = null } = {}) {
+    return database.run(`DELETE FROM host_calendar_feeds WHERE user_id = ?${before ? ' AND created_at < ?' : ''}`,
+      userId, ...(before ? [before] : [])).changes > 0;
   }
 
   /** Whose link a token is (their id), noting when it was read; null for a token nobody has. */

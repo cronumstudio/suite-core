@@ -2,7 +2,7 @@
  * What a page's start needs of the plan (plan.js), without the rest of it: the way back from the
  * payment provider's checkout (`billingReturn`) and the last day of an offer (`lastDay`, the
  * founder's notice under the header). The kit's frame (shell.js) starts with these, and plan.js,
- * Settings' plan section, comes only with Settings (audit of 6/11, perf-web-4): a module mounted
+ * Settings' plan section, comes only with Settings: a module mounted
  * in Cronum Work evaluated it whole for two functions, and in a window never ran the first.
  * plan.js names all of it as before.
  */
@@ -19,8 +19,8 @@ const RETURN_WAITS = Object.freeze([0, 1500, 3000, 5000, 10000]);
 /**
  * Where the browser keeps the plan from before a checkout, to tell when the new one arrives (plan.js
  * remembers it): one key for the whole origin, since in a host the checkout starts in a module's
- * window (`tasks`) and comes back to the host's shell (`work`), which must read it (audit
- * billing-8). An app on its own has its origin to itself. The key named after the page's app, as
+ * window (`tasks`) and comes back to the host's shell (`work`), which must read it.
+ * An app on its own has its origin to itself. The key named after the page's app, as
  * before, is still read once: a checkout begun before this version.
  */
 export const storageKey = () => 'host.billing';

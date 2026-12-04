@@ -113,7 +113,7 @@ export function banner({ kind = 'info', iconName = null, text, action = null, on
  * The banner of a module without a signal, the same in every module (web-kit.md, rule 18): shown
  * the moment the browser says the signal went (`offline`), not once a request has failed, and
  * looked at again when it says it is back (`online`). Offline it says what is shown is the last
- * thing loaded and how many changes wait on this device, with a discreet «Reintentar» when the
+ * thing loaded and how many changes wait on this device, with a discreet "Try again" when the
  * module gives `retry`; back online, while those changes go, how many are being sent; `sent(n)`
  * says they arrived (a notice) once the module has sent them. Online, only changes that waited
  * without a signal, or were already waiting when it was made (left from before), are said being
@@ -217,7 +217,7 @@ export function offlineBanner({
 }
 
 /**
- * What only the server can show, without a signal, in its place: «Necesita conexión» and that it
+ * What only the server can show, without a signal, in its place: "Needs a connection" and that it
  * shows once the signal is back, the same in every module (a trash, a section of Settings).
  */
 export function offlineNotice({ className = '' } = {}) {
@@ -421,7 +421,7 @@ export function blank({
 
 /* --------------------------------- search --------------------------------- */
 
-/** A letter as a search compares it: no accents, no case ("Á" and "a" are the same). */
+/** A letter as a search compares it: no accents, no case (an accented letter and its plain one are the same). */
 const folded = (char) => char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
@@ -469,7 +469,7 @@ export function highlight(text, query) {
   return out;
 }
 
-/** The kit's title of a search's results, «Resultados», the same in every module's head. */
+/** The kit's title of a search's results, "Results", the same in every module's head. */
 export const searchTitle = () => t('kit.search.results');
 
 /**
@@ -488,10 +488,10 @@ export function searchSection(title, rows, { list = null, count = null } = {}) {
 }
 
 /**
- * What a search found, the same screen in every module (audit of 6/11, ui-dialogos-8): under the
- * head «Resultados» (searchTitle), each kind with its heading and how many (`sections`, from
+ * What a search found, the same screen in every module: under the
+ * head "Results" (searchTitle), each kind with its heading and how many (`sections`, from
  * searchSection or { title, rows, list }), the words found marked in each row (highlight), and
- * when nothing was found the kit's blank with the search's icon: «Sin resultados» and «Nada
+ * when nothing was found the kit's blank with the search's icon: "No results" and «Nada
  * coincide con «x».» (`hint` says something else there: Notes' filters). Each module draws its
  * own rows.
  */
@@ -511,10 +511,10 @@ export function searchBlank(query = '', hint = null) {
 
 /**
  * The bar that adds an item at the foot of a list (Tasks, Projects): a card with a +, the field and
- * «Añadir», the same in both (rule 16 of web-kit.md). The notices rise over it (toast).
+ * "Add", the same in both (rule 16 of web-kit.md). The notices rise over it (toast).
  *
- * - `placeholder`, and `label` for the button (the kit's «Añadir» by default).
- * - `tools`: the module's own buttons, between the field and «Añadir» (Tasks' history, its category).
+ * - `placeholder`, and `label` for the button (the kit's "Add" by default).
+ * - `tools`: the module's own buttons, between the field and "Add" (Tasks' history, its category).
  * - `onAdd(text, input)`: what was typed, trimmed, when there is something; the field is the
  *   module's to empty. Without it, the form's submit is the module's own.
  * - `className`, `id`, `input` (the field's attributes: an id, aria, maxlength…): what the module
@@ -836,7 +836,7 @@ function backLayers(win = globalThis.window) {
 }
 
 /**
- * A layer over the page that the system's Back closes, as its × does (audit of 6/11, work-web-8):
+ * A layer over the page that the system's Back closes, as its × does:
  * Settings, a page's window over Work's desk. On a phone it takes the screen and Back is the
  * gesture for it; with no entry of its own, Android's Back left the app or moved what was under it.
  * While it is open it has an entry in the history (the same address); Back closes it (`onBack()`,
@@ -931,7 +931,7 @@ function writing(dialog) {
  *
  * `keepTyped` (a dialog whose fields wait for a button): once something is written in it, a tap on
  * the backdrop doesn't close it (on a phone it is how one puts the keyboard away, and it threw the
- * three fields of Next's sheet away; audit of 6/11, ux-acciones-5) but only takes the focus off the
+ * three fields of Next's sheet away) but only takes the focus off the
  * field, and Escape asks before throwing it away. Its ×, Cancel and the app's own close are a choice
  * and close as always. A dialog whose fields save themselves as they change passes false.
  * `onDiscard`: told when the person says yes to throwing it away (a draft the module keeps goes too).
@@ -1092,7 +1092,7 @@ export function openDialog({
  * web view ends where the keyboard starts, a tap on it while it is empty focuses it without the
  * phone's slide (keyboard.js focusOnTap) and, on a phone's sheet, the sheet rides on the keyboard
  * (rideKeyboard): left to the layout it climbed in jumps or stayed behind it. Work's Feedback had
- * it alone, in the shell (audit of 6/11, sc-shell-19). Anywhere else the phone does as it does.
+ * it alone, in the shell. Anywhere else the phone does as it does.
  */
 export function formDialog({
   title = '', subtitle = '', header = null, tools = null, bar = null, extra = null,
@@ -1160,7 +1160,7 @@ function typeOnSheet(dialog, field) {
 
 /**
  * How wide a question is (confirmDialog), on a computer: narrower than a form (560 px, kit.css),
- * the same in every module (audit of 6/11). A phone's sheet still takes the whole width.
+ * the same in every module. A phone's sheet still takes the whole width.
  */
 export const QUESTION_WIDTH = '420px';
 
@@ -1191,10 +1191,10 @@ export function confirmDialog(text, {
 }
 
 /**
- * Before deleting what can't come back (it has no trash, or this empties it): «¿Borrar «X»?» as
- * the title, what it takes with it as `text`, and a red Borrar, the same in every module (audit of
- * 6/11; Martin, 9/11). What goes to a trash is deleted at once with an Undo instead (undoToast).
- * `confirm` names the button when Borrar isn't the word ("Vaciar"), `title` the question when there
+ * Before deleting what can't come back (it has no trash, or this empties it): "Delete “X”?" as
+ * the title, what it takes with it as `text`, and a red "Delete", the same in every module.
+ * What goes to a trash is deleted at once with an Undo instead (undoToast).
+ * `confirm` names the button when "Delete" isn't the word ("Empty"), `title` the question when there
  * is no one thing to name. Resolves true or false.
  */
 export function deleteDialog(name, { text = null, detail = null, title = null, confirm = null, parent = null } = {}) {
@@ -1296,7 +1296,7 @@ let openMenuNode = null;
 
 /**
  * The button of the menu an entry was just chosen from, and when: a dialog that entry opens
- * gives the focus back to it once closed (audit of 6/11, ui-dialogos-16), since the entry that had
+ * gives the focus back to it once closed, since the entry that had
  * it went with the menu and the browser would leave it on the page's body. Only for a moment: a
  * dialog opened later, from elsewhere, has nothing to do with that menu.
  */
@@ -1423,7 +1423,7 @@ export function closeMenu() {
 /**
  * «…», the same in every module: the one button of a view's head (shell.js head), which holds
  * all of the view's actions, or a row's. `items` are menu()'s, or a function that returns them,
- * asked each time it opens (what is possible now). `label` names it, «Más opciones» (`kit.more`)
+ * asked each time it opens (what is possible now). `label` names it, "More options" (`kit.more`)
  * unless given. A second press closes the menu; what it sits in (a row that opens, the drawer
  * that closes) doesn't take the press: opening a menu isn't choosing it. → the button.
  */

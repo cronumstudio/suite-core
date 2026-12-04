@@ -113,6 +113,7 @@ async function serve(t, options = {}) {
     if (set) cookie = set.split(';')[0];
     return { status: res.status, data: await res.json().catch(() => null) };
   };
+  call.base = base;
   return { suite, call };
 }
 
@@ -143,10 +144,21 @@ test('PATCH /api/me: checked whole, written once through accounts.update, never 
   assert.equal(suite.accounts.byId(ana.id).display_name, 'Ana');
   assert.equal((await call('PATCH', '/api/me', { theme: 'pink' })).data.error, 'field_invalid');
 
+  // A new email asks for the current password: an open session alone doesn't change where a reset goes.
+  const newEmail = { display_name: ' Ana B ', theme: 'dark', email: 'ana@example.com', prefs: { notices: { due: false }, tz: 'europe/madrid', lang: 'es' } };
+  const unasked = await call('PATCH', '/api/me', newEmail);
+  assert.equal(unasked.status, 400);
+  assert.deepEqual([unasked.data.error, unasked.data.field], ['field_required', 'current_password']);
+  const wrong = await call('PATCH', '/api/me', { ...newEmail, current_password: 'not-hers' });
+  assert.equal(wrong.status, 403);
+  assert.equal(wrong.data.error, 'wrong_password');
+  assert.equal(suite.accounts.byId(ana.id).email, null, 'nothing written');
+  assert.equal(suite.accounts.byId(ana.id).display_name, 'Ana');
+  assert.equal((await call('PATCH', '/api/me', { current_password: 'ana-password' })).data.error, 'use_me_password',
+    'the current password comes only with an email');
+
   heard.length = 0;
-  const changed = await call('PATCH', '/api/me', {
-    display_name: ' Ana B ', theme: 'dark', email: 'ana@example.com', prefs: { notices: { due: false }, tz: 'europe/madrid', lang: 'es' },
-  });
+  const changed = await call('PATCH', '/api/me', { ...newEmail, current_password: 'ana-password' });
   assert.equal(changed.status, 200);
   assert.equal(changed.data.user.display_name, 'Ana B');
   assert.equal(changed.data.user.theme, 'dark');
@@ -159,6 +171,30 @@ test('PATCH /api/me: checked whole, written once through accounts.update, never 
   heard.length = 0;
   assert.equal((await call('PATCH', '/api/me', { prefs: { tz: 'Europe/Madrid' } })).status, 200);
   assert.deepEqual(heard, [], 'what doesn’t change is not written');
+  assert.equal((await call('PATCH', '/api/me', { email: 'ANA@example.com' })).status, 200, 'the same address in other case asks nothing');
+
+  // An address another account confirmed is refused.
+  suite.accounts.create({ username: 'ben', displayName: 'Ben', password: 'ben-password', email: 'ben@example.com', emailVerified: true });
+  const taken = await call('PATCH', '/api/me', { email: 'Ben@example.com', current_password: 'ana-password' });
+  assert.equal(taken.status, 409);
+  assert.equal(taken.data.error, 'email_taken');
+  assert.equal(suite.accounts.byId(ana.id).email, 'ana@example.com');
+  // One another account only typed in is not: it would keep the address from its owner.
+  suite.accounts.create({ username: 'dan', displayName: 'Dan', password: 'dan-password', email: 'dan@example.com' });
+  assert.equal((await call('PATCH', '/api/me', { email: 'dan@example.com', current_password: 'ana-password' })).status, 200);
+  assert.equal((await call('PATCH', '/api/me', { email: 'ana@example.com', current_password: 'ana-password' })).status, 200);
+  assert.equal((await call('PATCH', '/api/me', { email: null })).status, 200, 'taking the email away asks nothing');
+});
+
+test('PATCH /api/me: an account without a password of its own sets its email with its session', async (t) => {
+  const { suite, call } = await serve(t, { prefs: PROJECTS });
+  const cleo = suite.accounts.create({ username: 'cleo', displayName: 'Cleo' });
+  const cookie = `demo_sid=${suite.sessions.open(cleo.id)}`;
+  const res = await fetch(`${call.base}/api/me`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ email: 'cleo@example.com' }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(suite.accounts.byId(cleo.id).email, 'cleo@example.com');
 });
 
 test('an app without prefs keeps its own /api/me, and its own account', async (t) => {

@@ -6,7 +6,7 @@
  */
 import { $, el, clear, append } from './dom.js';
 import { api, errorMessage, SessionExpired } from './api.js';
-import { t, loadLanguage, pickLanguage, formatDateTime, formatDate, listFormat, numberFormat } from './i18n.js';
+import { t, loadLanguage, pickLanguage, formatDateTime, formatDate, listFormat, numberFormat, currentLanguage } from './i18n.js';
 import { toast, field, openDialog, formDialog, confirmDialog, slidingDetails, saveState, QUESTION_WIDTH, revealable, segmented, menu, copyText } from './ui.js';
 import { icon } from './icons.js';
 import { usageGroups, meter, percent, peakWhat, levelOf } from './usage-view.js';
@@ -17,11 +17,12 @@ const root = $('#admin');
 const state = {
   config: null, me: null, catalog: null, organizations: false, invitations: false, data: false, notices: false, affiliates: false, connector: false,
   creatorInvitations: false,
-  affiliateMinimum: null, usersQuery: '',
+  affiliateMinimum: null, usersQuery: '', leftOutOpen: false,
 };
 
 const TABS = [
   ['users', 'admin.tabs.users'],
+  ['metrics', 'admin.tabs.metrics'],
   ['invitations', 'admin.tabs.invitations'],
   ['plans', 'admin.tabs.plans'],
   ['organizations', 'admin.tabs.organizations'],
@@ -163,6 +164,8 @@ async function start() {
   state.creatorInvitations = Boolean(state.config.app?.modules?.creator_invitations);
   // Where accounts come from, and what each origin brought, with modules.origins (origins.js).
   state.origins = Boolean(state.config.app?.modules?.origins);
+  // How much the app is used, with modules.metrics (metrics.js).
+  state.metrics = Boolean(state.config.app?.modules?.metrics);
   // The administrator's connector, with modules.adminMcp (admin-mcp.js).
   state.connector = Boolean(state.config.app?.modules?.adminMcp);
 
@@ -191,12 +194,13 @@ function visibleTabs() {
   return TABS.filter(([id]) => (id !== 'invitations' || state.invitations)
     && (id !== 'organizations' || state.organizations) && (id !== 'plans' || state.catalog) && (id !== 'data' || state.data)
     && (id !== 'notices' || state.notices) && (id !== 'affiliates' || state.affiliates) && (id !== 'origins' || state.origins)
-    && (id !== 'connector' || state.connector));
+    && (id !== 'connector' || state.connector) && (id !== 'metrics' || state.metrics));
 }
 
 const VIEWS = {
   users: renderUsers, invitations: renderInvitations, plans: renderPlans, organizations: renderOrganizations,
   data: renderData, notices: renderNotices, affiliates: renderAffiliates, origins: renderOrigins, connector: renderConnector, audit: renderAudit,
+  metrics: renderMetrics,
 };
 
 let showing = 0;
@@ -353,6 +357,8 @@ async function newUserDialog() {
   const planMore = el('div', { class: 'kit-grid', hidden: true },
     field(t('admin.users.planUntil'), until), field(t('admin.users.planNote'), note));
   plan?.addEventListener('change', () => { planMore.hidden = !plan.value; });
+  // Out of /admin › Usage from the start (metrics.js): a store's reviewer, a tester, someone of the house.
+  const ignore = state.metrics ? el('input', { type: 'checkbox' }) : null;
 
   const lead = local() ? t('admin.users.newLeadLocal') : atProvider ? t('admin.users.newLeadWorkos', { provider }) : null;
   formDialog({
@@ -368,6 +374,7 @@ async function newUserDialog() {
           local() ? t('admin.users.passwordHint') : t('admin.users.passwordHintWorkos', { provider })) : null),
       plan ? el('div', { class: 'kit-grid' }, field(t('admin.users.planName'), plan)) : null,
       plan ? planMore : null,
+      ignore ? el('label', { class: 'kit-check' }, ignore, el('span', { text: t('admin.metrics.ignoreThis') })) : null,
     ],
     actions: [
       { label: t('admin.cancel') },
@@ -395,7 +402,10 @@ async function newUserDialog() {
       try {
         const user = await send();
         if (!user) return false;
-        toast(local() ? t('admin.users.createdAs', { username: user.username }) : t('admin.users.created'));
+        // Made, and then left out: if that fails, the account is there all the same, and its dialog can do it.
+        const out = ignore?.checked ? await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored: true }).then(() => true, () => false) : true;
+        toast(!out ? t('admin.metrics.ignoreFailed')
+          : local() ? t('admin.users.createdAs', { username: user.username }) : t('admin.users.created'));
         show();
         return true;
       } catch (err) {
@@ -446,7 +456,8 @@ function userDialog(user) {
 
   // Who they are.
   const name = el('input', { value: user.display_name, maxlength: '80' });
-  const email = el('input', { type: 'email', value: user.email || '' });
+  // One's own address is changed in Settings, which asks for the current password (use_me_email).
+  const email = el('input', { type: 'email', value: user.email || '', disabled: self });
   const role = el('select', { disabled: self }, ['user', 'admin'].map((r) => el('option', { value: r, text: t(`admin.roles.${r}`) })));
   role.value = user.role;
   const disabled = el('input', { type: 'checkbox', checked: user.disabled, disabled: self });
@@ -460,10 +471,15 @@ function userDialog(user) {
       field(t('fields.display_name'), name),
       field(t('fields.email'), email, user.email && !user.email_verified ? t('admin.users.unconfirmed') : null),
       field(t('fields.role'), role)),
+    // When they accepted the install's terms and which version (terms.js), once they have.
+    user.terms_accepted_at ? el('p', { class: 'kit-hint', 'data-terms': '', text: user.terms_version
+      ? t('admin.users.termsAccepted', { date: formatDateTime(user.terms_accepted_at), version: user.terms_version })
+      : t('admin.users.termsAcceptedNoVersion', { date: formatDateTime(user.terms_accepted_at) }) }) : null,
     local() ? el('label', { class: 'kit-check' }, verified, el('span', { text: t('admin.users.emailVerified') })) : null,
     local() && state.config.mail === false ? el('p', { class: 'kit-hint', text: t('admin.users.confirmByHand') }) : null,
     el('label', { class: 'kit-check' }, disabled, el('span', { text: t('admin.users.disabled') })),
     self ? el('p', { class: 'kit-hint', text: t('admin.users.notOnYourself') }) : null,
+    self ? el('p', { class: 'kit-hint', text: t('admin.users.ownSignIn') }) : null,
     el('div', { class: 'kit-row' },
       ...saveButton({
         label: t('admin.save'),
@@ -477,19 +493,32 @@ function userDialog(user) {
             disabled.checked && !user.disabled ? t('admin.users.disableConfirm', { name: user.display_name }) : null,
           ].filter(Boolean);
           if (asks.length && !(await confirmDialog(asks.join(' '), { confirm: t('admin.save'), danger: disabled.checked && !user.disabled }))) return false;
-          Object.assign(user, await api.patch(`/api/admin/users/${user.id}`, {
+          const body = {
             display_name: name.value.trim(), email: email.value.trim() || null,
             ...(local() ? { email_verified: verified.checked && Boolean(email.value.trim()) } : {}),
             ...(self ? {} : { role: role.value, disabled: disabled.checked }),
-          }));
+          };
+          let saved;
+          try {
+            saved = await api.patch(`/api/admin/users/${user.id}`, body);
+          } catch (err) {
+            // A new administrator, or another one's new email, asks for the admin's own password where
+            // a shared login is this install's (`admin_confirm_required`, at most every 10 minutes);
+            // confirmed, the same again.
+            if (err?.code === 'reauth_required') { reauthFailed(err); return false; }
+            if (err?.code !== 'admin_confirm_required') throw err;
+            if (!(await confirmYourself(err.data?.reauth))) return false;
+            saved = await api.patch(`/api/admin/users/${user.id}`, body);
+          }
+          Object.assign(user, saved);
           nowOf(profile, [user.email, t(`admin.roles.${user.role}`)].filter(Boolean).join(' · '));
           refresh();
         },
       })));
 
-  // A new password (local accounts): their other sessions end.
+  // A new password (local accounts): their other sessions end. One's own is set in Settings (use_me_password).
   const password = el('input', { type: 'password', autocomplete: 'new-password' });
-  const passwordSection = local() ? fold({ title: t('admin.users.password') },
+  const passwordSection = local() && !self ? fold({ title: t('admin.users.password') },
     el('p', { class: 'kit-hint', text: t('admin.users.passwordLead') }),
     el('div', { class: 'kit-row kit-row--end' },
       field(t('fields.password'), revealable(password)),
@@ -613,6 +642,9 @@ function userDialog(user) {
   const usageNow = el('small', { class: 'kit-fold__now', text: t('admin.usage.loading') });
   const usageBox = el('div', { class: 'kit-contents' });
   const usage = fold({ title: t('admin.usage.title'), now: usageNow }, usageBox);
+  // Whether they count in /admin › Usage (metrics.js), with modules.metrics.
+  const countsBox = state.metrics ? el('div', { class: 'kit-contents' }) : null;
+  const counts = countsBox ? fold({ title: t('admin.metrics.foldTitle'), now: '…' }, countsBox) : null;
 
   // Where they came from and what they paid: an app's that keeps origins only (origins.js).
   const originNow = el('small', { class: 'kit-fold__now', text: t('admin.usage.loading') });
@@ -681,7 +713,7 @@ function userDialog(user) {
   const { close: closeDialog, dialog: node } = openDialog({
     title: `${user.display_name} (@${user.username})`,
     wide: true,
-    content: [el('div', { class: 'kit-folds' }, profile, planSection, payments, devicesFold, usage, origin, grants, passwordSection, signInBox), endSection],
+    content: [el('div', { class: 'kit-folds' }, profile, planSection, payments, devicesFold, usage, counts, origin, grants, passwordSection, signInBox), endSection],
     actions: [{ label: t('admin.close') }],
   });
   const dialog = { close: closeDialog, node };
@@ -690,6 +722,7 @@ function userDialog(user) {
   if (devicesFold) paintDevices(devicesBox, user, devicesNow).catch(fail);
   if (grants) paintGrants(grantsBox, user, grantsNow).catch(fail);
   paintUsage(usageBox, user, usageNow).catch(() => usage.remove());
+  if (counts) paintCounts(countsBox, counts, user).catch(() => counts.remove());
   paintOrigin(originBox, user, originNow).catch(() => origin.remove());
   if (signInBox) paintSignIn().catch(fail);
 }
@@ -782,6 +815,36 @@ async function identityChoice(user) {
 function methodName(method) {
   const names = { google: 'Google', apple: 'Apple', microsoft: 'Microsoft', github: 'GitHub' };
   return names[method] || t(`admin.users.method.${method}`);
+}
+
+/**
+ * Whether an account counts in /admin › Usage (metrics.js): a box to leave it out or take it back
+ * in, saved as it is ticked. Administrators and the install's test accounts are always out, and
+ * the fold says so; the box is for the rest (the admin's own, a store's reviewer…).
+ */
+async function paintCounts(box, details, user) {
+  const { accounts } = await api.get('/api/admin/metrics/ignored');
+  let why = accounts.find((a) => a.id === user.id)?.why ?? [];
+  const nowText = () => (why.length ? t('admin.metrics.outNow') : t('admin.metrics.inNow'));
+  const check = el('input', { type: 'checkbox', checked: why.includes('chosen') });
+  check.addEventListener('change', async () => {
+    check.disabled = true;
+    try {
+      ({ why } = await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored: check.checked }));
+      toast(t(check.checked ? 'admin.metrics.ignoredOne' : 'admin.metrics.countedOne', { name: user.display_name }));
+      nowOf(details, nowText());
+    } catch (err) {
+      check.checked = !check.checked;
+      fail(err);
+    } finally {
+      check.disabled = false;
+    }
+  });
+  const always = why.filter((w) => w !== 'chosen').map((w) => t(`admin.metrics.why.${w}Always`));
+  append(clear(box),
+    el('label', { class: 'kit-check' }, check, el('span', { text: t('admin.metrics.ignoreThis') })),
+    always.length ? el('p', { class: 'kit-hint', text: always.join(' ') }) : null);
+  nowOf(details, nowText());
 }
 
 /**
@@ -1911,7 +1974,7 @@ async function renderAudit(main) {
 
 /** Cents as money, in the panel's language. */
 const money = (cents, currency) => numberFormat({ style: 'currency', currency: currency || 'EUR' }).format((Number(cents) || 0) / 100);
-/** What a code takes off: `3,90 € off the first payment`, `20 % off the first year`. */
+/** What a code takes off: `a fixed amount off the first payment`, `a percentage off the first year`. */
 const offerText = (offer) => (offer?.type === 'flat'
   ? t('affiliates.offer.flat', { amount: money(offer.amount, offer.currency) })
   : t('affiliates.offer.percent', { percent: offer?.percent ?? 0 }));
@@ -2197,6 +2260,145 @@ function invitationDialog(view, defaults) {
 
 /** How many weeks back the figures can go. */
 const ORIGIN_SPANS = [4, 8, 12, 26];
+
+/* ---------------------------------- usage ---------------------------------- */
+
+/**
+ * How much the app is used (metrics.js `report`): the accounts by week, every module in one table,
+ * then each module in a fold with its weeks and its own figures and tables. Newest week first.
+ * Opens and minutes only from the day the page began to tell them; the rest as far back as kept.
+ */
+async function renderMetrics(main) {
+  const asked = Number(hashQuery().get('weeks'));
+  const weeks = ORIGIN_SPANS.includes(asked) ? asked : 8;
+  const [view, { accounts: leftOut }, { users }] = await Promise.all([
+    api.get(`/api/admin/metrics?weeks=${weeks}&lang=${encodeURIComponent(currentLanguage() || 'en')}`),
+    api.get('/api/admin/metrics/ignored'),
+    api.get('/api/admin/users'),
+  ]);
+  const span = segmented(ORIGIN_SPANS.map((n) => ({ value: String(n), label: t('admin.origins.weeks', { n }) })), String(weeks),
+    (value) => { window.location.hash = `#/metrics?weeks=${value}`; });
+  span.setAttribute('aria-label', t('admin.origins.span'));
+  const number = (n) => (n == null ? '—' : typeof n === 'number' ? numberFormat().format(n) : String(n));
+  const lang = document.documentElement.lang || undefined;
+  const weekText = (monday) => new Date(`${monday}T12:00:00Z`).toLocaleDateString(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const sinceText = view.since
+    ? t('admin.metrics.since', { date: new Date(`${view.since}T12:00:00Z`).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) })
+    : t('admin.metrics.sinceNone');
+  const newest = (rows) => [...rows].reverse();
+  const last = (rows) => rows.at(-1);
+  const sum = (rows, key) => rows.reduce((a, r) => a + (r[key] || 0), 0);
+  const moduleName = (m) => (m.page ? t(`admin.metrics.page.${m.mount}`) : m.name || m.mount);
+  const withPeople = (n, people) => (n ? `${number(n)} (${t('admin.metrics.people', { n: people })})` : '0');
+
+  const now = last(view.accounts.weeks);
+  const accounts = el('section', { class: 'kit-stack' },
+    el('h3', { text: t('admin.metrics.accounts') }),
+    el('div', { class: 'kit-facts' },
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.total') }), el('strong', { text: number(view.accounts.total) })),
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.activeThisWeek') }), el('strong', { text: number(now.active) })),
+      el('div', { class: 'kit-fact' }, el('span', { text: t('admin.metrics.madeThisWeek') }), el('strong', { text: number(now.made) }))),
+    table([t('admin.metrics.week'), t('admin.metrics.made'), t('admin.metrics.active'), t('admin.metrics.web'), t('admin.metrics.app'),
+      t('admin.metrics.assistants'), t('admin.metrics.signins')],
+    newest(view.accounts.weeks).map((w) => el('tr', {},
+      el('td', { text: weekText(w.week) }),
+      ...['made', 'active', 'web', 'app', 'mcp', 'signins'].map((key) => el('td', { text: number(w[key]) }))))));
+
+  // Every module in one table: who used it this week and the week before, and the span's totals.
+  // The host's own pages (the day's, the calendar) only once the page has told of them.
+  const shown = view.modules.filter((m) => !m.page || m.weeks.some((w) => w.opens || w.minutes));
+  const summary = el('section', { class: 'kit-stack' },
+    el('h3', { text: t('admin.metrics.modules') }),
+    table([t('admin.metrics.module'), t('admin.metrics.activeThisWeek'), t('admin.metrics.activeLastWeek'), t('admin.metrics.opens'),
+      t('admin.metrics.minutes'), t('admin.metrics.calls'), t('admin.metrics.madeThings')],
+    shown.map((m) => el('tr', {},
+      el('td', {}, el('strong', { text: moduleName(m) })),
+      el('td', { text: number(last(m.weeks).active) }),
+      el('td', { text: number(m.weeks.at(-2)?.active ?? null) }),
+      el('td', { text: number(sum(m.weeks, 'opens')) }),
+      el('td', { text: number(sum(m.weeks, 'minutes')) }),
+      el('td', { text: number(sum(m.weeks, 'calls')) }),
+      el('td', { text: m.made_label ? `${number(sum(m.weeks, 'made'))} · ${m.made_label}` : '—' })))));
+
+  const sectionOf = (m) => {
+    const figures = m.figures.length ? el('div', { class: 'kit-facts' }, m.figures.map((f) => el('div', { class: 'kit-fact' },
+      el('span', { text: f.hint ? `${f.label} (${f.hint})` : f.label }), el('strong', { text: number(f.value) })))) : null;
+    const tables = m.tables.map((tb) => el('div', { class: 'kit-stack' },
+      el('h4', { text: tb.title }),
+      tb.hint ? el('p', { class: 'kit-hint', text: tb.hint }) : null,
+      table(tb.columns, tb.rows.map((row) => el('tr', {}, row.map((cell) => el('td', { text: number(cell) })))))));
+    const byWeek = table([t('admin.metrics.week'), t('admin.metrics.active'), t('admin.metrics.opened'), t('admin.metrics.opens'),
+      t('admin.metrics.minutes'), t('admin.metrics.calls'), m.made_label || t('admin.metrics.madeThings')],
+    newest(m.weeks).map((w) => el('tr', {},
+      el('td', { text: weekText(w.week) }),
+      el('td', { text: number(w.active) }),
+      el('td', { text: number(w.people) }),
+      el('td', { text: number(w.opens) }),
+      el('td', { text: number(w.minutes) }),
+      el('td', { text: withPeople(w.calls, w.callers) }),
+      el('td', { text: m.made_label ? withPeople(w.made, w.makers) : '—' }))));
+    return slidingDetails(el('details', { class: 'kit-fold' },
+      el('summary', {}, el('span', { text: moduleName(m) }),
+        el('small', { class: 'kit-fold__now', text: t('admin.metrics.activeNow', { n: last(m.weeks).active }) }),
+        icon('chevron-down', { className: 'kit-fold__chevron' })),
+      el('div', { class: 'kit-fold__body kit-stack' },
+        m.failed ? el('p', { class: 'kit-hint', text: t('admin.metrics.failed') }) : null,
+        figures, byWeek, ...tables)));
+  };
+
+  // Who is left out and why; one more by its email or @username, or one taken back in. The figures anew after either.
+  const setCounts = async (user, ignored) => {
+    try {
+      await api.put(`/api/admin/metrics/ignored/${user.id}`, { ignored });
+      toast(t(ignored ? 'admin.metrics.ignoredOne' : 'admin.metrics.countedOne', { name: user.display_name }));
+      // Drawn anew with the fold still open, where the change was made.
+      state.leftOutOpen = true;
+      show();
+    } catch (err) { fail(err); }
+  };
+  const who = el('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', list: 'admin-metrics-accounts' });
+  const choices = el('datalist', { id: 'admin-metrics-accounts' },
+    users.filter((u) => !leftOut.some((o) => o.id === u.id && o.why.includes('chosen')))
+      .map((u) => el('option', { value: u.email || `@${u.username}`, label: u.display_name })));
+  const addOne = (ev) => {
+    ev.preventDefault();
+    const typed = who.value.trim().toLowerCase();
+    if (!typed) return;
+    const user = users.find((u) => (u.email || '').toLowerCase() === typed || `@${u.username}`.toLowerCase() === typed || u.username.toLowerCase() === typed);
+    if (!user) { toast(t('admin.metrics.noSuchAccount', { query: who.value.trim() })); return; }
+    setCounts(user, true);
+  };
+  const outFold = slidingDetails(el('details', { class: 'kit-fold', open: Boolean(state.leftOutOpen) },
+    el('summary', {}, el('span', { text: t('admin.metrics.leftOut') }),
+      el('small', { class: 'kit-fold__now', text: t('admin.metrics.excludedShort', { n: leftOut.length }) }),
+      icon('chevron-down', { className: 'kit-fold__chevron' })),
+    el('div', { class: 'kit-fold__body kit-stack' },
+      el('p', { class: 'kit-hint', text: t('admin.metrics.leftOutLead') }),
+      el('form', { class: 'kit-row kit-row--end', onSubmit: addOne },
+        field(t('admin.metrics.addLabel'), who), choices,
+        el('button', { type: 'submit', class: 'kit-btn', text: t('admin.metrics.add') })),
+      leftOut.length ? table([t('admin.metrics.account'), t('fields.email'), t('admin.metrics.reason'), ''],
+        leftOut.map((u) => el('tr', {},
+          el('td', {}, el('strong', { text: u.display_name }), el('small', { text: `@${u.username}` })),
+          el('td', { text: u.email || '—' }),
+          el('td', { text: listFormat({ type: 'conjunction' }).format(u.why.map((w) => t(`admin.metrics.why.${w}`))) }),
+          el('td', {}, u.why.includes('chosen') ? el('button', {
+            type: 'button', class: 'kit-btn kit-btn--small', text: t('admin.metrics.countAgain'),
+            onClick: () => setCounts(u, false),
+          }) : null)))) : null)));
+
+  append(main,
+    el('h2', { text: t('admin.metrics.title') }),
+    el('p', { class: 'kit-lead', text: t('admin.metrics.lead') }),
+    el('p', { class: 'kit-hint', text: `${sinceText} ${t('admin.metrics.excluded', { n: view.excluded })}` }),
+    el('div', { class: 'kit-toolbar' }, span),
+    accounts,
+    summary,
+    el('section', { class: 'kit-stack' }, el('h3', { text: t('admin.metrics.byModule') }), shown.map(sectionOf)),
+    view.host ? el('p', { class: 'kit-hint', text: t('admin.metrics.hostCalls', { n: sum(view.host.weeks, 'calls') }) }) : null,
+    el('section', { class: 'kit-stack' }, outFold),
+  );
+}
 
 /**
  * Where accounts come from and what each origin brought (origins.js `report`): a table per week,

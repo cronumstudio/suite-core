@@ -98,7 +98,7 @@ export async function workerRegistration() {
 /**
  * Where a host's module installed as an app of its own says so to the host's one worker, which
  * reads it (sw-core.js SUITE_ALONE) and opens a notice of this module tapped with no window open
- * in it, rather than in the host's page, outside this app (pwa-7). Renewed at every start of it.
+ * in it, rather than in the host's page, outside this app. Renewed at every start of it.
  */
 const ALONE = '/.suite-alone';
 

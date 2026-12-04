@@ -21,6 +21,9 @@ import { USERNAME } from './accounts.js';
 
 /** The shortest password a login at an identity provider takes (WorkOS's, workos-security.js). */
 const PROVIDER_PASSWORD_MIN = 8;
+/** What the log says an admin changed of an account, and of a group: names the routes know, never a request's own keys. */
+const ADMIN_USER_FIELDS = ['display_name', 'email', 'email_verified', 'role', 'locale', 'disabled'];
+const ORG_FIELDS = ['name', 'settings', 'branding'];
 const idOf = (value, field = 'id') => int(value, { field, min: 1 });
 const countOrNull = (value, field) => (value == null ? null : int(value, { field, min: 0 }));
 /** A moment of a query as the log writes them (ISO, in UTC), or null; 400 for what isn't one. */
@@ -52,7 +55,7 @@ function confirmPassword(limiter, ctx, user, password) {
  * with a password here gives it again, with the code of its second step if it
  * has one. An account whose password is the identity provider's gives that one
  * (`providerPassword(ctx, user, password)`, WorkOS: workos-security.js
- * confirmIdentity, audit authz-9), where an open session alone erased everything.
+ * confirmIdentity), where an open session alone erased everything.
  * One that signs in elsewhere still (Google, a company's sign-in) has only its
  * open session: the days an account waits before it goes are its way back.
  * → (ctx, user, body) => a promise (awaited by whoever asks), or an error.
@@ -101,7 +104,7 @@ async function otherAppsOf(idp, userId) {
 
 export function registerAuthApi(router, {
   accounts, sessions, limiter, audit = null, idp = null, serializeUser, signup = 'admin', app = null,
-  mail = true, passwordMin = null, twoFactor = null, deletion = null, database = null,
+  mail = true, passwordMin = null, twoFactor = null, deletion = null, database = null, about = null, terms = null,
 }) {
   /** Before signing in: the sign-in screen has to know what to show. */
   router.get('/api/auth/config', (ctx) => {
@@ -116,12 +119,18 @@ export function registerAuthApi(router, {
     // for the suite's own pages (the admin panel).
     // `deletion_days`: how long an account someone deletes waits before it goes; `deletion_identity`,
     // that its login is shared with other apps and goes with it only as the person decides.
+    // `about`: the code that runs, its licence and whoever runs it, for Settings › About (about.js);
+    // `signup_url`: where a public page invites whoever opens it to start their own, or null.
+    // `terms`: the install's terms and privacy policy, which a new account accepts (terms.js), with
+    // their version; absent when the install links neither.
     sendJson(ctx.res, 200, {
       provider: idp?.id ?? 'local', name: idp?.name ?? null, signup: idp ? null : signup,
       mail: Boolean(mail), password_min: idp && idp.id !== 'workos' ? null : passwordMin, two_factor: !idp && Boolean(twoFactor),
       ...(deletion ? { deletion_days: deletion.days } : {}),
       ...(deletion?.choosing ? { deletion_identity: true } : {}),
       ...(app ? { app } : {}),
+      ...(about ? { about: about.answer, signup_url: about.signupUrl } : {}),
+      ...(terms?.on ? { terms: terms.links() } : {}),
     });
   });
 
@@ -200,7 +209,7 @@ export function registerAuthApi(router, {
       for (const endpoint of endpoints.slice(0, 10)) {
         database.run('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?', ctx.user.id, endpoint);
       }
-      // And those turned on in this session, also where the page couldn't say where they come (pwa-2).
+      // And those turned on in this session, also where the page couldn't say where they come.
       const key = sessions.keyFor?.(ctx.sessionToken);
       if (key && database.columnsOf?.('push_subscriptions').includes('session_key')) {
         database.run('DELETE FROM push_subscriptions WHERE user_id = ? AND session_key = ?', ctx.user.id, key);
@@ -212,7 +221,7 @@ export function registerAuthApi(router, {
     // the provider asks who it is, rather than letting in whoever it still has signed in.
     if (ctx.user) sessions.markSignedOut?.(ctx.res);
     if (ctx.user) audit?.record({ action: 'auth.logout', actor: ctx.user, req: ctx.req });
-    // Out of the shared login too (Martin, 25/11: signing out of Work signs out of every Cronum
+    // Out of the shared login too (signing out of Work signs out of every Cronum
     // product): a provider that can end the session from here does, whatever page asked and
     // whether or not it goes to the provider's page after (an invitation's, a phone's connect page).
     // One that can't (OIDC) gives its sign-out address, as before.
@@ -265,7 +274,7 @@ export function registerPushApi(router, { push, texts, appName, sessionKeyOf = (
       auth: body.auth ?? body.keys?.auth,
       label: body.label ?? null,
       lang: body.lang ?? null,
-      // The session it is turned on in: closed, the notices go with it (pwa-2).
+      // The session it is turned on in: closed, the notices go with it.
       sessionKey: sessionKeyOf(ctx),
     });
     // Whose device it now is: the page remembers that this person turned notices on here (settings.js).
@@ -335,7 +344,7 @@ export function registerPushApi(router, { push, texts, appName, sessionKeyOf = (
  * /?signup=…), which posts the token here.
  */
 export function registerAccountMailApi(router, {
-  accountMail, sessions, serializeUser, accounts = null, admin = true, twoFactor = null,
+  accountMail, sessions, serializeUser, accounts = null, admin = true, twoFactor = null, terms = null,
 }) {
   /** Opens a session for someone who just came in through a link: a sign-in, for the admin panel. */
   const signIn = (ctx, user) => {
@@ -389,6 +398,8 @@ export function registerAccountMailApi(router, {
       token: body.token ?? null, username: body.username, displayName: body.display_name ?? null,
       email: body.email ?? null, password: body.password, locale: body.locale ?? null,
     }, { req: ctx.req });
+    // The box of the terms ticked in the form (terms.js): accepted with the account, not asked again.
+    if (body.accept_terms === true) terms?.accept(user.id, { req: ctx.req });
     sendJson(ctx.res, 201, { user: serializeUser(signIn(ctx, user)) });
   });
 
@@ -501,7 +512,7 @@ export function registerProfileApi(router, {
       const atProvider = sessions.idpSessionsOf?.(user.id, { key: ctx.params.key }) || [];
       const device = devices ? sessions.deviceOfKey?.(user.id, ctx.params.key) ?? null : null;
       if (!sessions.revoke(user.id, ctx.params.key)) throw notFound('session_not_found');
-      // Its notices too: they carry task titles and list names to that device's locked screen (pwa-2).
+      // Its notices too: they carry task titles and list names to that device's locked screen.
       push?.forgetSession(user.id, ctx.params.key);
       if (device != null && devices.revoke(user.id, device)) {
         record(ctx, 'device.revoke', 'device', device, { by: 'owner' });
@@ -647,7 +658,7 @@ export function registerProfileApi(router, {
     router.post('/api/me/two-factor/enable', answeredOnce(async (ctx) => {
       const user = requireUser(ctx);
       const body = await readJson(ctx.req);
-      const codes = twoFactor.enable(user.id, body.code);
+      const codes = twoFactor.enable(user.id, body.code, { req: ctx.req });
       record(ctx, 'auth.two_factor.enable', 'user', user.id);
       sendJson(ctx.res, 200, { ...twoFactor.status(user.id), recovery_codes: codes });
     }));
@@ -692,6 +703,11 @@ export function registerProfileApi(router, {
  * the sign-in brake and leaves a mark in the audit): sent here it is refused
  * with `use_me_password`, before anything is written.
  *
+ * A new email asks for the current password (`current_password`, with the
+ * sign-in brake) when the account has one: the address is where a forgotten
+ * password's link goes, so an open session alone must not be able to change it.
+ * An address another account has is refused (`email_taken`).
+ *
  * Registered by createApp only for an app that gives `prefs`: an app without
  * them keeps its own routes, as before.
  *
@@ -701,8 +717,9 @@ export function registerProfileApi(router, {
  * @param {object} deps.prefs            definePrefs() of the app's hook
  * @param {boolean} [deps.localEmail]    whether the email is kept here (not the provider's)
  * @param {object} [deps.accountMail]    to send the link that confirms a new email
+ * @param {object} [deps.limiter]        from createRateLimiter(): the brake on the current password
  */
-export function registerMeApi(router, { accounts, serializeUser, prefs, localEmail = true, accountMail = null }) {
+export function registerMeApi(router, { accounts, serializeUser, prefs, localEmail = true, accountMail = null, limiter = null }) {
 
   router.get('/api/me', (ctx) => {
     sendJson(ctx.res, 200, { user: serializeUser(requireUser(ctx), { req: ctx.req }) });
@@ -711,7 +728,10 @@ export function registerMeApi(router, { accounts, serializeUser, prefs, localEma
   router.patch('/api/me', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx.req);
-    if (body.password !== undefined || body.current_password !== undefined) throw badRequest('use_me_password');
+    // The current password only comes with a new email; a new password has its own route.
+    if (body.password !== undefined || (body.current_password !== undefined && body.email === undefined)) {
+      throw badRequest('use_me_password');
+    }
 
     const fields = {};
     if (body.display_name !== undefined) fields.displayName = str(body.display_name, { field: 'display_name', max: 80, min: 1 });
@@ -722,6 +742,13 @@ export function registerMeApi(router, { accounts, serializeUser, prefs, localEma
       // With WorkOS or OIDC the address is the provider's.
       if (!localEmail) throw badRequest('email_managed_elsewhere');
       fields.email = body.email || null;
+      const next = accounts.checkEmail(fields.email);
+      if (next && next !== (user.email ?? null) && hasPassword(user)) {
+        if (body.current_password == null || body.current_password === '') {
+          throw badRequest('field_required', { field: 'current_password' });
+        }
+        confirmPassword(limiter, ctx, user, body.current_password);
+      }
     }
     const updated = Object.keys(fields).length ? accounts.update(user.id, fields) : accounts.byId(user.id);
 
@@ -801,7 +828,7 @@ export function registerAdminApi(router, {
   };
   /**
    * withPlan() of every account, in a few queries for all of them (their logins elsewhere, their
-   * groups, their grants) instead of four or more for each one (audit of 6/11, perf-srv-9).
+   * groups, their grants) instead of four or more for each one.
    */
   const withPlans = (users) => {
     const ids = users.map((user) => user.id);
@@ -894,6 +921,10 @@ export function registerAdminApi(router, {
       if (body.ends_at != null && !Number.isFinite(Date.parse(body.ends_at))) throw badRequest('field_invalid', { field: 'ends_at' });
     }
     const note = noteOf(body.note);
+    // A new administrator, where the admin is asked again for what changes a shared login: the
+    // admin's own password (and code) too, or a stolen cookie would make an admin of its own and
+    // pass every such question as them (workos-security.js confirmAdmin).
+    if (role === 'admin' && confirmAdmin && !atProvider) await confirmAdmin(ctx, body, { recent: true });
 
     let subject = null;
     if (atProvider) {
@@ -933,9 +964,22 @@ export function registerAdminApi(router, {
     if (id === ctx.user.id && (body.disabled === true || (body.role && body.role !== 'admin'))) {
       throw badRequest('not_on_yourself');
     }
+    // One's own password and address are changed in Settings, which asks for the current password:
+    // here an open session alone would be enough to take the account over.
+    if (id === ctx.user.id) {
+      if (body.password !== undefined) throw badRequest('use_me_password');
+      if (body.email !== undefined && accounts.checkEmail(body.email) !== (ctx.user.email ?? null)) throw badRequest('use_me_email');
+    }
     if (body.email_verified !== undefined && typeof body.email_verified !== 'boolean') {
       throw badRequest('field_invalid', { field: 'email_verified' });
     }
+    // Making someone an administrator asks the admin again, where it asks for a shared login (POST).
+    // So does a new address for another administrator: a provider's sign-in with it may be linked
+    // to that account (accounts.unlinkedByEmail) and hand it over with its role.
+    const target = accounts.byId(id);
+    const newEmail = body.email !== undefined && accounts.checkEmail(body.email) !== (target?.email ?? null);
+    const makesAdmin = body.role === 'admin' && target?.role !== 'admin';
+    if (confirmAdmin && (makesAdmin || (newEmail && target?.role === 'admin'))) await confirmAdmin(ctx, body, { recent: true });
     const user = accounts.update(id, {
       displayName: body.display_name, email: body.email, role: body.role, locale: body.locale, disabled: body.disabled,
       emailVerified: body.email_verified,
@@ -946,7 +990,7 @@ export function registerAdminApi(router, {
       accounts.setPassword(id, body.password, { exceptToken: id === ctx.user.id ? ctx.sessionToken : null });
     }
     record(ctx, 'admin.user.update', 'user', id, {
-      fields: Object.keys(body).filter((k) => k !== 'password'), password: body.password !== undefined,
+      fields: ADMIN_USER_FIELDS.filter((key) => body[key] !== undefined), password: body.password !== undefined,
     });
     sendJson(ctx.res, 200, withPlan(accounts.byId(user.id)));
   });
@@ -1208,7 +1252,8 @@ export function registerOrganizationsApi(router, { organizations, audit = null, 
     organizations.requireRole(id, user.id, 'admin');
     const body = await readJson(ctx.req);
     const organization = organizations.update(id, { name: body.name, settings: body.settings, branding: body.branding });
-    record(ctx, 'org.update', id, 'organization', id, { fields: Object.keys(body) });
+    // The fields it can change, by their names: never the request's own keys, which anyone writes.
+    record(ctx, 'org.update', id, 'organization', id, { fields: ORG_FIELDS.filter((key) => body[key] !== undefined) });
     sendJson(ctx.res, 200, organization);
   });
 

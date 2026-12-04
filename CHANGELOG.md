@@ -3,11 +3,271 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.357.0 — 2026-12-04
+
+- **An email nobody confirmed stays unconfirmed** (`accounts.js` usersSchema). The schema marked
+  every email without a date as confirmed each time it ran, so with local accounts an address
+  that was never confirmed could become one that sharing, password resets and account linking
+  trust. Now that back-fill happens once, when an app's older table gets the
+  `email_verified_at` column; a table that already has it keeps its values.
+- **An address has one confirmed owner** (`accounts.js` update, `confirmedHolder`,
+  `releaseEmail`; `account-mail.js`). A new email is refused (409 `email_taken`) only when another
+  account confirmed it: one others merely typed in no longer keeps an address from its owner, nor
+  tells whether an address has an account. Confirming an address (a link, the admin, a provider)
+  takes it from the accounts that only typed it; one confirmed elsewhere can't be confirmed again.
+- **The first administrator's `ADMIN_EMAIL` is confirmed** (`app.js` ensureAdmin): the operator
+  vouches for it, so a forgotten password reaches it, as the docs say. An install whose admin was
+  made before, unconfirmed, gets it confirmed once at its next start (that account only: its
+  username and address, role admin). With `MAIL_PROVIDER=log` the start also says how many
+  accounts have an unconfirmed email, which gets no reset link and no offer by email until an
+  administrator confirms it in /admin.
+- **A provider's sign-in is linked only by a confirmed address** (`accounts.js` unlinkedByEmail,
+  used by OIDC and WorkOS): an account whose email is confirmed here, or one with no password
+  here (made by the admin for that person). An address someone typed into their profile no
+  longer hands its owner's sign-ins, or the admin email's, to them. An install moving from local
+  accounts to a provider: confirm in /admin the addresses of accounts that should be linked.
+- **Why OIDC kept someone out** (`oidc.js`, `accounts.fromIdentity` `reason`): the log says
+  whether the provider didn't vouch for the email (it must send `email_verified=true`), an account
+  with it is linked to another id there (never moved by itself), or there is no account. With
+  OIDC, `SIGNUP=invite` is said at the start to work as `admin` (`config.js`): invitations are
+  made with local accounts only.
+- **Making an administrator asks the admin again** (`api.js`, `portability.js`, `web/admin.js`):
+  where `confirmAdmin` exists (WorkOS), `PATCH /api/admin/users/:id` with `role: 'admin'`,
+  `POST /api/admin/users` with role admin and `POST /api/admin/import/:id` with an account made
+  new with `create.role: 'admin'` need the admin's own password (and code), as setting someone's
+  password there does (403 `admin_confirm_required`, 10 minutes per session); so does a new
+  `email` for another administrator, whose provider sign-in could then be linked by it. The panel
+  asks for it and sends the change again. A stolen session alone could make an admin of its own
+  and pass every such question as them. With local accounts or OIDC nothing is asked again yet.
+- **One's own email and password are changed in Settings** (`api.js`, `web/admin.js`):
+  `PATCH /api/admin/users/:id` on the admin's own account refuses `password`
+  (`use_me_password`) and a new `email` (`use_me_email`, five catalogs), which Settings asks the
+  current password for; the panel shows the admin's own email read-only and no password section,
+  with a line saying where (`admin.users.ownSignIn`). With local accounts this only removes the
+  one-request way: the same session can still make another administrator and change the first
+  one's password or email from it.
+- **Deletion tickets are signed in memory** (`account-deletion.js` `ticketSigner`): like the
+  second step's challenges, with a key of the process's own, so a copy of the database (where the
+  session secret is kept without `SESSION_SECRET`) can't make one and sign in to an account
+  waiting to be deleted. A restart only means signing in again for a new ticket.
+- **Turning the second step on has the brake** (`two-factor.js` enable, `workos-security.js`):
+  wrong codes count as the sign-in's do (429 `too_many_attempts`), and a local setup left over
+  30 minutes is started again with the password (409 `two_factor_not_started`).
+- **A forgotten password answers before the mail server** (`account-mail.js` requestReset): the
+  link is sent without waiting, so the time taken doesn't say whether an account exists; what
+  happens after the mail (its log line) can't reject a promise nobody waits for.
+- **An invitation link that names no email brakes every look** (`creator-invitations.js`
+  accept): the sign-up brake counts before the address is looked up (here and at the provider),
+  so the link can't be used to ask which addresses have accounts.
+- **The admin connector doesn't disable an account waiting for deletion** (`admin-mcp.js`
+  `disable_account`): its owner can still take the deletion back, so it is refused
+  (`admin_mcp_deletion_waiting`, five catalogs) instead of answering done; deleting it keeps them out.
+- **The log names known fields** (`api.js`): `org.update` and `admin.user.update` list the fields
+  the route changes, never a request's own keys, which went as plain text to the admin connector.
+
+## 0.356.0 — 2026-12-04
+
+- **ChatGPT through its plugin directory, for the hosted Cronum Work** (`web/agents.js`
+  `LISTINGS`, `agentListing`). A listing in an assistant's directory serves one connector
+  address, so where the host's `/mcp` is that address (`https://work.cronumstudio.com/mcp`),
+  ChatGPT's steps in Settings › Your AI and on the host's first start are the listing's: open
+  Plugins, search for the app and choose Install plugin, with an "Open in ChatGPT" button to the
+  listing; then Connect and sign in, and @ it in a chat. Nothing to paste, no custom MCP server.
+  Any other address, such as a host of one's own, keeps the steps that add it by hand, as before;
+  so do the other agents. New words in the five catalogs: `kit.agents.chatgpt.install`,
+  `.listing` and `.signIn`, with ChatGPT's own button names in each language.
+
+## 0.355.2 — 2026-12-04
+
+- **A `<br>` in a table's cell breaks its line** (`web/markdown.js`). It is the only way a cell
+  can hold two lines, so GitHub's tables, Notion's exports and Notes' own editor write it there,
+  but it was shown as the text "<br>" in the formatted note, in the shared page and in a note
+  list's excerpt ("Units<br>needed"). Now `<br>`, `<br/>` and `<br />` in a cell are a line break
+  (a `br` node: `<br>` drawn with `el()`, a space in `plainText`), inside marks and links too;
+  escaped or in code it stays as written. Outside a table `<br>` is still text, like all HTML.
+
+## 0.355.1 — 2026-12-04
+
+- **A table's cells read apart in plain text** (`web/markdown.js` `plainText`). Its cells came out
+  glued together, so a note list's excerpt of a body that starts with a table, such as the
+  properties an importer puts under the title, read "PropertyValueAuthorAda…". Now the cells of a
+  row are joined by " · " and the rows by a space ("Property · Value Author · Ada"); empty cells
+  add nothing, and a row made only of dashes (a second rule) no words. Everything else
+  `plainText` gives, and `parseMarkdown` and `renderMarkdown`, are as before.
+
+## 0.355.0 — 2026-12-04
+
+- **A new email asks for the current password** (`api.js` registerMeApi, `web/settings.js`): with
+  local accounts, `PATCH /api/me` with an address that isn't the account's one needs
+  `current_password` when the account has a password (400 `field_required`, 403 `wrong_password`,
+  with the sign-in brake); taking the email away, or the same address in other case, asks nothing.
+  `current_password` alone is still `use_me_password`. Settings › Profile shows "Current password"
+  under the email while a new one is typed (`fields.current_password` in the five catalogs).
+  Unchanged with WorkOS or OIDC, where the email is the provider's.
+- **A forgotten password's link goes only to a confirmed email** (`account-mail.js` requestReset).
+- **An email another account has is refused** (`accounts.update`: 409 `email_taken`, from the
+  profile and from /admin).
+- **By email, only an account that confirmed the address is offered to** (`sharing.js` target):
+  the oldest one, if several have it. An address that only unconfirmed accounts have waits as one
+  without an account, and becomes an invitation once it is confirmed (createAddressOffers' claim).
+  One's own address, confirmed or not, is still `share_with_self`.
+- **The administrator's connector ends with everything else** (`app.js`): a new password, a reset
+  and "sign out everywhere" (revoke.js) also revoke its OAuth grants and their refresh tokens.
+- **A client's CIMD document is read from the address that was checked** (`oauth.js`): the host
+  is looked up once, every address it has must be public (`isPublicAddress` of uploads.js, which
+  also judges NAT64 and 6to4 forms), and the request connects to those addresses, as `openUrl`
+  does. `cimdLookup` replaces the resolver in tests.
+- **A good sign-in or code no longer clears its address's failures** (`rate-limit.js`): only that
+  account's (or that code's) count starts again; the address's leave with their window.
+- **An import inflates each attachment at most once, within a budget** (`portability.js`
+  applyArchive): an entry left out (missing, too large, not an allowed type) is remembered, so the
+  other rows that name it are left out without reading it again; and what the entries read declare,
+  kept or not, may add up to about twice the uploaded file (16 MB more), past which the copy is
+  refused (413 `zip_too_large`).
+- **The two-step challenge is signed with a key kept only in memory** (`two-factor.js`): made when
+  the server starts, never the session secret (which, without SESSION_SECRET, is kept in the
+  database), so a copy of the database can't make one. Sessions are untouched; someone halfway
+  through when the server restarts types the password again.
+- **The calendar subscription link ends with the other ways in** (`host.js`, `calendar-feed.js`,
+  `revoke.js`): a new password, a reset and "sign out everywhere" turn it off (only one made before
+  a reset noticed later); Settings says so under the link (`kit.calendarFeed.secret` in the five
+  catalogs). `whenRevoked` hooks also get `before`.
+- **Pending imports reserve their room before the upload** (`portability.js` receive): an account's
+  upload counts what it may take (its Content-Length, or the most an upload may be) against the
+  folder's ceiling from its first byte, so uploads that start together can't each pass it. The
+  administrator's are still not counted.
+- **SIGNUP holds with OIDC too** (`accounts.fromIdentity`, `oidc.js`, `account-mail.js`
+  claimInvitation): unless it is `open`, someone the provider lets in gets a new account only with
+  the admin email or a verified email that has an invitation waiting (which it uses up, with its
+  role); accounts the admin made with an email are linked by it as before, and anyone else returns
+  with `?auth_error=signup_closed`, which the sign-in page says. An install that relied on the
+  provider alone to let people in sets `SIGNUP=open`. WorkOS is unchanged.
+- Test titles quote what they name with "…".
+
+## 0.354.0 — 2026-12-01
+
+- **The founder's offer says what it is** (`kit.founder.offerTitle`, five catalogs): its title
+  starts "Founder price" instead of naming the season it ran in; the price, the regular one and the
+  date stay as they were. A test's variable says early access, and a comment of `tools/i18n.mjs`
+  gives its example without another language.
+
+## 0.353.0 — 2026-11-30
+
+- **/admin › Usage: accounts left out by hand** (`metrics.js`, suite migration 43). Besides
+  administrators and the test accounts of `ADMIN_MCP_TEST_EMAILS`, the admin can leave any account
+  out of the usage figures (their own, a store's reviewer…) and take it back in: a box in the new
+  account's form, a box in each account's dialog ("Usage figures"), and in the Usage tab a fold with
+  every account left out and why, where one more is added by its email or @username and a chosen one
+  counts again. What a left-out account does is still kept, so taken back in its figures come back.
+  `GET /api/admin/metrics/ignored`, `PUT /api/admin/metrics/ignored/:id { ignored }` (in the
+  activity log as `admin.metrics.ignore`); an account that goes takes its mark. New keys in the five
+  catalogs (`admin.metrics.*`, `admin.actions.admin_metrics_ignore`, `fields.ignored`).
+
+## 0.352.0 — 2026-11-30
+
+- **/admin › Usage: how much the app is used, by week** (`metrics.js`, `web/metrics-beat.js`, suite
+  migration 42). With `modules.metrics` (and the admin panel), a new tab shows the accounts made and
+  active each week (on the web, in the phone app, through an assistant, signed in) and, for each
+  module, who used it, how often and for how long it was open, its assistants' calls and what was
+  made in it, with the module's own figures and tables under it. 4, 8, 12 or 26 weeks
+  (`GET /api/admin/metrics?weeks=&lang=`). Administrators and the install's test accounts
+  (`ADMIN_MCP_TEST_EMAILS`) are left out of every figure.
+  - Opens and minutes come from the page: `startUsageBeat({ current })` tells
+    `POST /api/metrics/beat { module, opened, seconds, via }` once a minute, when the page goes out
+    of sight and soon after a module is opened; time counts only while the page is in sight and
+    someone touched, typed or scrolled in the last two minutes. Kept as counters per person, day,
+    module and way in (`usage_days`), for 400 days, swept daily; an account that goes takes its
+    rows. In a host, the names are its modules' mounts and its own pages (the day's, the calendar).
+  - Assistants' calls (`mcp.tool`) and sign-ins (`auth.login`) are read from the audit log, so they
+    reach as far back as it does.
+  - A module may say how much it is used with `createModule().metrics({ since, excluded, lang })`:
+    what people made in it by owner and day, a few figures and tables, each label a text or an
+    object by language. One that throws is said to have failed; the rest still show.
+  - The administrator's connector gets `read_usage` (`weeks`, `lang`): the same figures.
+  New keys in the five catalogs (`admin.metrics.*`, `admin.tabs.metrics`, `fields.seconds`);
+  `metrics-beat.js` is in the service worker's copy of the kit.
+
+## 0.351.0 — 2026-11-30
+
+- **A new version can come in by itself, with no notice to press** (`update.js`, `watchUpdates` and
+  `watchAppVersion` `quietly`). When the page goes out of sight (another app, another tab, the
+  phone locked) and nothing typed is unsaved, it brings the new version in as the notice's button
+  did, so it is already there when the person comes back; a check that finds it while the page is
+  out of sight does the same. Unsaved means: a module's own hold says so (`holdUpdates(() =>
+  unsaved)`, new), the field with the focus has text in it, or an open dialog has a field with
+  text in it, in the page or a frame of it of the same origin (`unsavedText()`, new). If the person
+  is back, and writing, by the time the new worker took over, the page isn't reloaded, and the next
+  time it goes out of sight tries again (`applyQuietly()`, new). The notice shows only when asked
+  for by hand (About's Check) or after a day without such a moment. Off by default: the apps on
+  their own keep the notice as it was.
+
+## 0.350.0 — 2026-11-26
+
+- **New accounts accept the install's terms and privacy policy, once, and the account keeps the
+  record** (`terms.js`, suite migration 41). With `TERMS_URL` or `PRIVACY_URL` set:
+  - the kit's sign-in shows "I accept the terms and the privacy policy", each a link, where it makes
+    an account, and the button waits for it: beside a provider's "Create an account" (WorkOS), and
+    in a local sign-up's form (`accept_terms`). For the provider, the tick is posted to
+    `/auth/login` (`terms=1`, asking for JSON), which holds it on the server under the sign-in's
+    state, never in its cookie, and answers the provider's address (`{ location }`), which the page
+    opens: a form redirected to another site would meet the pages' `form-action 'self'`. It is
+    recorded at the callback. Only a post from the site's own page counts (its Origin, or
+    `Sec-Fetch-Site`), so a link or another site's form can't tick it for someone;
+  - an account that came in without the box (the provider's own "Sign up", the phone app, OIDC, an
+    assistant first, an account an administrator made) goes from the callback to `/auth/terms`,
+    with the box, "Continue" and "Sign out". Until it accepts, its browser sessions get 403
+    `terms_required` from every route but `/api/auth/config`, `/api/auth/logout` and
+    `/api/auth/terms` (a host's live channel for all its modules too), and the kit's client
+    (`web/api.js`) takes the whole window to that page and back. Bearer tokens (the MCP, a phone's device token, API tokens)
+    are never asked;
+  - the account records when it accepted and which version (`users.terms_accepted_at`,
+    `terms_version`, from `TERMS_VERSION`: a date or a short name; empty, no version, said at the
+    start), with an entry in the activity log (`auth.terms_accept`). The admin's list and the
+    account's card say it; so does the person's copy of their data, and a whole install's copy
+    keeps it (someone's own brings none into another account).
+  Who is asked: an account made in a request from this version on (`users.terms_asked`, set as it is
+  made). Every account already there gets 0 from the migration and is never asked, nor is one an
+  import brings or a script makes (the first administrator). With neither page, none of this
+  appears; accounts made meanwhile are asked once the install links them. /api/auth/config says
+  `terms` (`{ terms, privacy, version }`) when on. New keys in the five catalogs.
+
+## 0.349.0 — 2026-11-26
+
+- **Settings › About says the code's licence, and links to the exact source that runs** (`about.js`,
+  `web/settings.js`). A block "Code and licence" under the facts: the copyright line, who changed
+  the code (`SOURCE_MODIFIED`), that it is free software under the AGPL-3.0-only with a link to the
+  licence, that it comes with no warranty while the person's rights as a user stay, the closed parts
+  the service runs beside it (`SOURCE_CLOSED`: `croc`, `payments`; inside the phone's app, that app
+  too), and links to the third-party notices and the trademark policy (while the code is the
+  products' own) and to whoever runs the install: `TERMS_URL`, `PRIVACY_URL`, `COOKIES_URL`,
+  `LEGAL_URL`, `SUPPORT_URL`, each only when set. "Source code of this version" links to
+  `SOURCE_URL` with `{ref}` made the build's commit (`SOURCE_REVISION`, or `v<version>` without
+  one); empty, to the product's repository at that ref, and in a host to the host's, whose commit
+  pins every module's. /api/auth/config says it all as `about`. The menu line says the licence is
+  there. A mistake in a setting is said at the start and left out. New keys in the five catalogs.
+- **security.txt names whoever runs the install** (`config.js`). `SECURITY_CONTACT` as before;
+  empty, the install's `ADMIN_EMAIL`; with neither, `/.well-known/security.txt` is a plain
+  `not_found`, never the suite's authors' address. `SECURITY_CONTACT` is no longer exported.
+- **Public pages invite to sign up only where the install says where** (`SIGNUP_URL`,
+  /api/auth/config's `signup_url`; `web/public-frame.js`). The bar's "Start free" and the foot's way
+  to make one's own lead there; empty, neither is drawn, and the bar's name and the foot's line stay.
+  The test kit's public page (`test/public-page-dom.js`) answers `api/auth/config` itself, by
+  default with `CRONUM_WORK` as the sign-up, so a module's tests draw what they drew; `signup: null`
+  opens the page of an install that invites nobody.
+- **The server's zone is UTC unless the install names one** (`time.js` `serverTimeZone`). `TZ` as
+  before; empty, or not a zone, UTC, never the machine's own; `dates.js` reads the server's today
+  in it too. An install that sets `TZ` sees no change.
+- **Where an account comes from waits on the server while it signs in** (`origins.js` `hold`,
+  `take`; `workos-accounts.js`, `oidc.js`). The link's tag and the site before no longer ride in the
+  sign-in's cookie: they are held in memory under the sign-in's state for 30 minutes at most, handed
+  back once at the callback and forgotten then, so that cookie keeps only what the sign-in needs. A
+  sign-in already under way when this version starts comes back without them. No migration.
+
 ## 0.348.0 — 2026-11-26
 
 - **The creators' default reward is set in /admin › Affiliates** (`affiliates.js` `setCreatorReward`,
-  `PUT /api/admin/affiliates/settings`). Under the tab's lead, «Creators' default reward: €10 for each
-  yearly subscription» with a Change button. What is saved is what new campaigns and creator
+  `PUT /api/admin/affiliates/settings`). Under the tab's lead, "Creators' default reward: {amount} for each
+  yearly subscription" with a Change button. What is saved is what new campaigns and creator
   invitations start with; the ones already made keep theirs. It is kept in `affiliate_settings`
   (suite migration 40) and lasts across restarts; `null` goes back to the app's
   `affiliates.creator.reward`, which the dialog shows as the install's. The list's answer says both
@@ -16,7 +276,7 @@ change an interface and a patch never does. Apps pin a version through the submo
 ## 0.347.1 — 2026-11-25
 
 - **No banner for a change made online** (`web/ui.js` `offlineBanner`). Online, the banner said
-  «Sending a change made offline…» for any change waiting, so a module that saves as one types
+  "Sending a change made offline…" for any change waiting, so a module that saves as one types
   (Notes) showed it and took it away at every save, and the whole screen went down and up again
   under it. Now, online, it says only those that waited without a signal, or were already waiting
   when the banner was made, are being sent; a change made online is the save state's to say, next
@@ -44,7 +304,7 @@ change an interface and a patch never does. Apps pin a version through the submo
   limit of their plan in their first 30 days, how many pay, by plan, and what they have paid,
   refunds left out. An account's origin there is one: its link's tag, else the site it came from,
   else how it was made when that says something (an assistant, the phone app); with none of them
-  it is «not known», a row of its own. Nobody is asked where they came from. The admin's card of
+  it is "not known", a row of its own. Nobody is asked where they came from. The admin's card of
   an account says the same one origin. With `modules.origins`; /api/auth/config says
   `modules.origins`.
 - **What an account did for the first time**, once each (new suite migration 39, `account_marks`):
@@ -62,7 +322,7 @@ change an interface and a patch never does. Apps pin a version through the submo
   one is left out with a warning). Nothing of the visitor comes with it or is kept: no address, no
   browser, no identifier. A day tells apart 500 origins at most; past them, the rest are `(other)`.
 - **The admin's daily summary can say where the day's accounts came from**: `{origins}`, the three
-  origins with most (`reddit-mcp 4, google.com 2`), in the default template as «Came from: …» and
+  origins with most (`reddit-mcp 4, google.com 2`), in the default template as "Came from: …" and
   left out when none is known. A summary whose template the admin wrote gets it when they add it.
 
 ## 0.345.0 — 2026-11-25
@@ -141,7 +401,7 @@ change an interface and a patch never does. Apps pin a version through the submo
   first start is in the way, and where an account came from can be known without it (the version after this one).
   The option `firstQuestions` does nothing if a host still passes it; GET /api/modules no longer
   says `first_questions`; `PUT /api/me/first-answers` and
-  `GET /api/admin/users/:id/first-answers` are not there (404); the admin's «First time» fold,
+  `GET /api/admin/users/:id/first-answers` are not there (404); the admin's "First time" fold,
   the export `HEARD_FROM` and the kit's texts (`kit.firstQuestions.*`, `admin.firstAnswers.*`)
   are removed. A host's page that asked stops calling them.
 - **Host migration 14** drops `host_first_answers`: what was answered goes with the questions. A
@@ -205,20 +465,20 @@ change an interface and a patch never does. Apps pin a version through the submo
   signs in with it, and the invitation is claimed on the way back; so does whoever goes by Google
   (`affiliates.invitations.google`; `/auth/login` takes `provider=google` and `hint=<email>`). Each
   account takes a link once.
-- **Its page** (`web/creator-invitation.js`), one short screen in the app's colours: «Hi, María. Your
-  Pro account is ready» («Hi there» on a link for anyone), the plan it gives, the email fixed or a
+- **Its page** (`web/creator-invitation.js`), one short screen in the app's colours: "Hi, María. Your
+  Pro account is ready" ("Hi there" on a link for anyone), the plan it gives, the email fixed or a
   field for theirs, a password, a creator's code written already and checked as they type (capitals
   and digits, no hyphens, unique; a free one offered when it is taken), the sample data's box, the
-  terms' line (`affiliates.invitations.terms` and `privacy`) and «or sign in with Google». Someone
+  terms' line (`affiliates.invitations.terms` and `privacy`) and "or sign in with Google". Someone
   else's account signed in in that browser is told and offered to sign out first. An account made
   there has `creator` (or `invitation`) as its origin's tag where the install keeps origins.
 - **Its days** (`affiliates.invitations.days`, 30): an invitation past them loses the name, email,
   link and terms it held; a keyed hash of its email stays, so a second invitation to the same address
   is 409 `already_invited` (or `force`), as is one to an account that is a creator's already. One for
   one person forgets the name and the email as soon as it is used: the account has them.
-- **/admin › Affiliates › Invitations with Pro**: «New invitation», a row per invitation with whom
-  it is for, its plan, its code or «Pro only», its state and uses, the link to copy while pending and
-  «Revoke». For other callers: `suite.creatorInvitations` `create`, `list`, `get` (with the accounts it
+- **/admin › Affiliates › Invitations with Pro**: "New invitation", a row per invitation with whom
+  it is for, its plan, its code or "Pro only", its state and uses, the link to copy while pending and
+  "Revoke". For other callers: `suite.creatorInvitations` `create`, `list`, `get` (with the accounts it
   went to), `revoke`, and `/api/admin/creator-invitations` (GET, POST, GET and DELETE `/:id`).
   /api/auth/config says `modules.creator_invitations`.
 - The hint of a campaign's code in /admin no longer says it takes hyphens: the provider takes none.
@@ -355,7 +615,7 @@ address is; grouped notices written once; and a module's public page started by 
 ### The public page
 - **`startPublicPage({ key, draw, icon, words, title, failed, refusedAs, openClass, reread })`** (`web/public-frame.js`,
   new): a module's public page started by the kit. It reads the page by its token and draws the bar, the foot with
-  Cronum's brand, «Nothing to see here», a frame the owner's plan doesn't allow, and the embedded page; the module's
+  Cronum's brand, "Nothing to see here", a frame the owner's plan doesn't allow, and the embedded page; the module's
   `draw(data, { page, embedded })` gives only its content. Options cover where modules differ (a page that couldn't
   load with its retry, the refused look, rereading while in sight). It is a file of its own, not in the worker's copy,
   so a tab whose old worker still has the old `public-page.js` gets it from the network.
@@ -377,27 +637,27 @@ address is; grouped notices written once; and a module's public page started by 
   list said no device had notices on. `GET /api/push/devices` now gives the browsers and then each
   working phone with a token (`phone: true`, its device's `id`, the `name` the app gave it, its
   `platform`, when the token came; the phone this request comes from, inside the app, `current`).
-  Each phone has «Remove» (`DELETE /api/push/phones/:id`, a person's own only): its token and the
+  Each phone has "Remove" (`DELETE /api/push/phones/:id`, a person's own only): its token and the
   reminders it said it shows go, nothing more reaches it, and it stays signed in; the app asks for
   notices again when it is opened there with them allowed, as a browser turned on again does. Inside
-  the app its own phone says «This device» and has no «Remove»: there the phone's settings decide.
+  the app its own phone says "This device" and has no "Remove": there the phone's settings decide.
   `createPush` adds `phones()` and `removePhone()`, `createNativePush` `phonesOf()` and
   `forgetPhone()`, `createSessions` `deviceOf(token)`, `registerPushApi` takes `deviceOf`; new
   catalog key `kit.notifications.phoneApp`.
 - **Closing a phone app's session signs the phone out** (`api.js`, `sessions.js`, `app.js`): in Settings
-  › Where you're signed in, «Sign out» on the session a phone's app opened (devices.webSessions) only
+  › Where you're signed in, "Sign out" on the session a phone's app opened (devices.webSessions) only
   closed that session; the app opened another at once with its device token, and the phone went on
   getting notices. `DELETE /api/me/sessions/:key` now revokes the device behind such a session
   (`devices.revoke`: its other sessions, its notices' token and the reminders it shows go, and the app
   asks to sign in again), noted in the audit as `device.revoke`. A browser's session closes as before.
   `registerProfileApi` takes `devices`; `createSessions` adds `deviceOfKey(userId, key)`.
-- **In a host, Settings › Notifications names the whole app** (`web/settings.js`): «Tasks can notify
-  you on this device» became «Cronum Work can…», as every notice comes from the host's one worker.
-- **«Replace» and «Erase my data» wait for the password too** (`web/settings.js`): the red button lit
+- **In a host, Settings › Notifications names the whole app** (`web/settings.js`): "Tasks can notify
+  you on this device" became "Cronum Work can…", as every notice comes from the host's one worker.
+- **"Replace" and "Erase my data" wait for the password too** (`web/settings.js`): the red button lit
   up once the word was typed, with the password still empty; the server refused it
   (`wrong_password`) and nothing went, but the button said otherwise. Where the person signs in with
   a password (`has_password` here, `method: "password"` at WorkOS) it waits for one.
-- **Back to a view, each window in its place** (`web/windows.js`): from «one big and two stacked» to
+- **Back to a view, each window in its place** (`web/windows.js`): from "one big and two stacked" to
   2×2 and back, the two stacked windows traded places, because the windows shown were read column by
   column while a shape is filled row by row. `applyColumns()` reads them by rows, and takes
   `places`, each shape's windows the last time it showed, which `writeLayout()` keeps beside its
@@ -686,8 +946,8 @@ an AI client sees changes.
 - **The kit's states read as text** (`kit.css`, `test/web-kit.test.js`):
   `--kit-ok`, `--kit-warn` and `--kit-danger` in light are a step deeper (`#167548`, `#9A5A00`,
   `#BA3429`, from `#1F8A57`, `#A86200`, `#C8372D`), so that each reads 4.5:1 on the page, a panel
-  and its soft tint (the badges'); before, «ok» gave 4.10:1 on the page and «warn» 4.26:1 on its
-  tint. The palette's violet (`--kit-color-violet`, Projects' «blocked» in words) is the same: a
+  and its soft tint (the badges'); before, "ok" gave 4.10:1 on the page and "warn" 4.26:1 on its
+  tint. The palette's violet (`--kit-color-violet`, Projects' "blocked" in words) is the same: a
   step deeper than Projects' bars (`#6e55c2`), it reads 4.5:1 there too. The test now measures
   those pairs in light and dark. Modules write their states in words with these tokens, keeping
   their own vivid colours for bars and borders.
@@ -768,7 +1028,7 @@ an AI client sees changes.
   (the kit's one mark, `sharedMark({ owner })`, "Shared · by {name}" in words), `marks`, `title`,
   `style`, `className`, `under` (a node under the name, in its column: a project's progress),
   `countTitle`, and `menu` or `onMenu`: a right-click or a long press opens the same menu as
-  the entry's «…» (`menuOnPress(node, open)` in drag.js, which a drag that holds the entry answers
+  the entry's "…" (`menuOnPress(node, open)` in drag.js, which a drag that holds the entry answers
   with a `kit:hold` event when it has no `onHold`). A group's head opens its menu with a right-click
   or a long press too (`menuOnPress(head, open, { held: group })`: a group is picked up whole by its
   head). `orderAfterDrop()` is the kit's (drag.js), as three modules had it. Entries and group heads
@@ -776,7 +1036,7 @@ an AI client sees changes.
   wide as a view's icon (17 px with its margins), so every label starts in line, and the mark after
   a group's name is the same one.
 - **"n" makes a new item in every module** (`createShell({ onNew })`, rule 12): under
-  the same conditions as «/». Settings › About lists the keys (`kit.about.keys`), and `modKey()`
+  the same conditions as "/". Settings › About lists the keys (`kit.about.keys`), and `modKey()`
   (keyboard.js) gives ⌘ or Ctrl for words that tell a shortcut.
 - **The search runs the same way everywhere** (`search: { onSearch, wait, min }`): 220 ms
   after the last key, from the first letter, at once with Enter, Escape or when emptied;
@@ -820,7 +1080,7 @@ Sharing: what sharing looks like and says, the same in every module.
   `errors.owner_only` "Only the owner can do that.";
   `kit.data.shareNote` with `{ things }` says what happens to what one shares when one's data goes, by
   the rule `pickHeir` keeps (whoever can edit first, then whoever has had it longest).
-- **Rule 10 of «Same in every module»** (`docs/web-kit.md`): sharing reads the same in every module.
+- **Rule 10 of "Same in every module"** (`docs/web-kit.md`): sharing reads the same in every module.
 
 ## 0.300.0 — 2026-11-19
 
@@ -886,8 +1146,8 @@ Off until the app says `affiliates.enabled`.
   `GET /:id/commissions`, `POST /:id/payouts`, `GET /export` as CSV), administrators only, guarded as
   the rest of /api/admin. A host serves them at its root only.
 - **/admin › Affiliates**: a row per code (owner, kind, campaign, code, accounts, pending / confirmed /
-  reversed sales, earned, paid, balance), filtered by kind; a code's sales and payouts; «New
-  campaign»; «Record payout»; the CSV.
+  reversed sales, earned, paid, balance), filtered by kind; a code's sales and payouts; "New
+  campaign"; "Record payout"; the CSV.
 - **/afiliados** (`web/affiliates.html`): the person's codes with their link to copy, their figures,
   a creator's payouts and payout note, the rules and the press kit (`affiliates.pressKitUrl`).
 - **Settings › Recommend**: a link to it where the program is on (`modules.recommend`, or a host's
@@ -914,7 +1174,7 @@ Off until the app says `affiliates.enabled`.
 
 ### Admin
 - **Notifications in cards**: a head with how things stand (on, paused, no destination), the last
-  delivery, «Send a test» and a «Pause» menu. Where they go is a fold, closed once it is set, that
+  delivery, "Send a test" and a "Pause" menu. Where they go is a fold, closed once it is set, that
   sums it up in a line (`server / topic · token saved`); the channels of each way of sending on one
   line. One row per group with a segmented choice (at once · summary · no) and how it will read;
   its pencil opens the words, which start from the default text, with the variables as buttons
@@ -933,7 +1193,7 @@ Notices to whoever runs the install of new accounts and payments, set in /admin 
   subscription ends or is refunded. Per group (`signup`, `purchase`, `renewal`, `cancel`): at once,
   in the daily summary, or nothing. The summary goes once a day at its hour in the admin's time zone,
   claimed before it is sent, and not at all on a day with nothing. Five of one group within ten
-  minutes and the rest wait for one notice («3 more new accounts…»). A pause: an hour, until
+  minutes and the rest wait for one notice ("3 more new accounts…"). A pause: an hour, until
   tomorrow's summary, or until resumed. A test to every destination; the last delivery's result
   in the panel.
 - **The admin's own words**: a template per group, `{country}`, `{flag}`, `{users}`, `{plan}`,
@@ -1029,13 +1289,13 @@ Cronum Work's shell, the browser kit, the installed app (PWA) and the phone app.
   an entry in the history while it is open, so the system's Back closes it and the page under it hears
   nothing; `close()` takes the entry back and `afterBackLayers(fn)` waits for it. Settings use it in
   Work's shell, from a section to the list on a phone, then out.
-- Settings › Modules and About say «modules», and how Work's shell moves between them, in the five
+- Settings › Modules and About say "modules", and how Work's shell moves between them, in the five
   languages.
 - `web/live.js` `liveSource()`: the channel's machine (EventSource, last id, waits, hello), shared by the
   kit's own channel and Work's one channel.
 - `web/keyboard.js` `rideKeyboard()` and formDialog `typing`: a sheet's field in the iPhone app is
   focused without the slide and the sheet rides on the keyboard; it was Work's Feedback's alone.
-- `web/signal.js`: one «is there a signal again?» for the whole kit. `watchSignal({ ask, answered,
+- `web/signal.js`: one "is there a signal again?" for the whole kit. `watchSignal({ ask, answered,
   onBack, active, again, firstMs, maxMs, url, patienceMs })` asks /version after 3 s, then twice as long
   up to 30 s, at once on `check()`, and tells nobody after `stop()`; nothing on import. Tasks, Projects,
   Notes and Next ask through it, each with its own waits, client and what counts as an answer, and so
@@ -1075,7 +1335,7 @@ Cronum Work's shell, the browser kit, the installed app (PWA) and the phone app.
 - **Admin: words for every audit action**, and a test that checks every action the server
   records.
 - **Admin asks first**: making someone an admin or not, turning an account off, setting a
-  password, and «Close their sessions», which ends their tokens, assistants and phones too and now says
+  password, and "Close their sessions", which ends their tokens, assistants and phones too and now says
   so before and after. `saveButton`'s `save` may answer false.
 - **Markdown in linear time** (`web/markdown.js`): a mark with no close is looked for once,
   brackets are paired in one pass, a link's destination reads at most a few times the text, and quotes,
@@ -1134,7 +1394,7 @@ The host's runtime, mail, push, the configuration and what was left of billing.
 - **Plan names in every language** (`i18n/*.json`, `web/api.js`): `Free` and `Team` are keys of
   the five catalogs (translated as the website says them), and the errors
   `plan_feature` and `plan_limit` say the plan by that name. `errors.already_subscribed` names the
-  button Settings has now, «Change or cancel plan» (`kit.plan.change`), not «Manage subscription».
+  button Settings has now, "Change or cancel plan" (`kit.plan.change`), not "Manage subscription".
 - **/health reads the database file** (`app.js`). `SELECT 1` read nothing: with the file
   broken or unreadable underneath, /health still said 200. It now reads a page of the schema, and
   once more through a read-only connection of its own, since the server's connection keeps its
@@ -1191,17 +1451,17 @@ The host's runtime, mail, push, the configuration and what was left of billing.
     The `sessions` map, written and never read, and `bearerToken`'s unused `url` are gone;
     `Access-Control-Allow-Methods` and `Allow` say `POST, DELETE, OPTIONS`.
   - **An unexpected error says nothing of itself**: the assistant read the internal
-    message (SQLite's, with tables and columns); now «Something went wrong running X; it was noted.
-    Tell the user, and don't retry it as it is.», the error in the log. `params: null` is no params
+    message (SQLite's, with tables and columns); now "Something went wrong running X; it was noted.
+    Tell the user, and don't retry it as it is.", the error in the log. `params: null` is no params
     (it gave an HTTP 500), params that aren't an object are `-32602`, and a method that throws is
     that message's `-32603`, not a 500 for the whole batch.
   - **The host's own tools answer in sentences**: `hostMcp` gives a `describeError` over
     the suite's catalog (`errors.<code>` in English), for what neither a module nor the host
     described; `work_calendar` had `field_invalid` for a span of over 366 days or a date that isn't
-    one. Its `from` and `to` carry `format: 'date'`, and it says what it takes («"to" must be on or
-    after "from" and at most 366 days from it»).
+    one. Its `from` and `to` carry `format: 'date'`, and it says what it takes (`"to" must be on or
+    after "from" and at most 366 days from it`).
   - **A module's answers name its tools with the host's prefix** (with `namesInText`):
-    «give it one with edit_step» is `next_edit_step`, in what a tool answers and in its errors, as
+    "give it one with edit_step" is `next_edit_step`, in what a tool answers and in its errors, as
     in its description already. Not in what a tool that only reads answers: that carries the
     person's own words (a note's body, a step's detail), which may go back whole in an edit.
   - **The instructions that don't fit are named**: `hostInstructions` takes
@@ -1248,7 +1508,7 @@ module gives today keeps working as it does.
   `host_day_notices` is read by its day through an index (host migration 12) and forgotten once a
   day, after `DAY_LOG_DAYS` = 3 days (it was 60, every minute). Without `peopleWithDevices` (a
   push of another shape) the scheduler reads every account, as before. One check, 5 % of accounts
-  with a device, on this PC: 1 000 accounts 135 → 5 ms, 10 000 accounts 1 170 → 39 ms.
+  with a device: 1 000 accounts 135 → 5 ms, 10 000 accounts 1 170 → 39 ms.
 - **Whether someone uses a module is one row** (`host.js`, `day.js`). `uses()` read
   all of `/api/modules` (five queries, a JSON parse and a sort) for each module asked; it reads its
   row of `host_modules` now, with the same answer. The summary and each notice ask it once a module
@@ -1340,15 +1600,15 @@ module gives today keeps working as it does.
 Sign-in and account security.
 
 - **Straight to the provider, two cases fixed** (`web/signin.js`, `web/signin-form.js`).
-  «No, let it go» on the card of an account waiting to be deleted shows the usual card instead of
+  "No, let it go" on the card of an account waiting to be deleted shows the usual card instead of
   going straight back to AuthKit, which still had a session and brought them to the same card; and
   with the site's data blocked, merely naming `sessionStorage` threw before the `try`, so `signIn()`
   failed instead of drawing the card: it is read inside it now.
 - **One state cookie per sign-in, for 30 minutes** (`http.js` `signInFlowCookies`,
   `workos-accounts.js`, `oidc.js`). Every page without a session starts a sign-in by
   itself since straightToProvider, and the one `<app>_auth` cookie (10 minutes) let a second tab
-  take the first one's place, and an AuthKit page left open over 10 minutes come back to «could
-  not be completed». Each sign-in has `<app>_auth_<first 8 characters of its state>` (Path=/auth,
+  take the first one's place, and an AuthKit page left open over 10 minutes come back to "could
+  not be completed". Each sign-in has `<app>_auth_<first 8 characters of its state>` (Path=/auth,
   Max-Age 1800, as a phone's connect page waits, `CONNECT_MS`), and the callback reads the one its
   `state` names. `<app>_auth` is still written with the newest one and read when a flow's own is
   missing: a sign-in started before this version comes back, and an app's tests that read
@@ -1361,7 +1621,7 @@ Sign-in and account security.
 - **The shortest password with WorkOS is the app's** (`workos-security.js`, `app.js`, `api.js`,
   `web/settings.js`, `web/api.js`, i18n). `registerWorkosSecurityApi` takes
   `minPasswordLength` (createApp passes `config.accounts.minPasswordLength`; 8 when nobody says, as
-  before) for Settings' new password and the admin's: Settings said «at least 8» where Work and
+  before) for Settings' new password and the admin's: Settings said "at least 8" where Work and
   WorkOS's policy ask for 10. `password_rejected` carries `n`, its sentence says it (`{n}` in
   `errors.password_rejected` and `kit.security.workosPasswordHint`, five languages; 8 for a server
   from before), and when WorkOS refused it, WorkOS's reason after it (`kit.security.providerSays`).
@@ -1447,8 +1707,8 @@ Sign-in and account security.
 
 ## 0.284.0 — 2026-11-14
 
-Server performance. Same answers, same routes; measured on a database of 301 accounts, ~37 000
-tasks and 14 000 notes.
+Server performance. Same answers, same routes; measured on a database of a few hundred accounts
+and tens of thousands of tasks and notes.
 
 - **Time zones read once** (`time.js`, `day.js`): `knownTimeZone()` built a formatter
   to check a zone each time it was asked, ~100–250 µs, and every `dayIn()`, `daysSince()` and
@@ -1474,8 +1734,7 @@ tasks and 14 000 notes.
   dates over whole tables that was ~90 % of both routes. The modules don't read the option yet;
   until they do, they still compute it.
 - **The admin's list of accounts in a few queries** (`api.js`, `entitlements.js`, `accounts.js`):
-  `GET /api/admin/users` asked four or more queries an account (905 for 301), now 6
-  for all of them, with the same answer: `entitlements.plansOfMany(users)` (of() and sourceOf()
+  `GET /api/admin/users` asked four or more queries an account, now 6 for all of them, with the same answer: `entitlements.plansOfMany(users)` (of() and sourceOf()
   of each, from ofMany()'s queries) and `accounts.providersOfMany(ids)`.
 - **One session check a heartbeat for each stream of every module** (`live.js`, `host.js`): the
   host's `GET /api/events?all` was asked about by every module's heartbeat, the
@@ -1539,7 +1798,7 @@ tasks and 14 000 notes.
   only (`publicOwnerName`: never the username nor the start of the email), `unpublish()` for
   hand-overs, no-store and noindex headers (`publicHeaders`) and `routes()`.
   - `web/public-page.js`: `publicDialog()` and `embedCode()`: the dialog reads the page with a GET,
-    shows «Embed» once the plan is known, and copying says so once. `web/public-page.css`: the
+    shows "Embed" once the plan is known, and copying says so once. `web/public-page.css`: the
     page's frame (bar, footer, embedded, refused, gone), whose bar stays inside a 320–430 px phone in
     every language. `kit.public.*`, `errors.public_not_found` and `errors.embed_not_allowed` in
     five languages; `.kit-public*` in kit.css; both files in the service worker's kit copy.
@@ -1609,11 +1868,11 @@ tasks and 14 000 notes.
   - Users › New account asks such an admin for it before its form shows, also for an account
     without a password: the sign-in leaves the page, and what they had typed in the form was lost
     on the way. Its 10 minutes run from that sign-in.
-  - «Turn off two-step verification», in an account's dialog with WorkOS, sends them to it too, and
+  - "Turn off two-step verification", in an account's dialog with WorkOS, sends them to it too, and
     shows its other errors (a wrong password or code, WorkOS down) to every admin: its `failed()`
     didn't exist, so since 0.146.0 the button did nothing when it went wrong.
-  - `errors.reauth_required` no longer says a recent sign-in is enough: «Sign in again to confirm
-    it’s you.», in the five catalogs.
+  - `errors.reauth_required` no longer says a recent sign-in is enough: "Sign in again to confirm
+    it’s you.", in the five catalogs.
   - The test kit's fake WorkOS gives `auth_time` as AuthKit does, and `signIn(…, { fresh: true })`
     signs in by `prompt=login`; it also finds a user by email and makes one, as Users › New account
     asks.
@@ -1649,13 +1908,13 @@ tasks and 14 000 notes.
 
 ## 0.271.1 — 2026-11-12
 
-- **Settings › Modules › On the bar: the daily summary's switch says «Daily summary»** (`web/settings.js`,
+- **Settings › Modules › On the bar: the daily summary's switch says "Daily summary"** (`web/settings.js`,
   `i18n/*.json`), the name of the page it shows or hides, which holds the evening's summary too.
   `kit.day.show` goes; the switch says `kit.day.title`.
 
 ## 0.271.0 — 2026-11-12
 
-- **«Open in Apple Calendar» in the phone app** (`calendar-feed.js`, `web/settings.js`, `web/native.js`;
+- **"Open in Apple Calendar" in the phone app** (`calendar-feed.js`, `web/settings.js`, `web/native.js`;
   docs/architecture.md §21.3.1): on an iPhone, in the app, the button did nothing. It is a
   `webcal:` link, and the app opens only http, https, mailto, tel and sms outside. Now
   `openExternal` takes `webcal:` too, for the app's builds that say they open it (capability
@@ -1694,7 +1953,7 @@ tasks and 14 000 notes.
 - **Settings › Modules: each module with its line, and the rail's buttons apart**
   (`web/settings.js`, `web/kit.css`, `host.js`, `i18n/*.json`): each module has its line under
   its name, from the host's catalog with `createHost({ moduleHints })` (`host.hints` in
-  `GET /api/modules`), else its line in About. Under the modules, a block «On the bar» with what
+  `GET /api/modules`), else its line in About. Under the modules, a block "On the bar" with what
   is a button on the rail and not a module, each a switch, in no order: the calendar (as before,
   now named Calendar with a short line), My day (the daily summary's button, new) and each door.
   - `createHost({ doors: ['croc'] })`: those modules are marked `door: true` in `/api/modules`,
@@ -1723,7 +1982,7 @@ tasks and 14 000 notes.
 ## 0.267.0 — 2026-11-12
 
 - **Settings › Calendar: what shows on it** (`calendar.js`, `host.js`, `web/settings.js`, `i18n/*.json`;
-  docs/architecture.md §21.3.1): the section «Calendar subscription» is now «Calendar» and starts with a switch
+  docs/architecture.md §21.3.1): the section "Calendar subscription" is now "Calendar" and starts with a switch
   for each module with dates that the person uses (Tasks, Projects, Notes in Cronum Work), for every plan. One
   turned off leaves the calendar page and its filters, the link for calendar apps and the assistants' tool:
   it isn't asked. `GET` and `PUT /api/me/calendar/modules[/:mount] { shown }`, host migration 10
@@ -1751,7 +2010,7 @@ tasks and 14 000 notes.
 
 ## 0.263.1 — 2026-11-12
 
-- **The calendar link on Android** (`web/settings.js`, `i18n/*.json`): Settings › «Calendar subscription»
+- **The calendar link on Android** (`web/settings.js`, `i18n/*.json`): Settings › "Calendar subscription"
   › How to add it says, right after Google Calendar's steps, that Android's Google Calendar app can't
   subscribe to a link: it is added on a computer and shows on the phone, and if it doesn't, the
   calendar's Sync switch in the app turns it on (`kit.calendarFeed.howAndroid`, five languages).
@@ -1793,7 +2052,7 @@ tasks and 14 000 notes.
   test's next request comes about 5 s later on a busy machine. The request never reaches the app,
   and fetch fails with a bare "fetch failed" (`other side closed`). Tasks' smoke test failed this
   way on `main` four times on 11/11, always in the first request after the sections that call no
-  server (17i, «Units» or «Default list and language»), and passed on the same code in its pull
+  server (17i, "Units" or "Default list and language"), and passed on the same code in its pull
   requests. `client()`, `rpc()` and `mcp()` now send such a request once more on a new connection,
   as a browser does; a second failure, or any other network failure, is an error that names the
   request and why (`POST …/api/auth/login: fetch failed (UND_ERR_SOCKET other side closed)`),
@@ -1852,13 +2111,13 @@ tasks and 14 000 notes.
     `check()` of stranger-invites.js answers `nobody` to anything but a bare address. Rows written
     before that say the address another way (a name around it, a dot at its end) are read as the
     address they reached: when `createStrangerInvites()` starts, a block is added for that address and
-    a sent invitation is written as it, so an old «stop» still stops it and old sends still count.
+    a sent invitation is written as it, so an old "stop" still stops it and old sends still count.
   - The share dialog says one person invited by the name it showed (the chip's, or the address
     typed), never by another the answer brings.
 
 ## 0.259.0 — 2026-11-11
 
-- **Admin › Users › an account › Payments, with «Manage charges»** (`billing.js`, `stores.js`,
+- **Admin › Users › an account › Payments, with "Manage charges"** (`billing.js`, `stores.js`,
   `stripe.js`, `app.js`, `web/admin.js`, `i18n/*.json`): what the account pays or paid, and the
   provider's own page to refund or cancel it, without knowing where it was bought.
   - A provider adapter, web or store, may give `dashboardUrl({ ref, customer })`: its dashboard for a
@@ -1872,7 +2131,7 @@ tasks and 14 000 notes.
     `live` and `dashboard_url`. Unlike `/api/billing/overview`, which the payer reads, it names the ref.
   - The account's dialog has a fold "Payments" right after its plan: how many are live;
     a row each (the kit's list, so on a phone its button stays in sight down to 320 px) with its plan
-    and where (the store bought in, or the provider; «test» for a sandbox), its group, product, state
+    and where (the store bought in, or the provider; "test" for a sandbox), its group, product, state
     and date, and "Manage charges" at its end, which opens the provider's page
     apart. One without a link says where to look and its ref. An install without payments has no
     such fold.
@@ -1890,9 +2149,9 @@ tasks and 14 000 notes.
 
 - **Whoever only sees something can't change its links** (`links.js`, `web/links.js`):
   a link is written on both its sides, but its permissions asked only to see one. With a list shared to view,
-  someone removed its owner's links, turned «done together» on so that the owner's tick completed a project
+  someone removed its owner's links, turned "done together" on so that the owner's tick completed a project
   task they can't open, and hung chips of their own on the owner's tasks. A module's `cards` may say
-  `editable(user, id)` (they may change it, not only see it): linking and «done together» need it on both
+  `editable(user, id)` (they may change it, not only see it): linking and "done together" need it on both
   sides, adding something new from a side that side, unlinking to have made the link or to change one of its
   sides; otherwise 403 `forbidden`. `GET /api/links` says `can_link` and each link's `can_change`, worked out
   from what is read already, and the row offers "+ Link", "Complete together" and "Remove link" only then. A module
@@ -1913,7 +2172,7 @@ tasks and 14 000 notes.
   `registerPushApi` takes `sessionKeyOf`; `registerProfileApi` takes `push`; `sessions.keyFor(token)`.
 - **Signing out and in again keeps the notices true** (`web/signin.js`, `web/push.js`, `web/settings.js`,
   `web/worker.js`, `web/sw-core.js`): the server forgot the device and the browser kept its
-  subscription, so Tasks said «This device receives notifications» and nothing came. `signOutHere({ forgetPush:
+  subscription, so Tasks said "This device receives notifications" and nothing came. `signOutHere({ forgetPush:
   true })` lets go of the browser's subscriptions once the server has heard (a host's, where nobody shares
   them; Cronum Work's shell passes it). Who turned notices on in this browser is kept per person
   (`markNoticesOn(userId)`, `markNoticesOff`, `noticesOnHere`; `kit.push.on` in localStorage), set by the kit's
@@ -2001,7 +2260,7 @@ tasks and 14 000 notes.
     grey.
   - The field has its own line height, 1.45, after `font: inherit`: Notes' page (1.5) made its box
     44 px tall against 43.2 in the others, and its magnifier sat lower.
-  - «/» goes to it from a keyboard, in every module and on any device. Its key («/», a `kbd` hidden
+  - "/" goes to it from a keyboard, in every module and on any device. Its key ("/", a `kbd` hidden
     from a screen reader) shows at the field's end, never in its words, and only on a big screen with
     a mouse or a trackpad (a hovering fine pointer, the sidebar beside the views); it goes while the
     field has the focus or text. On the document,
@@ -2009,10 +2268,10 @@ tasks and 14 000 notes.
     or an editor, and not with a dialog, a menu, Settings or a drag over the frame (the frame's own
     drawer is no layer: the search is in it); only in the frame that has the keyboard, as Escape. Over
     a phone's detail the list comes back, a closed drawer or a sidebar folded away opens, and the
-    field takes the focus. Tasks' and Notes' own «/» can go.
+    field takes the focus. Tasks' and Notes' own "/" can go.
   - In a window of Cronum Work's shell, a frame told no `active` has the keyboard while windows.js
     marks its window the one in front (`data-focus="true"` on the window that holds `root`): Escape
-    and «/» work in Next's windows too. `active` given still wins.
+    and "/" work in Next's windows too. `active` given still wins.
 
 ## 0.248.0 — 2026-11-11
 
@@ -2190,8 +2449,8 @@ Other fixes:
 ## 0.240.0 — 2026-11-09
 
 - **About says the version of the app on the phone** (on iPhone and Android it only
-  named Cronum Work's, which is the page the app shows). Inside the app, a line «iOS app» or
-  «Android app» under the version in use, with the number the app tells the page
+  named Cronum Work's, which is the page the app shows). Inside the app, a line "iOS app" or
+  "Android app" under the version in use, with the number the app tells the page
   (`nativeInfo().version`). Nothing new in the bridge, so the builds already on people's phones
   show it too.
 
@@ -2287,8 +2546,8 @@ notice of an account just deleted, back from signing out here (`leave()` marks t
 `suite.signedOut`), in a frame, inside the suite's app (its button hands off to the phone's
 browser) and a second time within a minute in the same tab, so a session that never takes or Back
 from the provider ends on the card instead of going round in circles (`straightToProvider()`).
-Without sessionStorage, the card as before. And the card's button says «Sign in» with WorkOS, not
-«Sign in with WorkOS», a name people don't know; an OpenID Connect provider keeps its name.
+Without sessionStorage, the card as before. And the card's button says "Sign in" with WorkOS, not
+"Sign in with WorkOS", a name people don't know; an OpenID Connect provider keeps its name.
 
 ## 0.236.0 — 2026-11-05
 
@@ -2309,8 +2568,8 @@ unused for longer than `idleDays` (`devices.activeCounts()`, one query for every
 `devices` on each account of `GET /api/admin/users`). An account's dialog has a Devices fold: each
 one's name and platform, its app's version, when it connected and when it was last used, last used
 first (`GET /api/admin/users/:id/devices`, `devices.list()`), with a line that says the number in
-Activity names a connection and doesn't count them. It is drawn again after «Sign out
-everywhere», which takes the phones too. Without the module there is no column, no fold and no route.
+Activity names a connection and doesn't count them. It is drawn again after "Sign out
+everywhere", which takes the phones too. Without the module there is no column, no fold and no route.
 In the five languages.
 
 ## 0.233.1 — 2026-11-05
@@ -2328,14 +2587,14 @@ by days** (to check, for one, that the testers who share one account signed in f
 Android). Accounts has a search that narrows the list as it is typed, by email, username or name,
 every word anywhere, without capitals or accents ("zoe" finds Zoë); Enter opens the one
 account left, and the search stays when the list is drawn again (an account saved). An account's
-dialog has «See their activity», which opens Activity at `#/audit?actor=<id>`. Activity has an
+dialog has "See their activity", which opens Activity at `#/audit?actor=<id>`. Activity has an
 account (typed by email or username, offered in a datalist, or its name pressed in a row: the
 email or username that is exactly one account's, else the only account the text is part of; with
 several or none it says so and asks nothing), what to show (each family of the actions the log
 holds, then each of its actions; Devices among them, which the list lacked), and two days, from
 the first moment of one to the last of the other in the browser's zone. The filters live in the
-address (`#/audit?actor=3&action=device.create&since=2026-11-01&until=2026-11-05`), «Older» pages
-with all of them on, an answer to a filter changed since is dropped, and «Clear filters» takes them
+address (`#/audit?actor=3&action=device.create&since=2026-11-01&until=2026-11-05`), "Older" pages
+with all of them on, an answer to a filter changed since is dropped, and "Clear filters" takes them
 off. `GET /api/admin/audit` takes `exact=1` (that action alone; without it `action` is still what
 actions begin with, now with `_` and `%` as themselves) and `since` and `until` (ISO times, both
 included; 400 `field_invalid` for what isn't one); `GET /api/admin/audit/actions` → `{ actions }`,
@@ -2356,14 +2615,14 @@ address has one.
 
 **Settings › Daily summary: choose the modules of each notice, and a section that sits right on a
 phone**. Each notice has a switch for every module in use that gives it something
-(«Includes»: Tasks and Projects in the morning; Tasks, Projects, Next and Notes in the evening),
+("Includes": Tasks and Projects in the morning; Tasks, Projects, Next and Notes in the evening),
 when there are two or more: `prefs.day.<notice>.modules` keeps the ones taken out (`{ notes: false
 }`), so a module that comes later is in, and one taken out is left out of that notice and of its
 part of the page (`agenda` or `done`, `DAY_PARTS`). `PATCH /api/me` changes one module at a time
 (400 `field_invalid` naming `day` for one that isn't a mount or a switch that isn't true or false).
 `/api/modules` says what each module gives the summary (`day`). The section was drawn with the
 kit's field, as wide as its box, and a plain link beside it: on an iPhone the time field ran under
-«See today's», which read as text. Now each notice is a block of its own: its switch, the time in a
+"See today's", which read as text. Now each notice is a block of its own: its switch, the time in a
 row of its own as wide as a time, the modules, and a button with a sun or a moon to its page.
 
 ## 0.231.0 — 2026-11-04
@@ -2477,7 +2736,7 @@ Changes made without a signal, on leaving and on another account signing in.
   so (`kit.account.signOutOffline`) and everything stays; a session that had already ended (401)
   lets go of the device as before. It answers `true` when it left, `false` when it stayed.
 - **`signOut({ ask })`** asks first, with the count, when changes wait anywhere on the device
-  (`kit.account.unsent`, «Sign out anyway»): new `pendingChanges()` counts every `*-local`
+  (`kit.account.unsent`, "Sign out anyway"): new `pendingChanges()` counts every `*-local`
   `outbox` (the modules not open too, without opening anything else) and the preferences kept.
   `ask` can be a function `(n) → Promise<boolean>`. **`before`**: what the app does once the server
   has heard, before the device lets go. Without the options, as before (except the offline case).
@@ -2715,10 +2974,10 @@ The service worker, the host and Work's shell:
   web and desktop apps call themselves `Anthropic/ClaudeAI`, which the
   list of known assistants didn't have, so their label was the name cleaned of its signs. The
   known names are compared now without case, spaces or signs (`Anthropic/ClaudeAI`, `claude-ai`
-  and `Claude AI` are «Claude»; `claude-code` and `Claude Code` «Claude Code»…); an unknown one is
+  and `Claude AI` are "Claude"; `claude-code` and `Claude Code` "Claude Code"…); an unknown one is
   its title or the last part of its name, in 24 letters at most (it was 40). A session opened
   before this version keeps its id and is named again from it, so the next call is already
-  «Claude»; what was written before keeps the name it got.
+  "Claude"; what was written before keeps the name it got.
 
 ## 0.210.1 — 2026-10-29
 
@@ -2737,7 +2996,7 @@ The service worker, the host and Work's shell:
   account is; and one's people (`peopleOf`, the share dialog's chips) name someone known only
   by offers not yet accepted by the address it went to, not by the account's name. Tasks' list
   shows its pending shares the same way from 1.124.1.
-- **«Every tool from the start» stays on** (Settings › Your AI in a host). The switch sent its
+- **"Every tool from the start" stays on** (Settings › Your AI in a host). The switch sent its
   `PUT` to the module's base (`/tasks/api/me/ai-tools`), which answered 404, and went back; it
   goes to the host's own route at the site's root now. The kit's client has `api.root.put` and
   `api.root.patch` beside `get`, `post` and `delete`.
@@ -2805,7 +3064,7 @@ The service worker, the host and Work's shell:
 
 - **What an assistant does says which assistant it was** (the activity log said the person did
   everything, when an agent did most of it through the MCP). Each MCP server hands its
-  tools `principal.via`: the assistant the call comes from («Claude Code», «ChatGPT», «Codex»…),
+  tools `principal.via`: the assistant the call comes from ("Claude Code", "ChatGPT", "Codex"…),
   as its client named itself when the session began (`clientInfo`, `clientLabel()`). It travels
   in the session's id, so a deployment doesn't lose it; a call without a session has none. A host's
   `recordChanges` writes it in each `mcp.tool` line (`meta.via`), and the admin's Activity shows
@@ -2860,7 +3119,7 @@ The service worker, the host and Work's shell:
   `/api/auth/config` and drew itself as an app on its own, without Modules, deleting the account,
   the other modules' groups or About of the whole app. Then, for each kind:
   - **What only the server knows** (Password and sign-in, Your AI, Notifications, Plan, where the
-    session is open) says «Needs a connection» in its place instead of a toast and an empty
+    session is open) says "Needs a connection" in its place instead of a toast and an empty
     section, and is drawn again, fresh, once the server answers.
   - **Preferences go in a queue** (the theme, the language, the look, the name, the modules in use
     and their order, the calendar's button): applied here at once, kept on this device
@@ -2900,8 +3159,8 @@ The service worker, the host and Work's shell:
   `celebrate(origin, { root })` —confetti from what was ticked and the "ding"— and `playStep()`
   for a part done. Its confetti is animated with the
   Web Animations API, so it needs no stylesheet, and hangs in the open dialog the origin is in (a
-  dialog is drawn over everything else). One choice, in Settings › Language and theme › «When
-  something is done»: animation and sound, with a button to try it, kept on the device
+  dialog is drawn over everything else). One choice, in Settings › Language and theme › "When
+  something is done": animation and sound, with a button to try it, kept on the device
   (`suite.celebrate`); until the person chooses there, what they chose in Tasks
   (`tasks.celebrate`) holds, so nobody's setting flips. The worker keeps `celebrate.js` with the
   kit.
@@ -2961,7 +3220,7 @@ The service worker, the host and Work's shell:
   Avast's Web Shield, with its MCP detection,
   rewrites any answer to a path ending in `/mcp` (or a GET ending in `/sse`) that has a
   `Content-Length` into one that says `transfer-encoding: chunked` and isn't, so the client fails
-  with «Invalid character in chunk size». It happened to every MCP client on such a computer,
+  with "Invalid character in chunk size". It happened to every MCP client on such a computer,
   against production too (`https://work.cronumstudio.com/mcp`), not only to the tests. A chunked
   answer it lets through, so `sendJson()` and `serveStatic()` leave the length out for those paths
   and Node sends them chunked; the OAuth modules (`oauth.js`, `workos-accounts.js`) use `http.js`'s
@@ -3126,8 +3385,8 @@ The service worker, the host and Work's shell:
 
 - **About shows Cronum Work's version again, from every module**: a module mounted in a
   window of Work's shell starts no update watcher of its own (the shell's is the whole app's), so
-  its Settings › About had none: «—» for the version, no module's version on its card, and «Check
-  for updates» answered that the server couldn't be asked, though the shell's notice of a new
+  its Settings › About had none: "—" for the version, no module's version on its card, and "Check
+  for updates" answered that the server couldn't be asked, though the shell's notice of a new
   version came. With no `updates` of its own, About now uses the page registry's
   (`workRegistry().updates`, and its `applyUpdate`, which waits for the whole app's worker).
 ## 0.192.1 — 2026-10-26
@@ -3215,7 +3474,7 @@ The service worker, the host and Work's shell:
   `listTools(principal)` and `instructionsFor(principal)` (what `tools/list` and `initialize`
   answer). `capResult` is exported; `host.js` exports `prefixNames`.
 - **"Unknown tool"** names the tools whose name ends in the one asked for.
-- **/admin › Activity** shows those lines as «Changed something from an assistant», with a filter «From an assistant».
+- **/admin › Activity** shows those lines as "Changed something from an assistant", with a filter "From an assistant".
 
 ## 0.189.0 — 2026-10-26
 
@@ -3504,7 +3763,7 @@ The service worker, the host and Work's shell:
 ## 0.161.0 — 2026-10-25
 
 - **Deleting one's account leaves nothing of it on the device** (`settings.js`, `signin.js`
-  `leave()`). Settings' «Delete account» signed the browser out and went to the sign-in, but every
+  `leave()`). Settings' "Delete account" signed the browser out and went to the sign-in, but every
   module's copy (`<app>-local`) stayed: offline, Notes drew the deleted account's notes for
   whoever opened it next. It now leaves the way signing out does, through one routine: the copies
   cleared, the suite's app told, the whole window to the provider's page or this site's sign-in.
@@ -3768,7 +4027,7 @@ assistant that still calls a tool by a name `tools/list` no longer announces.
   call of the day is spent: types, `enum`, `required`, `minimum`/`maximum` and the exclusive ones,
   `minLength`/`maxLength`, `minItems`/`maxItems`, `pattern`, `anyOf`/`oneOf`, nested `properties`
   and `items`, and `format: 'date'`. A call that doesn't fit gets `isError` and a sentence of what
-  to correct («"lag" must be between -365 and 365»), never the value; the tool doesn't run, and the
+  to correct (`"lag" must be between -365 and 365`), never the value; the tool doesn't run, and the
   log notes the tool and the sentence. Old parameter names (`legacyParams`) are checked as the new.
   - **What it lets through, on purpose**, because the tools have always read it and an assistant
     sends it: a number in quotes for an integer or a number (`"3"`), `"true"`/`"false"` or 0/1 for
@@ -4242,11 +4501,11 @@ assistant that still calls a tool by a name `tools/list` no longer announces.
 - **The admin's account dialog, compact** (`web/admin.js`, `web/kit.css`, catalogs). Only the page changes; the API
   is the same.
   - **Folds that say what they hold**: Account (email and role), Plan (the plan and until when, or
-    «(by default)» in the warning colour), Extras (how many are in force) and, with local accounts,
+    "(by default)" in the warning colour), Extras (how many are in force) and, with local accounts,
     Password. One open at a time; Plan opens first. Signing out everywhere, the second step and
     deleting the account sit apart at the end, the deletion on its own on the right.
   - **Plan**: plan, end and reason in one row with one line of help; the reason the admin gave is
-    in the form, so changing only the end keeps it. «Back to the default plan» only shows when the
+    in the form, so changing only the end keeps it. "Back to the default plan" only shows when the
     plan is the admin's: a subscription is not taken back here.
   - **Extras**: only those in force, each with Take back; adding one and the history (ended, taken
     back, the plans set) fold away.
@@ -4288,8 +4547,8 @@ assistant that still calls a tool by a name `tools/list` no longer announces.
     grant that gives it: `kind` `admin` or `subscription` (`provider`), `ends`, `note` and
     `organization_id` when it is a group's. Of two grants of the plan shown, the one that keeps it longest.
   - `GET /api/admin/users` and the other answers about an account carry it as `plan_source`.
-  - **Users**: the default plan reads «Pro (by default)», never as a gift; a gift says until when or
-    «for good», and its reason; a subscription where it is paid, and whether it is a group's. The
+  - **Users**: the default plan reads "Pro (by default)", never as a gift; a gift says until when or
+    "for good", and its reason; a subscription where it is paid, and whether it is a group's. The
     account's dialog says the same at the top of Plan and, on the default plan, that nothing keeps it.
   - **A reason for a plan**: the plan form has an optional Reason, sent as `note`. `PUT
     /api/admin/users/:id/plan` trims it, keeps 200 characters, and records it in the log's

@@ -657,7 +657,7 @@ test('over HTTP: signing out forgets this browser’s notices, only its own and 
   }
 });
 
-test('over HTTP: a device’s notices end with the session they were turned on in, wherever it is closed (audit of 6/11, pwa-2)', async (t) => {
+test('over HTTP: a device’s notices end with the session they were turned on in, wherever it is closed', async (t) => {
   const { suite, browser } = await start(t, { push: true });
   suite.accounts.create({ username: 'ada', password: 'ada-password' });
   const keys = deviceKeys();

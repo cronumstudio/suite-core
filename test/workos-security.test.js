@@ -529,9 +529,9 @@ test('the client: a user found by email, and one made with a password and its em
   }
 });
 
-/* ------------------------------ audit of 6/11 ------------------------------ */
+/* ------------------------------ security checks ------------------------------ */
 
-test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s reason too (audit sc-auth-7)', async () => {
+test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s reason too', async () => {
   const { person, call, workos } = start({ options: { minPasswordLength: 10 } });
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   const nine = await call('POST', '/api/me/sign-in/password', { as: ada, body: { current_password: 'correct horse', password: 'ninechars' } });
@@ -549,14 +549,14 @@ test('the shortest password is this app\'s, said with the refusal, and WorkOS\'s
   assert.equal(owner.security.logins.minPasswordLength, 12, 'the admin\'s new accounts follow it too (api.js)');
 });
 
-test('a password check tells WorkOS where it comes from (audit sc-auth-13)', async () => {
+test('a password check tells WorkOS where it comes from', async () => {
   const { person, call, workos } = start();
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   await call('POST', '/api/me/sign-in/two-factor/setup', { as: ada, body: { password: 'correct horse' } });
   assert.deepEqual(workos.checked.at(-1), { email: 'ada@example.com', ip: '127.0.0.1' });
 });
 
-test('the codes of the second step at WorkOS have the brake a local one has (audit sc-auth-13)', async () => {
+test('the codes of the second step at WorkOS have the brake a local one has', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-workos-brake-'));
   const database = openDatabase({ dataDir: dir, name: 'brake' });
   migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });
@@ -576,7 +576,7 @@ test('the codes of the second step at WorkOS have the brake a local one has (aud
   assert.equal(workos.people.get(ada.workosId).factors.length, 1, 'still on');
 });
 
-test('before what can\'t be undone, the password at WorkOS of whoever has one; Google & co. their session (audit authz-9)', async () => {
+test('before what can\'t be undone, the password at WorkOS of whoever has one; Google & co. their session', async () => {
   const { person, security, workos } = start();
   const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
   const gil = person({ username: 'gil', method: 'GoogleOAuth' });
@@ -591,4 +591,23 @@ test('before what can\'t be undone, the password at WorkOS of whoever has one; G
   assert.ok(!workos.checked.some((c) => c.email === 'gil@example.com'), 'Google\'s: no password asked of WorkOS');
   workos.down = true;
   await assert.rejects(check(ctxOf(ada), ada.user, { confirm: true, password: 'correct horse' }), { status: 503, code: 'provider_unavailable' });
+});
+
+test('turning the second step on at WorkOS: wrong codes count against the same brake', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-workos-enable-'));
+  const database = openDatabase({ dataDir: dir, name: 'brake' });
+  migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });
+  const limiter = createRateLimiter({ database, limits: { code: 3 } });
+  const { person, call, workos } = start({ options: { limiter } });
+  const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
+  const setup = await call('POST', '/api/me/sign-in/two-factor/setup', { as: ada, body: { password: 'correct horse' } });
+  const good = () => totp(base32Decode(setup.body.secret), now());
+  const wrong = String((Number(good()) + 1) % 1_000_000).padStart(6, '0');
+  for (let i = 0; i < 3; i++) {
+    const tried = await call('POST', '/api/me/sign-in/two-factor/enable', { as: ada, body: { code: wrong } });
+    assert.deepEqual([tried.status, tried.body.error], [400, 'code_invalid']);
+  }
+  const braked = await call('POST', '/api/me/sign-in/two-factor/enable', { as: ada, body: { code: good() } });
+  assert.deepEqual([braked.status, braked.body.error], [429, 'too_many_attempts']);
+  assert.equal(workos.people.get(ada.workosId).factors.length, 0, 'not turned on by trying every code');
 });

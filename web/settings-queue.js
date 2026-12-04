@@ -17,7 +17,7 @@
  * sent only while the same person is signed in (`/api/auth/me`), and gone on signing out
  * (signin.js leave).
  *
- * Learnt (audit of 30/10): a choice that reaches the server takes out of the queue what it says
+ * Learnt: a choice that reaches the server takes out of the queue what it says
  * again (the older one, sent later, undid it); in a host every module's copy of the kit shares the
  * queue and the person's row (`/tasks/api/me` and `/notes/api/me` are one), so one copy sends at a
  * time (a Web Lock) and reads each change from the queue as it goes; a change kept more than a day

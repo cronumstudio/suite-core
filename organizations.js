@@ -141,7 +141,7 @@ export function organizationsSchema(d) {
 const POWER = { owner: 3, admin: 2 };
 const power = (role) => POWER[role] ?? (role ? 1 : 0);
 
-/** A slug from a name: "Casa Andersen" → "casa-andersen", made unique by the caller (also portability.js). */
+/** A slug from a name: "Casa Valdor" → "casa-valdor", made unique by the caller (also portability.js). */
 export const slugOf = (name) => String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'group';
 
@@ -465,8 +465,8 @@ export function createOrganizations({
           if (heir != null) {
             database.run("UPDATE memberships SET role = 'owner' WHERE organization_id = ? AND user_id = ?", id, heir);
           } else if (archive(id)) {
-            // Nobody left in it: what it pays would renew with nobody to cancel it (billing hooks this,
-            // Martin's decision of 13/11/2026). Noted in the log, as a deletion is.
+            // Nobody left in it: what it pays would renew with nobody to cancel it (billing hooks this).
+            // Noted in the log, as a deletion is.
             for (const hook of archivedHooks) hook({ organization, reason: 'empty' });
             audit?.record({
               action: 'org.archive', targetType: 'organization', targetId: id, organizationId: id,

@@ -40,7 +40,7 @@ test('blank: as before without the new options, a heading of its own alone in a 
   assert.equal(sentence.children[0].children[0].textContent, '🛒');
 });
 
-test('blank: loading is the spinner and «Cargando…», said to a screen reader', () => {
+test('blank: loading is the spinner and "Loading…", said to a screen reader', () => {
   const loading = blank({ loading: true, page: true });
   assert.match(classOf(loading), /kit-blank--loading/);
   assert.equal(loading.getAttribute('role'), 'status');
@@ -54,7 +54,7 @@ test('one size of title for a list\'s empty place and a view\'s', () => {
   assert.doesNotMatch(kit, /\.kit-blank h2 \{[^}]*title3/);
 });
 
-test('addBar: a +, the field, the module\'s tools and «Añadir»; onAdd gets what was typed', () => {
+test('addBar: a +, the field, the module\'s tools and "Add"; onAdd gets what was typed', () => {
   const tool = document.createElement('button');
   const added = [];
   const bar = addBar({ placeholder: 'Añadir una tarea', tools: [tool], onAdd: (text) => added.push(text), className: 'add-task', id: 'f', input: { id: 'i', maxlength: '500' } });

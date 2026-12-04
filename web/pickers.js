@@ -1,6 +1,6 @@
 /**
- * Choosing a collection's colour and its icon, the same in every module (audit of 6/11,
- * ui-dialogos-9): the kit's twelve colours by name, and twenty icons in view with «Más…» for the
+ * Choosing a collection's colour and its icon, the same in every module:
+ * the kit's twelve colours by name, and twenty icons in view with "More…" for the
  * rest (palette.js). What it has now and the palette no longer offers is kept, shown first.
  */
 import { el } from './dom.js';
@@ -14,7 +14,7 @@ const press = (node, on) => node.setAttribute('aria-pressed', String(Boolean(on)
  * Notes and Projects store) or a name (`as: 'name'`, Next's). One the palette doesn't have (from
  * before, or set through an assistant) is offered first, marked, painted with `paint(value)`
  * (by default the value itself, a hex) and named with `nameOf(value)` if given.
- * `none: { label, swatch }` adds a choice for no colour (Next's «Automático», a group's «Sin
+ * `none: { label, swatch }` adds a choice for no colour (Next's "Automatic", a group's «Sin
  * color»), a pill with a dot of `swatch` and the label; chosen, the value is null.
  * `except` leaves out names a module can't offer (Projects': those too close to its accent and
  * its states); one of them that a collection has is kept, as one from before.
@@ -67,7 +67,7 @@ export function colorPicker({
 }
 
 /**
- * The icons: `frequent` in view (the kit's twenty), «Más…» unfolding `more` (the rest of the
+ * The icons: `frequent` in view (the kit's twenty), "More…" unfolding `more` (the rest of the
  * kit's), each an emoji to press. `value` is the one it has now; one that is not in view is shown
  * first, chosen, so a list keeps an icon no longer offered. `typed: true` adds a short field to type
  * or paste any other (Projects, Next), `none: { label }` a link to leave it without one (Next).

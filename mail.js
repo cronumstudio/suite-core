@@ -74,7 +74,7 @@ const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
  * anything else. What someone types to invite must be one: `"Win a phone" <ana@example.com>`
  * matches nobody's account, so it went as an address without one, and parseAddress took
  * ana@example.com out of it to deliver it, under that name and past her blocking invitations,
- * which looks for the whole text (audit sc-data-7). Nor the same address spelt another way that
+ * which looks for the whole text. Nor the same address spelt another way that
  * a mail server delivers to it all the same: a dot at the end of the domain, an invisible
  * character, a letter written as a variant of itself (a full-width one, which NFKC changes).
  */

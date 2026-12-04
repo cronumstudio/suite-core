@@ -11,17 +11,31 @@
  * The person then becomes an account through the suite's identities
  * (accounts.fromIdentity): linked by a verified email to the account they
  * had, the admin email taking over the first administrator, or a new one.
+ * A new one only as SIGNUP says: unless it is 'open', for the admin email or
+ * an address with an invitation waiting; the provider letting someone in is
+ * not enough (Google or a realm open to self-registration let anyone in).
  *
  * AI clients keep using the app's built-in OAuth, whose consent screen sends
  * whoever isn't signed in to the provider and back.
  */
 import crypto from 'node:crypto';
 import { createKeySet, verifyJwt } from './jwt.js';
-import { localPath, signInFlowCookies, signedOutHere } from './http.js';
+import { localPath, signInFlowCookies, signedOutHere, sendJson } from './http.js';
+import { answersWithAddress } from './terms.js';
 import { safeEqual } from './crypto.js';
 
 const TIMEOUT_MS = 8000;
 const DISCOVERY_TTL_MS = 3600 * 1000;
+
+/** What the log says when SIGNUP keeps someone out, by why (accounts.fromIdentity's `reason`). */
+const SIGNUP_CLOSED = {
+  email_not_verified: 'the provider did not say their email is verified (email_verified), so it can\'t be matched to an '
+    + 'account here nor be the admin email. Set the provider to send email_verified=true, or SIGNUP=open',
+  linked_under_another_subject: 'an account here with their verified email is linked to another id at this provider '
+    + '(their account there made again?). It is not moved by itself: the provider may give one address to two people',
+  no_account: 'accounts are made by the administrator in /admin, with the person\'s email, which links them when they '
+    + 'sign in (SIGNUP)',
+};
 
 /** The provider doesn't answer: signing in can't be completed right now. */
 export class OidcUnavailable extends Error {}
@@ -175,13 +189,18 @@ export function createOidcClient({
  * @param {object} options.oidc         from createOidcClient()
  * @param {object} options.accounts     from createAccounts(): fromIdentity() does the rest
  * @param {string} [options.adminEmail] whoever signs in with this verified email administers
+ * @param {'admin'|'invite'|'open'} [options.signup]  who may get a new account (SIGNUP)
+ * @param {(email: string) => ({ role: string }|null)} [options.invited]  claims the invitation waiting for a
+ *   verified email (account-mail.js claimInvitation)
  * @param {object} options.sessions     open(res, userId, { idpSessionId, req }) opens the app's session
  * @param {(req, res) => string|null} [options.afterSignIn]   where a sign-in that would land on `/`
  *   goes instead, once the session is open (device-pages.js connectAfterSignIn), or null for `/`
+ * @param {object} [options.terms]   the install's terms (terms.js): an account that has yet to accept
+ *   them goes to their page before anything else, as with WorkOS
  */
 export function createOidcAccounts({
-  baseUrl, oidc, accounts, adminEmail = '', sessions, secureCookies = false, stateCookie = 'suite_oidc',
-  pendingDeletion = null, afterSignIn = null, origins = null, log = console.log,
+  baseUrl, oidc, accounts, adminEmail = '', signup = 'admin', invited = null, sessions, secureCookies = false,
+  stateCookie = 'suite_oidc', pendingDeletion = null, afterSignIn = null, origins = null, terms = null, log = console.log,
 }) {
   const BASE_URL = noSlash(baseUrl);
   const REDIRECT = `${BASE_URL}/auth/callback`;
@@ -189,7 +208,7 @@ export function createOidcAccounts({
   const PROVIDER = `oidc:${new URL(oidc.issuer || 'https://unset').host}`;
 
   // One cookie per sign-in, for 30 minutes, read with the suite's parseCookies (http.js
-  // signInFlowCookies; audit sc-auth-6 and sc-auth-10, as in workos-accounts.js).
+  // signInFlowCookies, as in workos-accounts.js).
   const flows = signInFlowCookies({ cookie: stateCookie, secure: secureCookies });
   const redirect = (res, target) => {
     res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
@@ -203,13 +222,19 @@ export function createOidcAccounts({
         const state = crypto.randomBytes(16).toString('base64url');
         const nonce = crypto.randomBytes(16).toString('base64url');
         const back = Buffer.from(localPath(url.searchParams.get('return'))).toString('base64url');
-        // Where they come from, for an account made on the way back (origins.js), with the state.
-        const from = origins?.pack(origins.fromLogin(req, url)) || '';
-        flows.start(res, state, [state, verifier, nonce, back, ...(from ? [from] : [])].join('.'));
+        // Where they come from, for an account made on the way back: held on the server under the
+        // state (origins.js), never in the sign-in's cookie.
+        origins?.hold(state, origins.pack(origins.fromLogin(req, url)));
+        // The box of the terms ticked in the kit's form, as with WorkOS (workos-accounts.js).
+        if (terms && await terms.tickedAt(req)) terms.hold(state);
+        flows.start(res, state, [state, verifier, nonce, back].join('.'));
         // `prompt=login` from the device connect page (device-pages.js), to sign in as someone else,
         // and after someone signed out in this browser (http.js SIGNED_OUT_COOKIE).
         const fresh = url.searchParams.get('prompt') === 'login' || signedOutHere(req);
-        redirect(res, await oidc.authorizationUrl({ redirectUri: REDIRECT, state, challenge, nonce, fresh }));
+        const target = await oidc.authorizationUrl({ redirectUri: REDIRECT, state, challenge, nonce, fresh });
+        // The kit's sign-up posts its box of the terms and opens the address itself (terms.js).
+        if (answersWithAddress(req)) sendJson(res, 200, { location: target });
+        else redirect(res, target);
       } catch (err) {
         log(`[oidc] sign-in could not start: ${err.message}`);
         redirect(res, `/?auth_error=${err instanceof OidcUnavailable ? 'unavailable' : 'failed'}`);
@@ -218,7 +243,7 @@ export function createOidcAccounts({
     }
 
     if (url.pathname === '/auth/callback') {
-      const [state, verifier, nonce, back, from] = String(flows.take(req, res, url.searchParams.get('state')) || '').split('.');
+      const [state, verifier, nonce, back] = String(flows.take(req, res, url.searchParams.get('state')) || '').split('.');
       const code = url.searchParams.get('code');
       // Without a state matching the cookie's, this return wasn't started by
       // this browser: it could be someone slipping their own account into it.
@@ -229,12 +254,13 @@ export function createOidcAccounts({
       }
       try {
         const claims = await oidc.exchangeCode({ code, verifier, redirectUri: REDIRECT, nonce });
-        origins?.arriving(req, from);
+        origins?.arriving(req, origins.take(state));
+        const ticked = terms?.take(state) ?? false;
         const user = accounts.fromIdentity({
           provider: PROVIDER, subject: claims.sub, email: claims.email ?? null,
           emailVerified: claims.email_verified === true || claims.email_verified === 'true',
           displayName: claims.name ?? null, username: claims.preferred_username ?? null,
-        }, { adminEmail });
+        }, { adminEmail, signup, invited });
         // Its owner asked to delete it: no session, the offer to take it back (account-deletion.js).
         if (user.disabled_at && user.delete_after && pendingDeletion) {
           redirect(res, `/?account_deletion=${encodeURIComponent(pendingDeletion(user))}&until=${encodeURIComponent(user.delete_after)}`);
@@ -249,8 +275,15 @@ export function createOidcAccounts({
         sessions.open(res, user.id, { idpSessionId: `oidc:${claims.sid || '-'}`, req });
         const target = localPath(Buffer.from(back || '', 'base64url').toString('utf8') || '/');
         // A phone's connect page that sent here: straight back to it, not by `/` (device-pages.js).
-        redirect(res, (target === '/' && afterSignIn?.(req, res)) || target);
+        const next = (target === '/' && afterSignIn?.(req, res)) || target;
+        // The terms first, for an account that has yet to accept them (terms.js).
+        redirect(res, terms ? terms.afterSignIn(user.id, { ticked, req, next }) : next);
       } catch (err) {
+        if (err.code === 'signup_closed') {
+          log(`[oidc] someone without an account here was not let in: ${SIGNUP_CLOSED[err.reason] || SIGNUP_CLOSED.no_account}`);
+          redirect(res, '/?auth_error=signup_closed');
+          return true;
+        }
         log(`[oidc] sign-in could not be completed: ${err.message}`);
         redirect(res, `/?auth_error=${err instanceof OidcUnavailable ? 'unavailable' : 'failed'}`);
       }

@@ -78,7 +78,7 @@ test('screen classes and how many columns of 320 px fit', () => {
 test('normalizeLayout: columns of one or two, four windows at most, each module once', () => {
   assert.deepEqual(normalizeLayout({ cols: [{ w: 2, wins: ['notes'] }, { w: 1, wins: ['next', 'tasks'], h: 0.3 }], focus: 'tasks' }),
     { cols: [{ w: 2, wins: ['notes'] }, { w: 1, wins: ['next', 'tasks'], h: 0.3 }], focus: 'tasks' });
-  // The prototype's `{ slots }`, which nothing writes (audit of 6/11, sc-shell-17): nothing.
+  // The prototype's `{ slots }`, which nothing writes: nothing.
   assert.deepEqual(normalizeLayout({ slots: [{ module: 'next', w: 1.5 }], focus: 'next' }).cols, []);
   assert.deepEqual(normalizeLayout({ cols: [{ wins: [{ module: 'tasks', route: 'list/12' }] }] }),
     { cols: [{ w: 1, wins: ['tasks'] }], focus: 'tasks' }, 'a window with its route (ventanas.md)');
@@ -854,7 +854,7 @@ test('phones: one window, a tab per module, switching by tab only', () => {
   assert.equal(tabs.children[0].getAttribute('aria-current'), 'true');
 
   // A sideways finger is the module's (a row to the trash, Next's line, the Gantt), never another
-  // module (Martin, 14/11): quick or slow, either way, in the middle or from an edge.
+  // module: quick or slow, either way, in the middle or from an edge.
   told.length = 0;
   for (const [start, moves] of [
     [{ x: 300, y: 400 }, [{ clientX: 280, clientY: 402, timeStamp: 20 }, { clientX: 150, clientY: 405, timeStamp: 120 }]],
@@ -978,7 +978,7 @@ test('destroy: every listener off, the bars and tabs gone, the windows left to t
   assert.equal(made.get('notes').style.transform, '');
 });
 
-test('maximize: a head’s button gives its window the whole desk and turns «Restore»; the layout stays, any change restores', () => {
+test('maximize: a head’s button gives its window the whole desk and turns "Restore"; the layout stays, any change restores', () => {
   const { desk, made, windows, head, press } = setup();
   windows.set({ cols: [{ wins: ['notes'] }, { wins: ['next'] }] });
   const button = (m) => head(m).querySelector('.cw-win__max');

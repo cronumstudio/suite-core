@@ -4,14 +4,19 @@
  * password, or one of ten recovery codes when the phone is gone.
  *
  * · The secret is kept encrypted (AES-256-GCM, crypto.js) with a key derived
- *   from the session secret: a copy of the database alone doesn't give it.
+ *   from the session secret. With SESSION_SECRET set, a copy of the database
+ *   alone doesn't give it; without it, the generated secret is kept in the
+ *   database too (sessions.js), so the challenge below doesn't rely on it.
  *   Changing SESSION_SECRET makes it unreadable; the recovery codes still
  *   work (they are hashes), and with one of them, or an administrator, the
  *   second step is turned off and set up again.
  * · A code works once: the time step it belongs to is remembered.
  * · Recovery codes are kept as hashes and each works once.
  * · Between the password and the code there is no session, only a signed
- *   challenge that lasts five minutes and says who passed the first step.
+ *   challenge that lasts five minutes and says who passed the first step. Its
+ *   key is made when the server starts and kept only in memory: neither the
+ *   database nor the settings hold it, so whoever has a copy of them still
+ *   needs the password. A restart asks anyone halfway through for it again.
  *
  * With WorkOS or an OpenID Connect provider the second step is the provider's.
  */
@@ -25,6 +30,8 @@ const STEP_SECONDS = 30;
 const DIGITS = 6;
 const CHALLENGE_MS = 5 * 60 * 1000;
 const RECOVERY_CODES = 10;
+/** How long a setup waits for its first code: after that it is started again, with the password. */
+const SETUP_MS = 30 * 60 * 1000;
 
 export function twoFactorSchema(d) {
   d.exec(`CREATE TABLE IF NOT EXISTS user_two_factor (
@@ -119,6 +126,9 @@ export function createTwoFactor({
 }) {
   // The key that encrypts the secrets, derived from the session secret.
   const key = crypto.createHash('sha256').update(sign('two-factor-secrets')).digest();
+  // The one that signs the challenges: this process's own, in memory only.
+  const challengeKey = crypto.randomBytes(32);
+  const signChallenge = (body) => crypto.createHmac('sha256', challengeKey).update(`two-factor|${body}`).digest('base64url');
 
   const row = (userId) => database.get('SELECT * FROM user_two_factor WHERE user_id = ?', userId);
   const isEnabled = (userId) => Boolean(row(userId)?.confirmed_at);
@@ -162,23 +172,37 @@ export function createTwoFactor({
     return codes;
   }
 
-  /** Turns it on with a code from the new secret; returns the recovery codes, shown once. */
-  function enable(userId, code) {
-    return database.tx(() => {
+  /**
+   * Turns it on with a code from the new secret; returns the recovery codes, shown once. Wrong
+   * codes count against the same brake as the sign-in's (`req`), and a setup left waiting over
+   * SETUP_MS is gone: an open session must not be able to try codes until one turns it on, with
+   * recovery codes for whoever holds it.
+   */
+  function enable(userId, code, { req = null } = {}) {
+    const allowed = limiter ? limiter.checkCode(req, userId) : { allowed: true };
+    if (!allowed.allowed) throw new HttpError(429, 'too_many_attempts', { retry_after: allowed.retryAfter });
+    const codes = database.tx(() => {
       const found = row(userId);
       if (found?.confirmed_at) throw conflict('two_factor_enabled');
-      // Nothing to confirm, or a secret the key no longer opens (SESSION_SECRET changed).
-      const secret = secretOf(found);
+      // Nothing to confirm, a setup left waiting too long, or a secret the key no longer opens
+      // (SESSION_SECRET changed): started again, with the password.
+      const secret = found && clock() - Date.parse(found.created_at) <= SETUP_MS ? secretOf(found) : null;
       if (!secret) throw conflict('two_factor_not_started');
       const step = matchStep(secret, code, clock());
-      if (step == null) throw badRequest('code_invalid');
+      if (step == null) return null;
       const now = iso(clock());
       database.run('UPDATE user_two_factor SET confirmed_at = ?, last_step = ? WHERE user_id = ?', now, step, userId);
       database.run('UPDATE users SET two_factor_at = ? WHERE id = ?', now, userId);
-      const codes = newRecoveryCodes(userId);
-      onChange(userId);
-      return codes;
+      return newRecoveryCodes(userId);
     });
+    // Counted outside the transaction, as pass() does.
+    if (!codes) {
+      limiter?.codeFailed(req, userId);
+      throw badRequest('code_invalid');
+    }
+    limiter?.codeSucceeded(req, userId);
+    onChange(userId);
+    return codes;
   }
 
   /**
@@ -243,7 +267,7 @@ export function createTwoFactor({
   function challengeFor(userId) {
     const expires = clock() + CHALLENGE_MS;
     const body = `${userId}.${expires}`;
-    return `${body}.${sign(`two-factor|${body}`)}`;
+    return `${body}.${signChallenge(body)}`;
   }
 
   /** The user id of a challenge, or an error: `challenge_invalid` or `challenge_expired` (410). */
@@ -251,7 +275,7 @@ export function createTwoFactor({
     const [userId, expires, signature] = String(token ?? '').split('.');
     const body = `${userId}.${expires}`;
     if (!/^\d+$/.test(userId || '') || !/^\d+$/.test(expires || '') || !signature
-      || !safeEqual(signature, sign(`two-factor|${body}`))) throw badRequest('challenge_invalid');
+      || !safeEqual(signature, signChallenge(body))) throw badRequest('challenge_invalid');
     if (Number(expires) < clock()) throw new HttpError(410, 'challenge_expired');
     return Number(userId);
   }

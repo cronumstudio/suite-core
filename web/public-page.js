@@ -1,5 +1,5 @@
 /**
- * A public page's dialog, the same in every module (audit of 6/11: tasks-web-16, notes-web-13):
+ * A public page's dialog, the same in every module:
  * for its owner, turned on, its link to copy or open, the code to put it in a website (Pro's
  * `embed`; on another plan the fold says so) and the way to turn it off; turned off, what it would
  * show and the button to turn it on. The server's side is public-page.js.
@@ -159,8 +159,8 @@ export function publicDialog({
       paint();
     })
     .catch(() => {});
-  // «Activar» is the one primary button; «Cerrar» is plain at the foot's end, as a trash's
-  // (audit of 6/11, ui-dialogos-16: two black buttons side by side).
+  // "Activate" is the one primary button; "Close" is plain at the foot's end, as a trash's
+  // (two black buttons side by side).
   return openDialog({
     title: say('title', { name }), content: body, parent,
     actions: [{ label: t('kit.close') }],

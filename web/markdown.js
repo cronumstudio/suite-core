@@ -10,8 +10,10 @@
  * that notes use: headings (#), paragraphs, line breaks (two spaces or a
  * backslash at the end), lists (-, *, +, 1. and 1)) nested by indentation,
  * task lists (- [ ] / - [x]), quotes (>), fenced code (``` or ~~~), rules
- * (---), tables, and inline **strong**, *emphasis*, ~~struck~~, `code`,
- * [links](url "title"), <autolinks>, bare https:// addresses and
+ * (---), tables (where a `<br>` breaks a cell's line, as GitHub reads it;
+ * anywhere else it is text, like all HTML), and inline **strong**,
+ * *emphasis*, ~~struck~~, `code`, [links](url "title"), <autolinks>, bare
+ * https:// addresses and
  * ![images](src), with backslash escapes (\*) and the entities editors write
  * (&lt; &gt; &amp; &quot; &apos; &nbsp; and numeric ones). Two marks beyond
  * CommonMark, as Obsidian, Bear and Typora write them, because Markdown has
@@ -213,13 +215,23 @@ function inlineScan(text) {
   return { pairs: () => (pairs ||= bracketPairs(text)), noClose: new Map(), budget: 4 * text.length + 1024 };
 }
 
+/**
+ * A line break written as `<br>` (or `<br/>`, `<br />`): the only way a table's
+ * cell can break a line, so GitHub's tables, Notion's exports and Notes' own
+ * editor write it there. Read in a cell only; anywhere else it is text.
+ */
+const CELL_BREAK = /<br[ \t]*\/?>/iy;
+
 /** Inline content as nodes: { type: text | code | em | strong | del | mark | u | link | image | br, … }. */
 export function parseInline(text) {
-  return inline(text, 0);
+  return inline(text, 0, false);
 }
 
-/** parseInline, `depth` marks and links deep inside others. */
-function inline(text, depth) {
+/**
+ * parseInline, `depth` marks and links deep inside others; `cell`: the text
+ * is a table's cell, where `<br>` breaks the line.
+ */
+function inline(text, depth, cell) {
   if (depth >= MAX_NESTING) return text ? [{ type: 'text', text: unescapeText(text) }] : [];
   const scan = inlineScan(text);
   const out = [];
@@ -277,8 +289,18 @@ function inline(text, depth) {
       const link = readLink(text, i, scan);
       if (link) {
         flush();
-        out.push({ type: 'link', href: link.href, title: link.title, children: inline(link.label, depth + 1) });
+        out.push({ type: 'link', href: link.href, title: link.title, children: inline(link.label, depth + 1, cell) });
         i = link.end;
+        continue;
+      }
+    }
+
+    if (c === '<' && cell) {
+      CELL_BREAK.lastIndex = i;
+      if (CELL_BREAK.test(text)) {
+        flush();
+        out.push({ type: 'br' });
+        i = CELL_BREAK.lastIndex;
         continue;
       }
     }
@@ -318,7 +340,7 @@ function inline(text, depth) {
             buffer += c.repeat(run - size);
             flush();
             const type = DOUBLE[c] || (size === 2 ? 'strong' : 'em');
-            out.push({ type, children: inline(text.slice(start + size, close), depth + 1) });
+            out.push({ type, children: inline(text.slice(start + size, close), depth + 1, cell) });
             i = close + size;
             matched = true;
             break;
@@ -443,8 +465,8 @@ function parseBlocks(lines, depth = 0) {
       out.push({
         type: 'table',
         align: head.map((_, k) => align[k] ?? null),
-        head: head.map((c) => parseInline(c)),
-        rows: rows.map((row) => head.map((_, k) => parseInline(row[k] ?? ''))),
+        head: head.map((c) => inline(c, 0, true)),
+        rows: rows.map((row) => head.map((_, k) => inline(row[k] ?? '', 0, true))),
       });
       continue;
     }
@@ -530,22 +552,35 @@ export function titleOf(source) {
   return unescapeText(line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/\s+#+\s*$/, '')).trim();
 }
 
-/** The words of a note without its marks: for previews and snippets. */
+/** A row of a table made only of dashes (and colons): the rule under its head, no words. */
+const DASHES = /^:?-+:?$/;
+
+/**
+ * The words of a note without its marks: for previews and snippets. A
+ * table's cells read apart, " · " between them, and its rows a space apart
+ * ("| Author | Ada |" gives "Author · Ada"); empty cells and rows of dashes
+ * add nothing.
+ */
 export function plainText(source) {
-  const words = [];
-  const walk = (nodes) => {
+  const walk = (nodes, words) => {
     for (const node of nodes) {
       if (node.type === 'text' || node.type === 'code') words.push(node.text);
       else if (node.type === 'image') words.push(node.alt);
       else if (node.type === 'br') words.push(' ');
-      if (node.children) walk(node.children);
-      if (node.items) node.items.forEach((item) => walk(item.children));
-      if (node.head) { node.head.forEach(walk); node.rows.forEach((row) => row.forEach(walk)); }
+      if (node.children) walk(node.children, words);
+      if (node.items) node.items.forEach((item) => walk(item.children, words));
+      if (node.type === 'table') {
+        for (const row of [node.head, ...node.rows]) {
+          const cells = row.map((cell) => walk(cell, []).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+          if (cells.every((cell) => DASHES.test(cell))) continue;
+          words.push(cells.join(' · '), ' ');
+        }
+      }
       if (['paragraph', 'heading', 'code', 'list', 'quote', 'table'].includes(node.type)) words.push(' ');
     }
+    return words;
   };
-  walk(parseMarkdown(source).children);
-  return words.join('').replace(/\s+/g, ' ').trim();
+  return walk(parseMarkdown(source).children, []).join('').replace(/\s+/g, ' ').trim();
 }
 
 /* -------------------------------- rendering ------------------------------ */

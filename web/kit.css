@@ -418,6 +418,11 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
 .kit-error { margin: 0; color: var(--kit-danger); font-size: var(--look-footnote); }
 .kit-check { display: flex; align-items: center; gap: 9px; }
 .kit-check input { width: 18px; height: 18px; accent-color: var(--kit-accent); margin: 0; flex: none; }
+/* The box of the install's terms (terms.js): its sentence may wrap, with its two links in it. */
+.kit-terms { align-items: flex-start; }
+.kit-terms input { margin-block-start: 2px; cursor: pointer; }
+.kit-terms__label { font-size: var(--look-subhead); line-height: 1.4; cursor: pointer; overflow-wrap: anywhere; }
+.kit-terms__link { color: var(--kit-accent); text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
 .kit-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
 .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .kit-stack { display: grid; gap: 12px; }
@@ -629,7 +634,7 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
 
 /*
  * The bar that adds an item at the foot of a list (ui.js addBar, rule 16): a card with a +, the
- * field without a frame of its own and «Añadir». Where it sits (at the foot of a column, sticky
+ * field without a frame of its own and "Add". Where it sits (at the foot of a column, sticky
  * over a chart) is the module's.
  */
 .kit-add-bar {
@@ -664,7 +669,7 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
 .kit-dialog:not([open]) { display: none; }
 .kit-dialog--wide { width: min(760px, calc(100vw - 24px)); }
 .kit-dialog::backdrop { background: var(--kit-scrim); }
-/* One look in every module (Martin, 14/11): no line under the title nor over the buttons, and the
+/* One look in every module: no line under the title nor over the buttons, and the
    room below. A module never paints its own header, body or footer over these. */
 .kit-dialog__header { display: flex; align-items: center; gap: 8px; padding: 14px 10px 8px 20px; }
 .kit-dialog__header h2, .kit-dialog__titles h2 { margin: 0; font: 700 var(--look-title3)/1.2 var(--kit-font-display); letter-spacing: -.01em; }
@@ -971,7 +976,7 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
      page's: Notes' 1.5 made its box a pixel taller than the other modules', its magnifier lower. */
   font: inherit; font-size: max(16px, var(--look-body)); line-height: 1.45;
 }
-/* The kit's word in it («Buscar») in the kit's faint colour, light or dark: not the browser's grey. */
+/* The kit's word in it ("Search") in the kit's faint colour, light or dark: not the browser's grey. */
 .kit-side__search-input::placeholder { color: var(--kit-faint); opacity: 1; }
 /* «/» goes to the search (shell.js): its key, beside the word and never in it (it wouldn't fit), only on a
    big screen with a mouse or a trackpad, the sidebar beside the views; gone while the field has the focus
@@ -1349,7 +1354,7 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
 /* On a phone, what someone may do and the button to take it back go under their name. */
 .kit-share__people .kit-list__row { flex-wrap: wrap; gap: 8px 10px; }
 .kit-share__people .kit-list__text { flex: 1 1 150px; }
-/* A name never breaks mid-word ("Martíne / z" at 320 px, Tasks 1.x): one line, cut with "…", all of it in its title. */
+/* A name never breaks mid-word ("Alexandr / a" at 320 px): one line, cut with "…", all of it in its title. */
 .kit-share__name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .kit-share__pending { color: var(--kit-warn) !important; }
 .kit-share__permission { width: auto; margin-inline-start: auto; min-height: 34px; padding-block: 4px; font-size: var(--look-subhead); }
@@ -1568,6 +1573,11 @@ a.kit-linked__open:hover .kit-linked__title { text-decoration: underline; }
 .kit-fact__ok { color: var(--kit-ok); }
 /* An app's own `a { color: inherit }` (Next) mustn't turn the source link into plain text. */
 .kit-fact a { color: var(--kit-accent); }
+/* A source's address is one long word: it breaks anywhere rather than push a phone's page sideways. */
+.kit-fact__source { min-width: 0; overflow-wrap: anywhere; }
+/* About's notice of the code: the copyright line, then the links to the notices and to whoever runs it. */
+.kit-about-licence__copyright { font-weight: 600; }
+.kit-about-licence__links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
 /* Settings › Sharing (shared.js): one card for each thing shared, a row for each person. On a
    narrow phone the choice of permission goes under the name, never off the screen. */
 .kit-shared[aria-busy="true"]:empty { min-height: 120px; }
@@ -1893,7 +1903,7 @@ input, textarea { caret-color: var(--kit-accent); }
 .kit-chip--large { padding: 6px 13px; color: var(--kit-text); font-size: var(--look-subhead); }
 button.kit-chip { cursor: pointer; }
 button.kit-chip:hover { background: var(--kit-hover); }
-/* With a finger, 23 px are below the 24 of WCAG 2.5.8: an invisible margin takes the taps above and below, as the round check's (ui-movil-12). */
+/* With a finger, 23 px are below the 24 of WCAG 2.5.8: an invisible margin takes the taps above and below, as the round check's. */
 @media (pointer: coarse) {
   button.kit-chip { position: relative; }
   button.kit-chip::before { content: ""; position: absolute; inset: -7px 0; }
@@ -1916,7 +1926,7 @@ button.kit-chip:hover { background: var(--kit-hover); }
 .kit-swatch:is([aria-pressed="true"], [aria-checked="true"], .kit-swatch--on) {
   border-color: var(--kit-text); box-shadow: inset 0 0 0 2px var(--kit-panel);
 }
-/* No colour (Next's «Automático», a group's «Sin color»): a pill with a dot of what it gives, after
+/* No colour (Next's "Automatic", a group's "No colour"): a pill with a dot of what it gives, after
    the swatches (pickers.js colorPicker `none`). */
 .kit-swatch-none {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 5px;
@@ -1926,7 +1936,7 @@ button.kit-chip:hover { background: var(--kit-hover); }
 .kit-swatch-none__dot { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--kit-swatch, var(--kit-muted)); }
 .kit-swatch-none[aria-pressed="true"] { border-color: var(--kit-text); }
 
-/* The icons to choose (pickers.js iconPicker): twenty in view, «Más…» for the rest, under a short
+/* The icons to choose (pickers.js iconPicker): twenty in view, "More…" for the rest, under a short
    field to type any other where the module takes one. */
 .kit-icons { display: grid; gap: 8px; justify-items: start; min-width: 0; }
 .kit-icons__grid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -2002,7 +2012,7 @@ mark.kit-mark { background: var(--kit-accent-soft); color: var(--kit-text); bord
 
 /* ------------------------------ photos and files ----------------------------- */
 
-/* An item's «Archivos» (files.js attachments): photos as squares that fill the row, as many as
+/* An item's "Files" (files.js attachments): photos as squares that fill the row, as many as
    fit, and a PDF as a row of its own with its name and size. */
 .kit-files { margin-block-start: 18px; }
 .kit-files__title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--look-footnote); font-weight: 500; color: var(--kit-muted); }

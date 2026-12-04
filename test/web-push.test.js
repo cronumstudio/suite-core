@@ -212,7 +212,7 @@ test('a key that isn’t the install’s is the app’s mistake: a TypeError, be
   assert.deepEqual([seen.asked, seen.order], [0, []], 'refused before asking anything');
 });
 
-test('notices on for a person, the one way every app turns them on: asked first, then the key, the browser’s words for the device (pwa-13)', async (t) => {
+test('notices on for a person, the one way every app turns them on: asked first, then the key, the browser’s words for the device', async (t) => {
   const { publicKey } = generateVapidKeys();
   const seen = fakeBrowser(t);
   const posted = [];

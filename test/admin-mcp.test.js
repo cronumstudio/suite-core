@@ -453,6 +453,40 @@ test('the token: no more once the account is no administrator or is disabled; /a
   assert.equal(suite.database.get('SELECT COUNT(*) AS n FROM admin_mcp_oauth_grants').n, 0);
 });
 
+test('a new password or "sign out everywhere" ends its grants too, refresh tokens with them', async (t) => {
+  const { suite, base } = await serve(t);
+  const root = suite.accounts.byUsername(ROOT.username);
+  const grants = () => suite.database.get('SELECT COUNT(*) AS n FROM admin_mcp_oauth_grants WHERE user_id = ?', root.id).n;
+  /** A token and its refresh token, as Claude keeps them. */
+  const connect = async (password) => {
+    const c = claude(base);
+    const client = await c.register();
+    const asked = c.request(client.client_id);
+    const { code } = await c.allow(asked.params, { admin_password: password }, { Cookie: cookieOf(suite, root) });
+    assert.ok(code, 'a code for root');
+    const tokens = await (await c.exchange(code, asked)).json();
+    const refresh = () => fetch(`${base}/oauth/admin/token`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: client.client_id }),
+    });
+    return { token: tokens.access_token, refresh };
+  };
+
+  const before = await connect(ROOT.password);
+  assert.equal((await connector(base, before.token)).init.status, 200);
+  suite.accounts.setPassword(root.id, 'a-brand-new-password');
+  assert.equal((await connector(base, before.token)).init.status, 401, 'a new password: the token no more');
+  assert.equal((await before.refresh()).status, 400, 'nor its refresh token');
+  assert.equal(grants(), 0);
+
+  const after = await connect('a-brand-new-password');
+  assert.equal((await connector(base, after.token)).init.status, 200, 'a permission given afterwards works');
+  suite.revokeEverything(root.id, { reason: 'sign_out_everywhere' });
+  assert.equal((await connector(base, after.token)).init.status, 401, 'signed out everywhere: nothing');
+  assert.equal((await after.refresh()).status, 400);
+  assert.equal(grants(), 0);
+});
+
 test('off unless the app turns it on: no endpoint, no metadata, the app’s OAuth as it was', async (t) => {
   const { base } = await serve(t, { product: { ...PRODUCT, modules: {} } });
   const res = await fetch(`${base}${ADMIN_MCP_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -600,4 +634,14 @@ test('the test accounts its own invitations made: deleted from here; those of /a
     assert.equal(suite.accounts.byId(user.id), null);
   }
   assert.equal(entries(suite, 'admin.user.remove').filter((e) => e.meta.via?.startsWith('admin MCP')).length, 2);
+});
+
+test('disabling an account its owner asked to delete is refused, not said done while signing in takes it back', async (t) => {
+  const { suite, base } = await serve(t);
+  const bob = suite.accounts.create({ username: BOB.username, password: BOB.password, email: 'bob@example.com' });
+  suite.accounts.requestDeletion(bob.id);
+  const admin = await connector(base, await rootToken(suite, base));
+  assert.match((await admin.call('disable_account', { account: 'bob' })).error, /delete the account/);
+  assert.ok(entries(suite, 'admin.mcp.refused').some((e) => e.meta.tool === 'disable_account' && e.meta.error === 'admin_mcp_deletion_waiting'));
+  assert.equal(entries(suite, 'admin.user.update').length, 0, 'nothing logged as done');
 });

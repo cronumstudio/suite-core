@@ -334,7 +334,7 @@ export function createEntitlements({
   /**
    * of() and sourceOf() of many people at once, for the admin's list of accounts (api.js): Map
    * userId → { entitled, source }, the same answers, in the queries of ofMany() rather than four or
-   * more for each person (audit of 6/11, perf-srv-9).
+   * more for each person.
    */
   function plansOfMany(users) {
     const answers = new Map();

@@ -1,6 +1,6 @@
 /**
- * The kit's pieces every module shares since the audit of 6/11 (dup-css-2 and -12, ux-acciones-17
- * and -18, ui-dialogos-8): placeFixed (a floating box inside a window of Cronum Work), the search's
+ * The kit's pieces every module shares:
+ * placeFixed (a floating box inside a window of Cronum Work), the search's
  * results (highlight, searchSection, searchResults), the short date, time and «ago» (i18n.js), and
  * an item's files with the photo viewer (files.js).
  *
@@ -150,7 +150,7 @@ const pdf = { id: 2, name: 'Invoice.pdf', mime: 'application/pdf', size: 4096 };
 const fileUrl = (file, { download = false } = {}) => `/files/${file.id}${download ? '?download=1' : ''}`;
 const press = (node) => Promise.all((node.listeners.click || []).map((fn) => fn({ currentTarget: node, target: node, stopPropagation() {} })));
 
-test('attachments: «Files» with how many, a photo as a thumbnail and a PDF as a row with its size', () => {
+test('attachments: "Files" with how many, a photo as a thumbnail and a PDF as a row with its size', () => {
   assert.equal(attachments({ files: [], editable: false, fileUrl }), null, 'nothing to show nor to do');
   const section = attachments({ files: [photo, pdf], editable: false, fileUrl });
   assert.equal(section.querySelector('.kit-files__title').textContent, 'Files2');

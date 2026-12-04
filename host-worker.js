@@ -247,8 +247,8 @@ export function hostedPush(push, mount) {
 }
 
 /**
- * The host's push without its `send` to one row: every module sends through `deliver`
- * (audit sc-host-7), and one spread from the host's would send the module's notices unmarked.
+ * The host's push without its `send` to one row: every module sends through `deliver`,
+ * and one spread from the host's would send the module's notices unmarked.
  */
 const withoutSend = ({ send, ...rest }) => rest;
 

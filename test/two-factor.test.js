@@ -172,6 +172,16 @@ test('the challenge between the steps: signed, five minutes', () => {
   assert.throws(() => twoFactor.readChallenge(challenge), { status: 410, code: 'challenge_expired' });
 });
 
+test('the challenge doesn’t depend on the session secret: a copy of the database can’t make one', () => {
+  const { accounts, twoFactor } = service({ secret: 'stored-session-secret' });
+  const ada = accounts.create({ username: 'ada', password: 'ada-password' });
+  const body = `${ada.id}.${Date.UTC(2026, 8, 29, 12, 3)}`;
+  // Signed as the session secret signs, which a database that keeps the generated secret gives away.
+  const made = `${body}.${hmac('stored-session-secret', `sign|two-factor|${body}`)}`;
+  assert.throws(() => twoFactor.readChallenge(made), { status: 400, code: 'challenge_invalid' });
+  assert.equal(twoFactor.readChallenge(twoFactor.challengeFor(ada.id)), ada.id, 'its own still work');
+});
+
 test('the brake: five wrong codes and the account waits, even with the right one', () => {
   const { clock, accounts, twoFactor } = service();
   const ada = accounts.create({ username: 'ada', password: 'ada-password' });
@@ -342,7 +352,7 @@ test('over HTTP: turning it on, signing in in two steps, a recovery code, turnin
 
 test('over HTTP: a new password from a link needs the code too; the admin can turn it off', async (t) => {
   const { suite, browser, lines, mails } = await start(t);
-  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com' });
+  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com', emailVerified: true });
   const phone = browser();
   await phone('POST', '/api/auth/login', { username: 'ada', password: 'ada-password' });
   const { secret } = (await phone('POST', '/api/me/two-factor/setup', { password: 'ada-password' })).data;
@@ -436,4 +446,25 @@ test('over HTTP: the consent screen of the built-in OAuth asks for the code afte
     }).toString(),
   })).json();
   assert.match(token.access_token, /^mcpat_/);
+});
+
+test('turning it on: wrong codes count against the brake, and a setup left waiting goes', () => {
+  const { clock, accounts, twoFactor } = service();
+  const ada = accounts.create({ username: 'ada', password: 'ada-password' });
+  const req = { headers: {}, socket: { remoteAddress: '203.0.113.9' } };
+  const { secret } = twoFactor.begin(ada);
+  const right = codeAt(secret, clock.now);
+  const wrong = String((Number(right) + 500_000) % 1_000_000).padStart(6, '0');
+  for (let i = 0; i < 5; i++) {
+    assert.throws(() => twoFactor.enable(ada.id, wrong, { req }), { status: 400, code: 'code_invalid' });
+  }
+  assert.throws(() => twoFactor.enable(ada.id, right, { req }), { status: 429, code: 'too_many_attempts' },
+    'an open session can’t try every code until one turns it on');
+  assert.equal(twoFactor.isEnabled(ada.id), false);
+
+  // Half an hour later the setup is gone: it starts again, with the password.
+  clock.now += 31 * 60 * 1000;
+  assert.throws(() => twoFactor.enable(ada.id, codeAt(secret, clock.now), { req }), { status: 409, code: 'two_factor_not_started' });
+  const again = twoFactor.begin(ada);
+  assert.equal(twoFactor.enable(ada.id, codeAt(again.secret, clock.now), { req }).length, 10, 'a new one in time turns it on');
 });

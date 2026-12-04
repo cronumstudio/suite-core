@@ -461,7 +461,7 @@ export function createApnsSender({
           finish({ status: 0, reason: 'timeout' });
           // A connection that stopped answering (half open after a network cut, no FIN) would
           // take every next notice too, 10 s each, until the system gave the TCP up: minutes.
-          // Dropped, the next send opens another (audit sc-host-3).
+          // Dropped, the next send opens another.
           if (sessions.get(authority) === session) sessions.delete(authority);
           session.destroy();
         });

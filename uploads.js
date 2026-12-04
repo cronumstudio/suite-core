@@ -9,7 +9,7 @@
  *   travels as the raw request body and its name in the query; the server
  *   streams the request to disk and that's it.
  * · **The folder never grants anything.** Files are kept per person, so they
- *   can be looked at from the NAS, but who may see one is decided by the app
+ *   can be looked at from the disk, but who may see one is decided by the app
  *   (Tasks: the list of its task). A folder protects nothing, so files are
  *   never served as static files: `serve()` answers after the app checked.
  * · **The Content-Type is not trusted.** The first bytes are, and only what
@@ -64,7 +64,7 @@ export function detectType(buf) {
 
 /**
  * A file name that can be written without fear. It keeps what is readable,
- * so the folder makes sense from the NAS, and drops everything else: slashes,
+ * so the folder makes sense from the disk, and drops everything else: slashes,
  * double dots, accents (they travel badly between systems) and anything odd.
  */
 export function safeName(name) {

@@ -1,6 +1,5 @@
 /**
- * An invitation waiting for an answer, the same in every module (audit of 6/11, ux-compartir-5,
- * Martin's choice of 14/11): a card at the very top of the sidebar, before the views, with who
+ * An invitation waiting for an answer, the same in every module: a card at the very top of the sidebar, before the views, with who
  * offers what and the two answers. Until it is accepted nothing of the thing shows nor reaches
  * the person, so all it says is its name and mark, whose it is and what accepting it gives.
  * On a phone the sidebar is a drawer: the shell marks its ☰ while any wait (`shell.setMark`).

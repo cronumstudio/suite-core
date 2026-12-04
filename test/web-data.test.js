@@ -47,10 +47,10 @@ const PLAN = {
   import_id: 'imp_0123456789abcdef', mode: 'account', account: 'ben',
   copy: { id: 'x', scope: 'account', created_at: '2026-10-01T10:00:00.000Z', tables: { fam_people: 4 }, organizations: 1 },
   replace: { fam_notes: 1 },
-  organizations: [{ source: { id: 1, name: 'Casa Andersen', kind: 'family', members: 1 }, choice: { action: 'create' } }],
+  organizations: [{ source: { id: 1, name: 'Casa Valdor', kind: 'family', members: 1 }, choice: { action: 'create' } }],
 };
 
-/** The confirmation of what can't be undone, answered: the word typed and the password given (audit authz-9). */
+/** The confirmation of what can't be undone, answered: the word typed and the password given. */
 function confirmReplace(dialog) {
   const word = dialog.all().find((node) => node.getAttribute('id') === 'kit-sure-word');
   word.value = t('kit.data.confirmWord');

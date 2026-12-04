@@ -8,10 +8,11 @@
  * own keeps its instruction as before.
  *
  * The agents and their steps are the ones cronumstudio.com/work/ gives under
- * Connect (the web's shared/work.js and its #connect-words), as they were on
+ * Connect, as they were on
  * 2026-11-11: Claude's Customize › Connectors, ChatGPT's Plugins, Grok and
- * Perplexity. Nothing checks the two against each other: a change in one is
- * made in the other by hand. Gemini isn't offered (web#60): its custom
+ * Perplexity; since 2026-12-04, ChatGPT's plugin directory for the hosted
+ * Cronum Work (LISTINGS). Nothing checks the two against each other: a change in one is
+ * made in the other by hand. Gemini isn't offered: its custom
  * connectors are only for adults with a personal account in the US. The marks
  * are each maker's own, in one colour (the text's), drawn from
  * @lobehub/icons-static-svg 1.98.0 and, for VS Code, @vscode/codicons 0.0.36.
@@ -65,6 +66,25 @@ export function agentMark(id) {
   return svg;
 }
 
+/**
+ * The listings in an assistant's own directory, each for the one connector address it serves (a
+ * listing is reviewed for that server, and connects to it only). A host at that address gets the
+ * directory's steps for the assistant: find the listing, install it and sign in, with nothing to
+ * paste. Any other address, such as a host of one's own, keeps the steps that add it by hand.
+ */
+export const LISTINGS = Object.freeze({
+  chatgpt: Object.freeze({
+    endpoint: 'https://work.cronumstudio.com/mcp',
+    href: 'https://chatgpt.com/plugins/plugin_asdk_app_6af771d31e388191a577c4f6ce92fe3b',
+  }),
+});
+
+/** The listing of agent `id` for the connector at `endpoint`, or null. */
+export function agentListing(id, endpoint) {
+  const listing = Object.hasOwn(LISTINGS, id) ? LISTINGS[id] : null;
+  return listing && listing.endpoint === endpoint ? listing : null;
+}
+
 /** The connector's name in a command: the app's name as one word (`Cronum Work` → `cronum-work`). */
 export function connectorName(app) {
   return String(app || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mcp';
@@ -72,13 +92,21 @@ export function connectorName(app) {
 
 /**
  * An agent's steps to add the connector at `endpoint`, each a list of parts: a text, a line to
- * copy (`code`) or a way there (`link`, its words, and `href`).
+ * copy (`code`) or a way there (`link`, its words, and `href`). An agent with a listing for that
+ * address (LISTINGS) is sent to it instead.
  */
 export function agentGuide(id, { endpoint, app }) {
   const name = connectorName(app);
   const say = (key) => ({ text: t(`kit.agents.${key}`, { app, name }) });
   const code = (text) => ({ code: text });
   const link = (key, href) => ({ link: t(`kit.agents.${key}`), href });
+  const listing = agentListing(id, endpoint);
+  if (listing && id === 'chatgpt') {
+    return [
+      [say('chatgpt.install'), link('chatgpt.listing', listing.href)],
+      [say('chatgpt.signIn')],
+    ];
+  }
   switch (id) {
     case 'claude': return [
       [say('claude.open'), link('claude.link', 'https://claude.ai/customize/connectors')],

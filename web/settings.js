@@ -93,8 +93,8 @@ import { connection, save, noSignal } from './settings-queue.js';
 
 /**
  * What only Your AI's agents and prompt (agents.js) and Settings › Plan's usage (usage-view.js)
- * draw, asked for when those are, once per page: Settings open without them (audit of 6/11,
- * sc-ui-11). Both stay in the worker's kit (sw-core.js), so without a signal they still come. One
+ * draw, asked for when those are, once per page: Settings open without them.
+ * Both stay in the worker's kit (sw-core.js), so without a signal they still come. One
  * that couldn't be had is asked for again the next time.
  */
 const later = (load) => {
@@ -128,7 +128,7 @@ function aboutOf(extra) {
 
 /**
  * What a copy brings, or what an account has, in words, from its parts ("3 lists", "10 tasks"),
- * joined as the language joins quantities («2 proyectos y 9 tareas»): the same in every module.
+ * joined as the language joins quantities ("2 projects and 9 tasks"): the same in every module.
  * A part that is nothing (a count left out when there is none) is left out.
  */
 export const summaryOf = (parts) => listFormat({ style: 'short', type: 'unit' }).format(parts.filter(Boolean));
@@ -640,7 +640,7 @@ export function openSettings(options) {
   shown(true);
   // In Work's shell the system's Back closes them as their ← does: on a phone from a section to the
   // list, then out. With no entry of their own in the history, Android's Back changed the window
-  // under them, or left the app (audit of 6/11, work-web-8).
+  // under them, or left the app.
   const layer = workRegistry() ? backLayer(() => {
     const stays = !wide() && frame.hasAttribute('data-open');
     back();
@@ -815,10 +815,22 @@ export function openSettings(options) {
     return parts;
   }
 
-  /** The email: what a forgotten password is recovered with. A new one gets a link to confirm it. */
+  /**
+   * The email: what a forgotten password is recovered with. A new one gets a link to confirm it,
+   * and asks for the current password where the account has one (PATCH /api/me).
+   */
   function emailBlock() {
     const mail = config.mail !== false;
     const email = input({ id: 'kit-profile-email', type: 'email', autocomplete: 'email', maxlength: '254', value: state.user?.email || '' });
+    const current = input({ id: 'kit-profile-email-password', type: 'password', autocomplete: 'current-password' });
+    const asking = field(t('kit.security.currentPassword'), revealable(current));
+    /** Shown only while the address typed is a new one. */
+    const askFor = () => {
+      const typed = email.value.trim().toLowerCase();
+      asking.hidden = state.user?.has_password === false || !typed || typed === String(state.user?.email || '').toLowerCase();
+    };
+    askFor();
+    email.addEventListener('input', askFor);
     const status = hint('');
     const resend = el('button', {
       type: 'button', class: 'kit-link', text: t('kit.profile.email.resend'),
@@ -841,8 +853,12 @@ export function openSettings(options) {
     paint();
     const save = button(t('kit.save'), async () => {
       try {
-        const { user, verification } = await api.patch('/api/me', { email: email.value.trim() || null });
+        const body = { email: email.value.trim() || null };
+        if (!asking.hidden) body.current_password = current.value;
+        const { user, verification } = await api.patch('/api/me', body);
         setUser(user);
+        current.value = '';
+        askFor();
         paint();
         // Saved either way; the link went out, or why not.
         if (verification && verification !== 'sent') {
@@ -857,9 +873,10 @@ export function openSettings(options) {
     options.watchUser?.((user) => {
       state.user = user;
       if (document.activeElement !== email) email.value = user?.email || '';
+      askFor();
       paint();
     });
-    return block(t('kit.profile.email.title'), field(t('kit.profile.email.title'), email), status, row(save, resend));
+    return block(t('kit.profile.email.title'), field(t('kit.profile.email.title'), email), asking, status, row(save, resend));
   }
 
   /* ------------------------------- appearance ------------------------------- */
@@ -991,7 +1008,7 @@ export function openSettings(options) {
         return;
       }
       const current = input({ id: 'kit-password-current', type: 'password', autocomplete: 'current-password' });
-      // This app's shortest, as the server checks it before WorkOS is asked (audit sc-auth-7); 8, a server from before.
+      // This app's shortest, as the server checks it before WorkOS is asked; 8, a server from before.
       const min = config.password_min || 8;
       const next = input({ id: 'kit-password-new', type: 'password', autocomplete: 'new-password', minlength: String(min) });
       append(clear(box), block(t('kit.security.password'),
@@ -2217,7 +2234,7 @@ export function openSettings(options) {
    */
   async function sure({ title, lines, confirm, run }) {
     // With WorkOS, the password they have there, when they sign in with one: the server asks for it
-    // as it asks for a local one (api.js identityCheck, audit authz-9). Not knowing, it is asked.
+    // as it asks for a local one (api.js identityCheck). Not knowing, it is asked.
     const signIn = provider === 'workos' ? await api.get('/api/me/sign-in').catch(() => null) : null;
     const atWorkos = provider === 'workos' && signIn?.password !== false;
     // Where they sign in with a password the button waits for it too, as for the word: the server
@@ -2294,7 +2311,7 @@ export function openSettings(options) {
       if (!chosen) return;
       // Over what this install takes, said before sending it: whatever stands before the server
       // (Cloudflare, at 100 MB) may cut it with a page of its own, or the connection, which read as
-      // no signal (audit prod-14).
+      // no signal.
       const most = Number(config.app?.imports?.max_bytes) || 0;
       if (most && chosen.size > most) {
         showError(new ApiError(413, 'file_too_large', { max_mb: Math.floor(most / (1024 * 1024)) }));
@@ -2321,7 +2338,7 @@ export function openSettings(options) {
       const sharedNames = answer.shared || [];
       const passesOn = sharedNames.length ? t('kit.data.sharedPassesOn', { names: listFormat({ type: 'conjunction' }).format(sharedNames) }) : '';
       // What the copy didn't take because it is shared (portability.js left_out): said, as the
-      // copy promises, so nobody thinks it lost them (audit portable-15).
+      // copy promises, so nobody thinks it lost them.
       const leftOut = copy.left_out && typeof copy.left_out === 'object' ? copy.left_out : {};
       const leftCount = Object.values(leftOut).reduce((a, b) => a + (Number(b) || 0), 0);
       const replace = el('input', { type: 'checkbox', id: 'kit-data-replace' });
@@ -2334,7 +2351,7 @@ export function openSettings(options) {
       const apply = button(t('kit.data.apply'), async () => {
         if (replace.checked) {
           // Replacing empties what they have here first, as erasing does: asked as erasing is, the
-          // word typed and the password given (the server asks for both, audit authz-9).
+          // word typed and the password given (the server asks for both).
           const text = [t('kit.data.replaceText', { what: describe(has) }), handOver, passesOn].filter(Boolean).join(' ');
           apply.disabled = true;
           const result = await sure({
@@ -2508,7 +2525,8 @@ export function openSettings(options) {
   /**
    * What is running and whether it is the latest, the live channel, what the
    * app is and "by Cronum Studio". An installed app has no reload button, so
-   * the new version can be checked by hand here.
+   * the new version can be checked by hand here. And the code's notice (licenceBlock): the
+   * licence, the source of the version that runs, the closed parts and whoever runs it.
    */
   function about() {
     // A module mounted in Work's shell watches no version of its own: the shell's watcher is the
@@ -2547,8 +2565,10 @@ export function openSettings(options) {
         button(t('kit.about.update'), (event) => applyUpdate?.(event), 'primary'),
       ].filter(Boolean);
     };
-    // In a host, the host's: its source, its icon, its name. A module's own are its card's below.
-    const source = host ? hostInfo.source || `https://github.com/cronumstudio/${host.id}` : app.source || `https://github.com/cronumstudio/${app.id}`;
+    // The source of the version that runs, as the install says it (/api/auth/config `about`,
+    // about.js): in a host, the host's. A server from before it: the product's repository.
+    const source = config.about?.source
+      || (host ? hostInfo.source || `https://github.com/cronumstudio/${host.id}` : app.source || `https://github.com/cronumstudio/${app.id}`);
     // Inside the app from the store, its own number: updating the page doesn't move it (native.js).
     const native = nativeInfo();
     const nativeName = { ios: 'iOS', android: 'Android' }[native?.platform];
@@ -2557,8 +2577,9 @@ export function openSettings(options) {
       native?.version && nativeName ? fact(t('kit.about.nativeApp', { platform: nativeName }), `v${native.version}`) : null,
       liveFact,
       el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.latest') }), serverLine, button(t('kit.about.check'), check)),
-      // The AGPL asks modified versions to offer their source.
-      el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.source') }), el('a', { href: source, target: '_blank', rel: 'noopener', text: source.replace(/^https?:\/\//, '') })));
+      // The AGPL asks modified versions to offer their source (section 13): the exact one that runs.
+      el('div', { class: 'kit-fact' }, el('span', { text: t('kit.about.source') }),
+        el('a', { class: 'kit-fact__source', href: source, target: '_blank', rel: 'noopener', text: sourceText(source) })));
     const cards = host ? el('div', { class: 'kit-about-cards' }) : null;
     // The host's icon and its modules' names come with its answer of the modules: painted again then.
     const hostIcon = el('img', { alt: '', width: 54, height: 54 });
@@ -2585,9 +2606,49 @@ export function openSettings(options) {
       // In a host, a card for each module in use, with its version: the whole app updates as one.
       ...(host ? [block(t('kit.about.modulesTitle'), hint(t('kit.about.modulesHint', { app: host.name })), cards)] : []),
       ...(options.aboutExtra && !host ? [aboutOf(options.aboutExtra)] : []),
+      licenceBlock(nativeName),
       block(t('kit.about.keys'), shortcuts()),
       block(null, el('div', { class: 'kit-signature' }, signature())),
     ];
+  }
+
+  /**
+   * The code's notice (the AGPL's «Appropriate Legal Notices», section 0): who holds its copyright
+   * and who changed it, that it is free software under the AGPL with a link to the licence, that it
+   * comes with no warranty but the person's rights as a user stay, the closed parts the service runs
+   * beside it (the install's SOURCE_CLOSED, and the phone's app this page is in), and the links to
+   * the notices and to whoever runs the install. All from the install's `about`; a server from
+   * before it still shows the licence.
+   */
+  function licenceBlock(nativeName) {
+    const about = config.about || {};
+    const name = host ? hostInfo.name || host.name : app.name;
+    const away = (text, href) => (typeof href === 'string' && /^https?:\/\//.test(href)
+      ? el('li', {}, el('a', { class: 'kit-link', href, target: '_blank', rel: 'noopener', text })) : null);
+    const parts = [
+      ...(Array.isArray(about.closed) ? about.closed : []).map((part) => ({ croc: t('kit.about.closedCroc'), payments: t('kit.about.closedPayments') })[part]),
+      nativeName ? t('kit.about.closedNativeApp', { platform: nativeName }) : null,
+    ].filter(Boolean);
+    const links = about.links || {};
+    const list = [
+      away(t('kit.about.thirdParty'), about.third_party),
+      away(t('kit.about.trademarks'), about.trademarks),
+      away(t('kit.about.terms'), links.terms),
+      away(t('kit.about.privacy'), links.privacy),
+      away(t('kit.about.cookies'), links.cookies),
+      away(t('kit.about.legalNotice'), links.legal),
+      away(t('kit.about.support'), links.support),
+    ].filter(Boolean);
+    const copyright = about.copyright?.holder
+      ? el('p', { class: 'kit-about-licence__copyright', text: t('kit.about.copyright', { years: about.copyright.years, holder: about.copyright.holder }) }) : null;
+    return block(t('kit.about.licenseTitle'),
+      copyright,
+      about.modified ? hint(t('kit.about.modifiedBy', { who: about.modified })) : null,
+      el('p', { text: t('kit.about.license', { app: name }) }),
+      el('p', {}, el('a', { class: 'kit-link', href: about.license || 'https://www.gnu.org/licenses/agpl-3.0.html', target: '_blank', rel: 'noopener', text: t('kit.about.licenseRead') })),
+      hint(t('kit.about.warranty')),
+      parts.length ? hint(t('kit.about.closed', { parts: listFormat({ type: 'conjunction' }).format(parts) })) : null,
+      list.length ? el('ul', { class: 'kit-about-licence__links' }, ...list) : null);
   }
 
   /**
@@ -2684,6 +2745,14 @@ function shortcuts() {
     row(['Esc'], t('kit.about.keyClose')));
 }
 
+/**
+ * The source's address as About writes it: without its scheme, and a commit's full hash cut to its
+ * first 12 characters, which name it as well and fit a phone's width. The link keeps all of it.
+ */
+export function sourceText(url) {
+  return String(url || '').replace(/^https?:\/\//, '').replace(/\b([0-9a-f]{12})[0-9a-f]{28}\b/gi, '$1');
+}
+
 function fact(label, value, detail = '') {
   return el('div', { class: 'kit-fact' }, el('span', { text: label }), el('strong', { text: value }), detail ? el('small', { text: detail }) : null);
 }
@@ -2751,8 +2820,8 @@ export async function subscribePush() {
  * Notices on again for whoever turned them on in this browser, at the start of a session: signing
  * out in a host let go of the browser's subscription (signin.js `forgetPush`), the server may have
  * forgotten it (closed from another device, a push service's 410), or the browser renewed it. With
- * the permission still given nothing is asked; someone who never turned them on here gets nothing
- * (audit of 6/11, pwa-3). → true when the server has this device now.
+ * the permission still given nothing is asked; someone who never turned them on here gets nothing.
+ * → true when the server has this device now.
  */
 export async function renewNotices({ userId } = {}) {
   if (inApp() || !noticesOnHere(userId) || pushSupport() !== 'granted') return false;
@@ -2777,7 +2846,7 @@ async function ownEndpoint() {
 
 /**
  * A row of Settings' devices with notices, each removable: a phone lost, a computer left, where
- * closing the session didn't reach (rows from before, pwa-2). This browser's own also lets go of its
+ * closing the session didn't reach (rows from before). This browser's own also lets go of its
  * subscription, so nothing here says it still gets them.
  */
 function noticeDeviceRow(device, { mine, userId, onGone, fail }) {

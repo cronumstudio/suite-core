@@ -1,5 +1,5 @@
 /**
- * Sharing something with someone, the same in every module (audit 2026-10-23, A6).
+ * Sharing something with someone, the same in every module.
  *
  * Something (a notebook, a list…) is offered to someone, to read or to edit, and
  * reaches them only when they accept it: sharing is offering, not putting
@@ -17,16 +17,19 @@
  *   sharing.routes(api, { user: requireUser, id: idParam });
  *
  * Who it is offered to (`target`):
- *   · by email, a bare address (`field_invalid` otherwise), anyone with an account,
- *     never oneself. An address answers the same whether an account has it or not
- *     (A3): for one without, the engine makes no share, the module keeps the offer
- *     under the address, and `notify.stranger` may tell it;
+ *   · by email, a bare address (`field_invalid` otherwise), anyone with an account
+ *     whose email is confirmed, never oneself. An address answers the same whether an
+ *     account has it or not: for one without (or only with accounts that haven't
+ *     confirmed it), the engine makes no share, the module keeps the offer under the
+ *     address, and `notify.stranger` may tell it. Typing an address into one's
+ *     profile doesn't make what is offered to it one's own: confirming it does
+ *     (createAddressOffers' claim);
  *   · by id (`user_id`), only one of the person's people (`peopleOf`: whoever
  *     accepted something of theirs, offered them something or has what they
  *     accepted), or someone this thing was already offered to by id: an id of
  *     anyone else answers 404 like an id nobody has, so ids can't be probed. Not
  *     whoever they only offered something to by email, or naming them by id would
- *     tell the address has an account (audit sc-data-1);
+ *     tell the address has an account;
  *   · by username, only with `byUsername` (an install whose directory is open,
  *     where everyone sees everyone anyway: `!directoryClosed(suite)`).
  *
@@ -34,7 +37,7 @@
  * `*_address_offers`) says where (`addresses`). Then its owner sees an address
  * only while an offer waits under it, as the module lists it, and every account by
  * the name it gave itself, never its email: picking someone's chip told the owner
- * their email (audit next-1). An account still waiting behind one of those offers
+ * their email. An account still waiting behind one of those offers
  * is named by the offer, never by its id, here too.
  *
  * With `addressOffers` (createAddressOffers below) the engine keeps those offers
@@ -55,7 +58,7 @@
  * accepted it —a new one, one made again, a change of what they may do— counts
  * towards a limit per hour (429 share_limit), and each pair of people is told
  * once a day. Each of those tells someone who never accepted anything of the
- * person's, so none goes past the limit (audit sc-data-6); what a member
+ * person's, so none goes past the limit; what a member
  * accepted changes freely.
  *
  * The notice of a new offer: an email always, and a push too if the person has a
@@ -92,7 +95,7 @@ export function directoryClosed(suite) {
 /**
  * An address as whoever didn't type it sees it: its first letter, then dots, then its domain
  * (`m•••@example.com`). Someone who inherits something shared sees so the addresses its former
- * owner offered it to, while those offers wait (Martin, 14/11/2026): the offer stays, the address
+ * owner offered it to, while those offers wait: the offer stays, the address
  * stays the typist's. Not an address: as it came, cut to a letter.
  */
 export function maskAddress(email) {
@@ -235,7 +238,7 @@ export const SHARE_ACTIONS = Object.freeze({
 });
 
 /**
- * One line in the audit log for a step of sharing, the same from every module (audit authz-8):
+ * One line in the audit log for a step of sharing, the same from every module:
  * from the web as from an assistant, who opened something to someone else is in /admin › Activity.
  * The engine below writes it; a module that shares without the engine (Projects' team) calls it
  * itself. Who did it, what (the kind and its id) and who it was for (`user`, an account's id; an
@@ -284,7 +287,7 @@ export function auditShare(audit, { step, actor, req = null, kind, id, targetId 
  *                         them by id, and an offer by email to someone who has it already (accepted,
  *                         or picked) waits under its address like one to an address without an
  *                         account: two leaks of how an address and an account go together close
- *                         (Martin, 14/11/2026; see the top of the file). Without it, as before;
+ *                         (see the top of the file). Without it, as before;
  *   addressOffers         the module's createAddressOffers, with this kind: the engine keeps its
  *                         offers by email itself (see the top of the file), `addresses` from it;
  *   strictRemove: false   taking back a share that isn't there answers done, not 404;
@@ -350,6 +353,13 @@ export function createSharing({
     return colorColumn;
   }
 
+  /** Whether this app's users confirm their email (`users.email_verified_at`), asked once. */
+  let verifiedColumn = null;
+  function hasVerified() {
+    verifiedColumn ??= all("SELECT name FROM pragma_table_info('users')").some((column) => column.name === 'email_verified_at');
+    return verifiedColumn;
+  }
+
   /** Until they accept, the owner sees the address the offer went to, not the name the account gave itself. */
   const pendingMask = (person, accepted) => (person && !accepted && person.email ? { ...person, name: person.email } : person);
 
@@ -364,7 +374,7 @@ export function createSharing({
    * Whether someone's share of a thing waits behind an offer by address: not accepted, and their
    * account's email is an address one of its offers waits under. Its owner sees that offer in its
    * place, and names it by the offer, never by this id: by the id, they would learn that the
-   * address they typed has an account, and which (audit sc-data-1).
+   * address they typed has an account, and which.
    */
   function behindAddress(spec, id, targetId) {
     if (!spec.addresses) return false;
@@ -424,7 +434,7 @@ export function createSharing({
    * and whoever else has what they accepted, of every kind; never themselves. Not
    * whoever they only offered something to: an offer by email makes a share for an
    * account and none for an address without one, so naming that account by its id
-   * told which addresses have one (audit sc-data-1). With `offered: false`, whoever
+   * told which addresses have one. With `offered: false`, whoever
    * offered them something only once they accepted it (peopleOf). → a Set of ids.
    */
   function knownTo(userId, { offered = true } = {}) {
@@ -450,7 +460,7 @@ export function createSharing({
    * The person's people, for the share dialog's chips: those they may name by id
    * (knownTo), each once, by name, never by email. Whoever they only offered
    * something to is none of them, as in Projects: the name an account gave itself
-   * is for it to show by accepting (#693). Whoever offered them something only
+   * is for it to show by accepting. Whoever offered them something only
    * once they accepted it: an offer not answered makes nobody known to anybody, in
    * every module. → [{ id, name }].
    */
@@ -510,8 +520,12 @@ export function createSharing({
     // without an account, under a name of the sender's choosing (mail.js bareAddress).
     const address = bareAddress(str(email, { field: 'email', min: 3, max: 200 }));
     if (!address) throw badRequest('field_invalid', { field: 'email' });
-    const row = get('SELECT id FROM users WHERE email = ? COLLATE NOCASE', address);
-    if (row?.id === userId) throw badRequest('share_with_self');
+    // Only an account that confirmed the address is offered to by it (the oldest, if more than one):
+    // anyone can type an address into their profile. Else the offer waits under the address.
+    const confirmed = hasVerified() ? ' AND email_verified_at IS NOT NULL' : '';
+    const row = get(`SELECT id FROM users WHERE email = ? COLLATE NOCASE${confirmed} ORDER BY id LIMIT 1`, address);
+    const own = get('SELECT email FROM users WHERE id = ?', userId)?.email;
+    if (row?.id === userId || (own && own.toLowerCase() === address.toLowerCase())) throw badRequest('share_with_self');
     if (!row) {
       count(userId);
       return { ghost: true, email: address };
@@ -628,7 +642,7 @@ export function createSharing({
       const row = shareRow(kind, thing.id, target.id);
       const accepted = Boolean(row?.accepted);
       // Until it is accepted, offered again it is `invited` again and dated now, as an address
-      // without an account always is (Martin, #693: the second offer to an account said false and
+      // without an account always is (the second offer to an account said false and
       // the first offer's date, to anyone else true and the time of asking).
       return emailAnswer(target.email, permission, accepted
         ? { invited, accepted, createdAt: row.created_at }
@@ -669,7 +683,7 @@ export function createSharing({
     // By email to someone who has it already —accepted, or picked by id—, nothing of theirs changes:
     // it waits under the address, as for one without an account, and answers the same. Else the
     // answer ("accepted", its date) or a permission changing on their row told the owner that the
-    // address they typed is that person's (Martin, 14/11/2026; `byId`).
+    // address they typed is that person's (`byId`).
     if (spec.byId && who.email && row && (row.accepted || row[spec.byId])) {
       count(userId);
       const shadow = { ghost: true, email: who.email };
@@ -683,7 +697,7 @@ export function createSharing({
     const invited = !row || Boolean(spec.byId && picked && !row.accepted && !row[spec.byId]);
     // An offer not yet accepted counts every time, by email as by id: each one tells them
     // (`offered`), and one counted offer by id, made again and again, made their tabs reload
-    // without limit (audit sc-data-6). By email it also finds the limit as soon as an address
+    // without limit. By email it also finds the limit as soon as an address
     // without an account does, which counts every time.
     if (invited || !row.accepted) count(userId);
     offerRow(kind, thing.id, userId, who.id, permission, { picked });
@@ -793,8 +807,8 @@ export function createSharing({
    * accepted). With `strictRemove: false` a share that isn't there is not a 404.
    * A share that isn't there runs no hook either: nothing changed, so nobody is
    * told. It used to tell whoever the id named, and Tasks' tabs reload on that,
-   * so anyone could make anyone's reload, as often as they liked (audit
-   * sc-data-6); now every notice a removal sends is for a share an offer made,
+   * so anyone could make anyone's reload, as often as they liked;
+   * now every notice a removal sends is for a share an offer made,
    * and offers are what the brake counts. Of a kind with `addressOffers`, a
    * negative id is an offer by address (withdrawOffer).
    */

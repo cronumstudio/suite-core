@@ -293,3 +293,20 @@ test('the sweep’s log says how many subscriptions ended with the account, neve
     [[ida.id, { requested: true, subscriptions_ended: 2 }], [jo.id, { requested: true }]]);
   database.close();
 });
+
+test('a ticket can’t be made from a copy of the database: the session secret kept there doesn’t sign it', async (t) => {
+  const { suite, browser } = await serve(t);
+  const ada = suite.accounts.create({ username: 'ada', displayName: 'Ada', password: 'ada-password' });
+  suite.accounts.requestDeletion(ada.id);
+  // What a copy of the database holds when SESSION_SECRET isn't set: the secret the sessions sign with.
+  const kept = suite.database.getMeta('session_secret');
+  assert.ok(kept, 'the generated secret is in app_meta');
+  const forged = deletionTicket(suite.sessions.sign, ada.id);
+  const tab = browser();
+  assert.equal((await tab('POST', '/api/auth/restore', { ticket: forged })).data.error, 'ticket_invalid');
+  assert.ok(suite.accounts.byId(ada.id).delete_after, 'still waiting to be deleted, and nobody signed in');
+  assert.equal((await tab('GET', '/api/auth/me')).data.user, null);
+  // Its owner, signing in, still gets one that works.
+  const offer = await tab('POST', '/api/auth/login', { username: 'ada', password: 'ada-password' });
+  assert.equal((await tab('POST', '/api/auth/restore', { ticket: offer.data.ticket })).data.user.username, 'ada');
+});

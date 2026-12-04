@@ -1,7 +1,7 @@
 /**
  * Settings › Plan in a host (web/settings.js), without a browser: a new plan arriving while it is
  * open (`kit-plan`, back from the checkout or a store) asks again what the other modules include
- * and what is used, so the list never mixes the new plan with the old (sc-ui-9).
+ * and what is used, so the list never mixes the new plan with the old.
  *
  *   npm test
  */

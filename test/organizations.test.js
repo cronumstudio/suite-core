@@ -37,9 +37,9 @@ const code = (fn) => { try { fn(); } catch (err) { return `${err.status} ${err.c
 
 test('a group: its slug, its owner, and the roles in order of power', (t) => {
   const { organizations, people } = setup(t);
-  const home = organizations.create({ name: 'Casa Andersén', kind: 'household', ownerId: people.ada });
-  assert.equal(home.slug, 'casa-andersen');
-  assert.equal(organizations.create({ name: 'Casa  Andersen!', ownerId: people.bob }).slug, 'casa-andersen-2');
+  const home = organizations.create({ name: 'Casa Valdór', kind: 'household', ownerId: people.ada });
+  assert.equal(home.slug, 'casa-valdor');
+  assert.equal(organizations.create({ name: 'Casa  Valdor!', ownerId: people.bob }).slug, 'casa-valdor-2');
   assert.equal(organizations.create({ name: '¿¿??' }).slug, 'group');
   assert.equal(code(() => organizations.create({ name: '  ' })), '400 field_required');
 
@@ -54,14 +54,14 @@ test('a group: its slug, its owner, and the roles in order of power', (t) => {
   assert.equal(code(() => organizations.addMember(home.id, people.dan, 'king')), '400 field_invalid');
 
   assert.deepEqual(organizations.ofUser(people.bob).map((o) => [o.slug, o.role]).sort(),
-    [['casa-andersen', 'admin'], ['casa-andersen-2', 'owner']]);
+    [['casa-valdor', 'admin'], ['casa-valdor-2', 'owner']]);
   assert.deepEqual(organizations.organizationsOf({ id: people.eve }), [home.id]);
   assert.deepEqual(organizations.membersOf(home.id).map((m) => m.username), ['ada', 'bob', 'eve']);
   assert.equal(organizations.list().find((o) => o.id === home.id).members, 3);
 
-  organizations.update(home.id, { name: 'The Andersens', settings: { weekStart: 1 } });
-  assert.equal(organizations.get(home.id).name, 'The Andersens');
-  assert.equal(organizations.get(home.id).slug, 'casa-andersen', 'the slug stays: links keep working');
+  organizations.update(home.id, { name: 'The Valdors', settings: { weekStart: 1 } });
+  assert.equal(organizations.get(home.id).name, 'The Valdors');
+  assert.equal(organizations.get(home.id).slug, 'casa-valdor', 'the slug stays: links keep working');
   assert.equal(organizations.get(home.id).settings, '{"weekStart":1}');
 });
 

@@ -297,7 +297,7 @@ test('the admin’s invitation: its link, its page’s answer, and nothing made 
   void base;
 });
 
-test('the admin’s checks: every field, «already invited» unless forced, a code that is taken, and revoking', async (t) => {
+test('the admin’s checks: every field, "already invited" unless forced, a code that is taken, and revoking', async (t) => {
   const { suite, admin, browser } = await serve(t);
   const refused = async (body) => (await admin('POST', '/api/admin/creator-invitations', body)).data;
   assert.deepEqual(await refused({ name: 'X', email: 'nope' }), { error: 'field_invalid', field: 'email' });
@@ -468,7 +468,7 @@ test('a code the provider already has: nothing kept, a free one offered, and the
   assert.equal(grantsOf(suite, user.id).length, 1);
 });
 
-test('over time: an invitation nobody used keeps only its email’s hash, and «already invited» stays', async (t) => {
+test('over time: an invitation nobody used keeps only its email’s hash, and "already invited" stays', async (t) => {
   const { suite, admin, browser } = await serve(t);
   const made = (await admin('POST', '/api/admin/creator-invitations', { name: 'Late', email: 'late@example.com', campaign: 'Blog', note: 'x' })).data.invitation;
   const kept = (await admin('POST', '/api/admin/creator-invitations', { name: 'Soon', email: 'soon@example.com' })).data.invitation;
@@ -715,4 +715,18 @@ test('WorkOS: an email with a login elsewhere signs in there and claims on the w
   const account = suite.accounts.identitiesOf(suite.database.get("SELECT user_id FROM user_identities WHERE subject = ?", login.id).user_id);
   assert.equal(account.length, 1, 'the account here, linked, waiting for its email to be confirmed');
   assert.equal(suite.database.get('SELECT used FROM creator_invitations WHERE id = ?', many.id).used, 1);
+});
+
+test('a link that names no email: asking whether addresses have accounts counts against the sign-up brake', async (t) => {
+  const { suite, admin, browser } = await serve(t);
+  const made = await admin('POST', '/api/admin/creator-invitations', { name: 'Forum', creator: false, pro_months: 1, uses: 50 });
+  const token = tokenOf(made.data.invitation.link);
+  for (let i = 0; i < 8; i++) suite.accounts.create({ username: `known${i}`, email: `known${i}@example.com` });
+  const visitor = browser();
+  const answers = [];
+  for (let i = 0; i < 8; i++) {
+    answers.push((await visitor('POST', `/api/creator-invitations/${token}/accept`, { password: PASSWORD, email: `known${i}@example.com` })).status);
+  }
+  assert.ok(answers.includes(429), `the brake stops the asking: ${answers.join(', ')}`);
+  assert.equal(answers.at(-1), 429, 'and an address with an account is no longer told apart from one without');
 });

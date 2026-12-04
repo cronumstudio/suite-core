@@ -25,6 +25,9 @@
  * `users.prefs` and leaving the others', and the host's own `/api/me` has
  * every module's.
  *
+ * A module may also say how much it is used (`metrics`: what people made in it
+ * by day, a few figures and tables of its own, metrics.js), for /admin › Usage.
+ *
  * A module may also say what someone has in it (`usage`: its counts, and the
  * plan caps they meet, usage.js), for the admin's Usage of an account and each
  * person's own in Settings › Plan.
@@ -224,7 +227,7 @@ export const HOST_MIGRATIONS = Object.freeze([
     version: 12,
     name: 'day-notices-by-day',
     // The notices sent are read by their day every check, and forgotten by it: the key starts by
-    // the person (audit of 6/11, sc-feat-1).
+    // the person.
     up: (d) => d.exec('CREATE INDEX IF NOT EXISTS ix_host_day_notices_day ON host_day_notices (day)'),
   },
   // Which example each person has and what it made in every module (sample-data.js), to take it away again.
@@ -933,7 +936,11 @@ export async function createHost({
     }
     if (errors.length) throw new SuiteConfigError(errors);
 
-    const moduleInstall = { ...install, baseUrl: `${install.baseUrl}/${entry.mount}` };
+    // Its About names the host's code, at the host's version: the host's commit pins the module's.
+    const moduleInstall = {
+      ...install, baseUrl: `${install.baseUrl}/${entry.mount}`,
+      about: { ...install.about, of: { id: config.app.id, version } },
+    };
     const moduleConfig = {
       ...config,
       app,
@@ -1082,6 +1089,8 @@ export async function createHost({
       // And the origins: an account is made at the root, and the admin reads them there. What is
       // made in a module counts for them all the same (`made`, the root's).
       origins: null,
+      // And how much it is used: the page tells the root, which asks each module its own (metrics.js).
+      metrics: null,
       made: suite.made ?? null,
       // Whose something is, in the module's words, with the host's one brake on deletion notices:
       // its email, its push and that brake as the module's suite has them when a notice goes.
@@ -1164,7 +1173,7 @@ export async function createHost({
       serializeUser: parts.serializeUser ?? null, version: parts.version ?? '0.0.0',
       // Its preferences (prefs.js): its /api/me keeps its own keys of the one row, and leaves the others'.
       prefs: parts.prefs ?? null,
-      // Its page answers its own path alone; any other there is a 404 page (audit prod-9): no module
+      // Its page answers its own path alone; any other there is a 404 page: no module
       // has a route in its path (Tasks and Projects read the query, Notes and Next the hash), and a
       // deeper one drew nothing, its files asked for under it. One that has some names them.
       clientRoutes: parts.clientRoutes ?? ['/'],
@@ -1178,7 +1187,7 @@ export async function createHost({
       // Back from the provider, a person who bought from a window of the host's shell (a page that
       // is the root, Cronum Work's) lands in the shell with that module's window open, where
       // billingReturn() (the shell's start) thanks them; not on the module's page on its own,
-      // outside the shell (audit billing-8). Without such a page, the module's page as before.
+      // outside the shell. Without such a page, the module's page as before.
       billingReturn: rootPage ? {
         checkout: `${install.baseUrl}/?open=${encodeURIComponent(`/${entry.mount}/`)}&billing=done`,
         portal: `${install.baseUrl}/?open=${encodeURIComponent(`/${entry.mount}/`)}`,
@@ -1292,7 +1301,7 @@ export async function createHost({
   /**
    * Whether someone uses a module: every one until they choose, then the ones they kept on, and
    * one the host added since. What modulesOf() says of it, from its own row: it read all of
-   * modulesOf (five queries and the order) for each module asked (audit of 6/11, sc-host-11).
+   * modulesOf (five queries and the order) for each module asked.
    */
   const uses = (user, mount) => {
     if (!mounts.has(mount)) return false;
@@ -1323,6 +1332,9 @@ export async function createHost({
   }) : null;
   // And its link for calendar apps, each person's (calendar-feed.js).
   const feeds = agenda && calendarFeed ? createCalendarFeeds({ database: suite.database, sign: suite.sessions.sign }) : null;
+  // It ends with everything else that lets someone in (revoke.js): a new password, a reset, "sign out
+  // everywhere". Settings showed it to whoever had a session, and it needs none.
+  if (feeds) suite.whenRevoked?.((id, { before } = {}) => feeds.remove(id, { before }));
 
   // What each module has for today and what was done (day.js), for the host's page and its two notices.
   const daily = day ? createDay({
@@ -1381,8 +1393,15 @@ export async function createHost({
     suite, publicDir, version, handleSignals: false, log, mcp, resolveDeviceAction,
     // An account's usage in every module, for the administrator's connector (admin-mcp.js), as /admin's dialog shows it.
     adminUsage: (user, { activity = true } = {}) => usageOf(user, { modules: joined, uses, entitlements: suite.entitlements, log, activity }),
+    // How much each module is used, for /admin › Usage (metrics.js): each module's own figures where
+    // it gives them, and the host's pages (the day's, the calendar) as the shell tells of them too.
+    metricsModules: () => [
+      ...joined.map((m) => ({ mount: m.mount, name: m.config.app.name || m.mount, metrics: typeof m.parts.metrics === 'function' ? m.parts.metrics : null })),
+      ...[day, calendar].filter(Boolean).map((at) => ({ mount: at.slice(1, -1), name: null, page: true, metrics: null })),
+    ],
+    metricsKnown: (name) => byMount.has(name) || [day, calendar].some((at) => at && at.slice(1, -1) === name),
     // `/` and its own folders (`/calendar/`); any other address of the root is a 404 page, not the
-    // host's home with its files asked for at the wrong place (audit prod-9).
+    // host's home with its files asked for at the wrong place.
     clientRoutes: ['/'],
     // The calendar's page may be framed by the host's own pages (Cronum Work opens it in a window
     // of its shell); every other page of the root, by nobody.
@@ -1627,7 +1646,7 @@ export async function createHost({
       }),
       // The one app-version.js its pages read, the root's, the whole app's (update.js), and not the
       // modules' own, which none reads here: offline after an update About said «—», and one from the
-      // network said the next release was the one running (pwa-8).
+      // network said the next release was the one running.
       shell: [...new Set([...shell.filter((url) => !/^\/[^/]+\/js\/app-version\.js$/.test(url)), '/js/app-version.js'])],
       optional,
       // The app's start holds every module (`pages[].root`, Work's shell): a notice opens in it.
@@ -1658,7 +1677,7 @@ export async function createHost({
     if (url.pathname === '/sw.js') {
       // Revalidated as /js/app-version.js is, by what it holds: the whole app's fingerprint, which
       // the script is written from, and the host's options in it. A browser that has it gets a 304,
-      // where every check took the whole script again (audit prod-13).
+      // where every check took the whole script again.
       const body = workerBody();
       script.etag ??= `W/"${script.version}-${crypto.createHash('sha1').update(body).digest('hex').slice(0, 8)}"`;
       const { etag } = script;
@@ -1786,8 +1805,8 @@ export async function createHost({
     const legacyDomain = legacyDomains?.match(req);
     if (legacyDomain) return legacyDomains.handle(req, res, url, legacyDomain);
     // Back from the provider's sign-in to the phone's connect page, before `/` goes anywhere else:
-    // before the host's own pages too, since a page that is the root (Work's shell) answers `/`
-    // (audit sc-host-9). The callback sends the browser there itself (connectAfterSignIn); this is
+    // before the host's own pages too, since a page that is the root (Work's shell) answers `/`.
+    // The callback sends the browser there itself (connectAfterSignIn); this is
     // for one that came to `/` all the same, with the session and the request's cookie.
     if (root.devicePages && url.pathname === '/') {
       securityHeaders(res, { https: install.https });
@@ -1801,6 +1820,11 @@ export async function createHost({
       const user = suite.sessions.userFrom(req);
       if (!user) {
         sendJson(res, 401, { error: 'unauthorized' });
+        return undefined;
+      }
+      // Nothing of the modules before the terms are accepted (terms.js), as on every other route.
+      if (suite.terms?.blocks(user)) {
+        sendJson(res, 403, { error: 'terms_required' });
         return undefined;
       }
       liveStreams.subscribe(liveChannels(), req, res, user, { sessionToken: suite.sessions.tokenFrom(req) ?? null });
@@ -1892,7 +1916,7 @@ export async function createHost({
       timers, failed, safely,
     });
     // The links forget what was deleted for good, its title too (links.js prune): it waited for an
-    // account to go (audit of 6/11, sc-feat-16). Apart, so a failure there leaves the rest done.
+    // account to go. Apart, so a failure there leaves the rest done.
     const pruneLinks = safely("links clean-up", () => links?.prune());
     timers.push(setTimeout(pruneLinks, MINUTE_BEFORE_SWEEP).unref());
     timers.push(setInterval(pruneLinks, 6 * HOUR).unref());
@@ -1922,12 +1946,12 @@ export async function createHost({
         // What a module's timers may need of the whole host: the day's work, who uses what, and
         // how a job of its own that throws reaches the alerts (ALERT_EMAIL) as the host's do,
         // under the module's name: `failed(name)` → (err) => …, for a promise's catch, and
-        // `safely(name, fn)` → a function that runs fn and reports what it throws (audit work-srv-4).
+        // `safely(name, fn)` → a function that runs fn and reports what it throws.
         const jobs = {
           failed: (name) => failed(`${m.mount} ${name}`),
           safely: (name, fn) => safely(`${m.mount} ${name}`, fn),
         };
-        // One module whose start throws must not keep the others from being served (audit sc-host-4).
+        // One module whose start throws must not keep the others from being served.
         try {
           const stopIt = m.parts.start({ day: daily, uses, ...jobs });
           if (typeof stopIt === 'function') stops.push(stopIt);
@@ -1981,7 +2005,7 @@ export async function createHost({
 }
 
 /**
- * A table nothing uses, left by the modules (audit portable-18): Tasks', Projects' and Next's
+ * A table nothing uses, left by the modules: Tasks', Projects' and Next's
  * first migrations make `mcp_tokens`, which the suite renamed to api_tokens where it was the
  * app's own; in a host the suite's api_tokens came first and theirs stayed, empty. Dropped once
  * the modules' migrations ran, only when it is empty and api_tokens is there.

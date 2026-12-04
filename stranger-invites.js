@@ -1,10 +1,9 @@
 /**
- * Invitations by email to an address nobody has an account with (Martin, 2026-10-30: "si se
- * quiere invitar a alguien que no tiene cuenta, ¿cómo se haría?"). Something offered by email
+ * Invitations by email to an address nobody has an account with. Something offered by email
  * already waits under the address until someone signs up with it; this tells that address,
  * once, so it isn't left to the person who offered it. It is the one email the suite sends to
  * someone who never asked for anything from the app, so it is held to what keeps the sender's
- * reputation (Martin: "nada sospechoso de spam"):
+ * reputation, so nothing in it can look like spam:
  *
  *   · only where an account can be made (an identity provider, or sign-up open), and only from
  *     someone whose own email is confirmed;
@@ -32,8 +31,7 @@ export const STRANGER_LIMITS = Object.freeze({ perInviterDay: 10, perAddressMont
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * How long a row is kept: a year (Martin, 11/11/2026, #56: "borrar las invitaciones sin cuenta a los
- * 12 meses"). Until then it stops a second email from the same person and its link to stop them
+ * How long a row is kept: a year. Until then it stops a second email from the same person and its link to stop them
  * works; after it, nothing of the address stays but a block it asked for (mail_suppressions).
  */
 export const STRANGER_KEEP_DAYS = 365;
@@ -60,7 +58,7 @@ export function strangerInvitesSchema(d) {
 /**
  * Migration 32: whoever invited may go and the row stays (inviter_id NULL): their account's
  * deletion took every row with it, so the link to stop them in an email already sent answered that
- * it wasn't whole, and the address's monthly limit forgot those emails (audit sc-data-18).
+ * it wasn't whole, and the address's monthly limit forgot those emails.
  */
 export function strangerInvitesKeepSchema(d) {
   d.exec(`CREATE TABLE mail_stranger_invites_new (
@@ -100,7 +98,7 @@ export function createStrangerInvites({ database, baseUrl, enabled = true, limit
   /**
    * Why nothing may go to this address from this person now, or null when it may. Only to a bare
    * address: `"x" <someone@…>` was looked for as that whole text, so it passed an address that asked
-   * for no more and its limits, and the mail still reached it, under that name (audit sc-data-7).
+   * for no more and its limits, and the mail still reached it, under that name.
    */
   function check(email, inviter) {
     if (!enabled) return 'no_signup';
@@ -130,7 +128,7 @@ export function createStrangerInvites({ database, baseUrl, enabled = true, limit
     .normalize('NFKC').replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/\.+$/, '').toLowerCase();
 
   // Rows written before check() took bare addresses only may say an address another way
-  // (`"x" <someone@…>`, a dot at its end; audit sc-data-7). What they block and count is the
+  // (`"x" <someone@…>`, a dot at its end). What they block and count is the
   // address the mail reached: each is read as that once, here, so check() finds it by the address.
   // Only rows with a bracket, a dot at the end or anything but plain ASCII are looked at.
   const odd = "email LIKE '%<%' OR email LIKE '%.' OR email GLOB '*[^ -~]*'";
@@ -155,7 +153,7 @@ export function createStrangerInvites({ database, baseUrl, enabled = true, limit
 
   /**
    * The email noted by record() never went (the mail server refused it): it counts as sent no more,
-   * so that person may offer it again and the day's limits don't keep it (audit sc-data-20).
+   * so that person may offer it again and the day's limits don't keep it.
    */
   function forget(token) {
     if (token) database.run('DELETE FROM mail_stranger_invites WHERE token = ?', String(token));

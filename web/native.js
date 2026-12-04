@@ -126,9 +126,9 @@ export function can(capability, win = globalThis.window) {
  * `/?open=<its path>`, which the shell opens as a notice tapped on the web does (sw-core.js
  * `holds`). A notice tapped on the phone opens its module's address (host-worker.js
  * `hostedPush`), and the app's web view loaded it as a page of its own: the module alone, its
- * switcher in the header and no tabs (Martin, 4/11).
+ * switcher in the header and no tabs.
  *
- * In a browser's tab too, and in the host's own installed app (audit of 6/11, work-web-7): an
+ * In a browser's tab too, and in the host's own installed app: an
  * invitation's mail, a bookmark, an old domain or the way back from paying landed on the module
  * alone, with another bar and no way to the windows. Not where the page was asked for alone
  * (`?alone`, the module's own install and the shell's «Open … on its own»: kept for the tab), nor

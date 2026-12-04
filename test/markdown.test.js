@@ -116,7 +116,7 @@ test('XSS payloads stay text, and links and images only go where they may', () =
   assert.equal(safeHref('mailto:ana@example.com'), 'mailto:ana@example.com');
   assert.equal(safeHref('/?app&note=12'), '/?app&note=12');
   assert.equal(safeImage('/\\evil.example/x.png'), null);
-  // Only the app's own files: no other address of it is asked for by a picture (sc-ui-11).
+  // Only the app's own files: no other address of it is asked for by a picture.
   for (const own of ['/api/files/12', '/notes/api/note-files/12', 'api/note-files/12?download=1', 'api/public/aB3_x-9/files/4']) {
     assert.equal(safeImage(own), own, own);
   }
@@ -140,6 +140,41 @@ test('titles and plain text for lists and previews', () => {
     'Uses <b>bold</b> & &lt;kept&gt; end');
 });
 
+test('plain text reads a table cell by cell: " · " between cells, a space between rows, no rule', () => {
+  // A properties table at the top of the body, as an importer writes it under the title.
+  assert.equal(plainText('| Property | Value |\n| --- | --- |\n| Author | Ada Lovelace |\n| Status | **Done** |\n\nThe notes start here.'),
+    'Property · Value Author · Ada Lovelace Status · Done The notes start here.');
+  // In the middle of a body, with alignment, marks, code, an escaped pipe and no outer pipes.
+  assert.equal(plainText('Before the table.\n\nPlan | Price\n:--- | ---:\n*Free* | `0`\nPro \\| Team | [19](https://x.example)\n\nAfter it.'),
+    'Before the table. Plan · Price Free · 0 Pro | Team · 19 After it.');
+  // Empty cells add no separator, an empty row nothing, and a second rule of dashes no words.
+  assert.equal(plainText('| a | | c |\n|---|---|---|\n| | | |\n| 1 | 2 |\n| --- | :-: | --- |\n| x | y | z |'),
+    'a · c 1 · 2 x · y · z');
+  // A short row reads its cells; one with more than the head, those the head has.
+  assert.equal(plainText('| Key | Value |\n|-|-|\n| only |\n| k | v | extra |'), 'Key · Value only k · v');
+});
+
+test('a <br> in a table cell breaks its line, as GitHub and the notes editor write it; anywhere else it is text', () => {
+  const source = '| Units<br>needed | Notes |\n|---|---|\n| 1<br/>2<BR />3 | **a<br>b** `x<br>y` \\<br> [c<br >d](https://x.example) |';
+  const table = parseMarkdown(source).children[0];
+  assert.deepEqual(table.head[0], [{ type: 'text', text: 'Units' }, { type: 'br' }, { type: 'text', text: 'needed' }]);
+  assert.deepEqual(types(table.rows[0][0]), ['text', 'br', 'text', 'br', 'text']);
+  // Inside marks and links too; in code, or escaped, it stays as written.
+  const [strong, , code, escaped, link] = table.rows[0][1];
+  assert.deepEqual(types(strong.children), ['text', 'br', 'text']);
+  assert.deepEqual(code, { type: 'code', text: 'x<br>y' });
+  assert.deepEqual(escaped, { type: 'text', text: ' <br> ' });
+  assert.deepEqual(types(link.children), ['text', 'br', 'text']);
+  // Drawn as a line break, never as HTML; in plain text, a space.
+  assert.equal(renderMarkdown(source).find('br').length, 5);
+  assert.equal(plainText(source), 'Units needed · Notes 1 2 3 · a b x<br>y <br> c d');
+  // Not a break: anything else that starts like one, and <br> outside a table.
+  assert.deepEqual(types(parseMarkdown('| <brr> <br x> <br |\n|---|').children[0].head[0]), ['text']);
+  assert.deepEqual(parseInline('one<br>two'), [{ type: 'text', text: 'one<br>two' }]);
+  assert.equal(plainText('A line<br>and more\n\n- an item<br/>'), 'A line<br>and more an item<br/>');
+  assert.equal(renderMarkdown('A line<br>and more').find('br').length, 0);
+});
+
 test('entities: the named ones editors write and any by number', () => {
   const text = (source) => parseInline(source).map((n) => n.text).join('');
   assert.equal(text('a&nbsp;b'), 'a\u00a0b');
@@ -161,7 +196,7 @@ test('nothing in the kit writes HTML from strings', () => {
   }
 });
 
-test('a note made to hang the page reads in linear time: marks left open, quotes and links inside each other (sc-ui-10)', { timeout: 60000 }, () => {
+test('a note made to hang the page reads in linear time: marks left open, quotes and links inside each other', { timeout: 60000 }, () => {
   // A note holds up to 200,000 characters (Notes' BODY_MAX). Before, '*a ' 20,000 times took seconds,
   // and a quote or a link nested 5,000 deep ran out of stack.
   const timed = (name, source, check = () => {}) => {
@@ -194,6 +229,12 @@ test('a note made to hang the page reads in linear time: marks left open, quotes
     for (let node = doc.children[0].children[0]; node?.type === 'link'; node = node.children[0]) depth++;
     assert.equal(depth, 32, 'links up to 32 deep; inside them, the rest as text');
   });
+  timed('a table of 20,000 rows', `| a | b |\n|---|---|\n${'| x | y |\n'.repeat(20000)}`);
+  timed('a row of 50,000 cells', `${'|a'.repeat(50000)}|\n${'|-'.repeat(50000)}|\n${'|b'.repeat(50000)}|`);
+  timed('a cell of 50,000 <br>', `| ${'<br>'.repeat(50000)} |\n|---|`, (doc) => {
+    assert.equal(doc.children[0].head[0].length, 50000);
+  });
+  timed('a cell of <br and spaces, never closed', `| ${`<br${' '.repeat(40)}`.repeat(4000)} |\n|---|`);
 });
 
 test('what notes really nest still reads as before', () => {

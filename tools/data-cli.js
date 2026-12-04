@@ -54,7 +54,7 @@ export function parseArgs(argv) {
   return { command, file, flags };
 }
 
-/** "martin=it@example.com" → ['martin', 'it@example.com'] */
+/** "admin=it@example.com" → ['admin', 'it@example.com'] */
 function pair(flag, value) {
   const at = value.indexOf('=');
   if (at < 1 || at === value.length - 1) throw new Error(`--${flag} takes <src>=<value>: "${value}"`);
