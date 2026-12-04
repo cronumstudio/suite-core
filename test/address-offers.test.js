@@ -245,6 +245,29 @@ test('by email, with an account and without: the same answer, the offer under it
   assert.equal(sharing.list('board', 2, 10).shares.length, 1, 'a member sees who accepted, never an offer');
 });
 
+test('by email, only an account that confirmed the address gets the offer; one that only typed it waits as nobody', () => {
+  const { db, offers, sharing, since } = setup();
+  // Dani typed her address and never confirmed it: the offer waits under it, as for an address without an account.
+  sharing.share('board', 1, 10, { email: 'dani@example.com', permission: 'edit' });
+  assert.deepEqual(since(), [[['offered', null, 'edit']], [['stranger', 'dani@example.com']]]);
+  assert.deepEqual(sharesOf(db), [], 'no share for the account');
+  assert.deepEqual(offersOf(db).map((o) => o.email), ['dani@example.com']);
+  // Confirmed, it becomes her invitation.
+  db.run('UPDATE users SET email_verified_at = ? WHERE id = 4', NOW);
+  offers.claim(4);
+  assert.deepEqual(sharesOf(db), [{ user_id: 4, permission: 'edit', accepted: 0, by_id: 0 }]);
+
+  // An older account that only typed Cris's address is never the one offered to.
+  db.run("INSERT INTO users VALUES (0, 'mal', 'Mal', 'cris@example.com', NULL)");
+  sharing.share('board', 1, 10, { email: 'cris@example.com', permission: 'view' });
+  assert.deepEqual(since(), [[['offered', 3, 'view']], [['email', 3]]]);
+  assert.deepEqual(sharesOf(db).map((s) => s.user_id), [3, 4]);
+
+  // Their own address, confirmed or not, is never someone else's.
+  db.run('UPDATE users SET email_verified_at = NULL WHERE id = 1');
+  assert.equal(codeOf(() => sharing.share('board', 1, 10, { email: 'ana@example.com' })), '400 share_with_self');
+});
+
 test('a new permission by the offer’s row: counted, the account behind it takes it, its row answered', () => {
   const brake = createShareBrake({ offersPerHour: 4 });
   const { db, sharing, since } = setup({ brake });

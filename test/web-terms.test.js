@@ -109,7 +109,7 @@ test('where the page goes once they are accepted: a path of this site that isn�
   }
 });
 
-test('the page: «Continue» waits for the box, records it and goes back; an error says itself; Sign out leaves', async () => {
+test('the page: "Continue" waits for the box, records it and goes back; an error says itself; Sign out leaves', async () => {
   const root = document.createElement('div');
   const accepted = [];
   const gone = [];
@@ -158,7 +158,7 @@ test('the page: «Continue» waits for the box, records it and goes back; an err
   assert.equal(left, 1);
 });
 
-test('WorkOS’s card: with the install’s terms, the box goes before «Create an account», which is posted to /auth/login once ticked', async () => {
+test('WorkOS’s card: with the install’s terms, the box goes before "Create an account", which is posted to /auth/login once ticked', async () => {
   // The card, not the provider's page at once.
   storage.set('suite.signedOut', '1');
   signIn({ app, config: { provider: 'workos', name: 'WorkOS', terms: LINKS } });
@@ -194,7 +194,7 @@ test('WorkOS’s card: with the install’s terms, the box goes before «Create 
   assert.deepEqual(went.at(-1), ['assign', href]);
 });
 
-test('WorkOS’s card without terms: «Create an account» is the link it always was, and no box', () => {
+test('WorkOS’s card without terms: "Create an account" is the link it always was, and no box', () => {
   storage.set('suite.signedOut', '1');
   signIn({ app, config: { provider: 'workos', name: 'WorkOS' } });
   const screen = document.body.childNodes.at(-1);

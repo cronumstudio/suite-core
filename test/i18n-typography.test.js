@@ -75,7 +75,7 @@ test('kitDuplicates: an app saying a word of the kit otherwise is told, unless i
   }
 });
 
-test('sharePush: «Shared with you», who shared which thing, in the language of whoever gets it', () => {
+test('sharePush: "Shared with you", who shared which thing, in the language of whoever gets it', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-share-push-'));
   try {
     const { translator } = appTexts(root);

@@ -140,6 +140,7 @@
   "fields.shown": "Show the calendar",
   "fields.name": "Name",
   "fields.password": "Password",
+  "fields.current_password": "Current password",
   "fields.accept": "Acceptance",
   "fields.period_end": "End of the period",
   "fields.quantity": "Quantity",

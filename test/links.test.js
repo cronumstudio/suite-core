@@ -198,7 +198,7 @@ test('a module no longer mounted is not gone, and a link whose module left shows
   assert.throws(() => links.of(bob, 'alpha:item:1'), { code: 'not_found' }, 'not his');
 });
 
-test('whoever only sees something can’t change its links: link, unlink, «together» or add from it', (t) => {
+test('whoever only sees something can’t change its links: link, unlink, "together" or add from it', (t) => {
   const database = openDatabase({ path: ':memory:' });
   t.after(() => database.close());
   database.exec('CREATE TABLE users (id INTEGER PRIMARY KEY)');

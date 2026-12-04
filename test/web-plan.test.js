@@ -1077,7 +1077,7 @@ test('the founder’s offer: Buy is Settings’ checkout, and Not now just close
   closeNotices();
 });
 
-test('a 402 met by any call: the notice that says it, from any module, carries «See plans»', async () => {
+test('a 402 met by any call: the notice that says it, from any module, carries "See plans"', async () => {
   const { api, errorMessage, setPlanOpener } = await import('../web/api.js');
   const { toast } = await import('../web/ui.js');
   const refused = (data) => async () => ({ status: 402, data: { error: 'plan_limit', plan: 'free', plan_name: 'Free', ...data } });
@@ -1128,7 +1128,7 @@ test('a 402 met by any call: the notice that says it, from any module, carries �
   assert.equal(lastToast().find('button').length, 0);
 });
 
-test('«See plans» from a form that met the barrier closes the form first: Settings would open behind it', async () => {
+test('"See plans" from a form that met the barrier closes the form first: Settings would open behind it', async () => {
   const { api, errorMessage, setPlanOpener } = await import('../web/api.js');
   const { toast } = await import('../web/ui.js');
   routes['POST /api/notebooks'] = { status: 402, data: { error: 'plan_limit', feature: 'notebooks.max', limit: 1, current: 1, plan_name: 'Free' } };

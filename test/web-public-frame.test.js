@@ -77,7 +77,7 @@ test('embedded (`embed=1`, or framed without it): asked so, only what the module
   }
 });
 
-test('the way to start one’s own is where the install invites (SIGNUP_URL): none, no «Start free» and no link in the foot', async () => {
+test('the way to start one’s own is where the install invites (SIGNUP_URL): none, no "Start free" and no link in the foot', async () => {
   const plain = await open({}, { answer: ok(LIST), signup: null });
   assert.deepEqual(plain.parts, [
     BAR.replace(/<a class="sp-bar__cta"[^]*?<\/a>/, ''), '<h2>Garden</h2>', '<p>the rest</p>',

@@ -102,10 +102,14 @@ export function createRateLimiter({
       const account = accountOf(username);
       add(key('ip', ipOf(req)), ...(account ? [key('account', account)] : []));
     },
-    /** A good sign-in clears that account and that address. */
+    /**
+     * A good sign-in clears that account's failures. The address's stay until they leave the
+     * window: signing in to an account of one's own must not reset the count of the wrong
+     * passwords tried against everyone else's from the same address.
+     */
     loginSucceeded(req, username) {
       const account = accountOf(username);
-      clear(key('ip', ipOf(req)), ...(account ? [key('account', account)] : []));
+      if (account) clear(key('account', account));
     },
 
     /** Whether the second step's code may be tried: the account's wrong codes, and its address. */
@@ -115,7 +119,8 @@ export function createRateLimiter({
         || { allowed: true };
     },
     codeFailed(req, userId) { add(key('ip', ipOf(req)), key('code', String(userId))); },
-    codeSucceeded(req, userId) { clear(key('ip', ipOf(req)), key('code', String(userId))); },
+    /** A good code clears that account's wrong codes; the address's stay, as after a sign-in. */
+    codeSucceeded(req, userId) { clear(key('code', String(userId))); },
 
     /**
      * Only consulted after a token has turned out to be invalid, and counted

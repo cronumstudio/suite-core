@@ -468,7 +468,8 @@ export function createAccounts({
   /**
    * Changes what the admin (or the person) may change. `disabled: true` also
    * ends their sessions; `emailVerified` is the admin's alone: it confirms the
-   * email by hand, or takes that back.
+   * email by hand, or takes that back. An email another account has is refused
+   * (409 `email_taken`).
    */
   function update(id, fields = {}) {
     const user = mustExist(id);
@@ -484,8 +485,12 @@ export function createAccounts({
       let verifiedAt = user.email_verified_at ?? null;
       if (fields.email !== undefined) {
         const given = checkEmail(fields.email);
-        // Only another address has to be confirmed again.
-        if (given !== email) { email = given; verifiedAt = null; sets.push('email = ?'); params.push(email); }
+        // Only another address has to be confirmed again, and one another account has is refused.
+        if (given !== email) {
+          const holder = given ? byEmail(given) : null;
+          if (holder && holder.id !== user.id) throw conflict('email_taken');
+          email = given; verifiedAt = null; sets.push('email = ?'); params.push(email);
+        }
       }
       // An administrator vouches for an address (without a mail server there
       // is no other way to confirm it), or takes that back.

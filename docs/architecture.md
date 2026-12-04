@@ -1754,7 +1754,8 @@ kit's), then Notes is built on it whole, then the others as they move to English
   headers that can't be broken into— or, by default, writes the message in the server's log, so an
   install without a mail server can still pass a link on. `account-mail.js` carries what local
   accounts need: a link to confirm an email (48 h), a new password when the old one is forgotten
-  (1 h, once, every other session closed; the answer is the same whether the account exists), the
+  (1 h, once, every other session closed, only to a confirmed email; the answer is the same whether
+  the account exists; since v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
   admin's invitations (7 days; the link is also returned, to pass on by hand) and open sign-up.
   Every link is a single-use token kept as a hash; the brake limits requests per address and links
   per inbox. The texts are the suite's, in each person's language. Since v0.212.0 each one also goes

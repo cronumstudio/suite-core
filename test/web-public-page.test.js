@@ -156,7 +156,7 @@ test('the page\'s stylesheet: on a phone the bar keeps the icon and lets the but
   }
 });
 
-test('one primary button: «Turn on», and «Close» plain at the foot', async () => {
+test('one primary button: "Turn on", and "Close" plain at the foot', async () => {
   server({ on: false });
   publicDialog({ base: '/api/lists/7/public', name: 'Groceries', url: null });
   await settle();

@@ -150,7 +150,7 @@ const pdf = { id: 2, name: 'Invoice.pdf', mime: 'application/pdf', size: 4096 };
 const fileUrl = (file, { download = false } = {}) => `/files/${file.id}${download ? '?download=1' : ''}`;
 const press = (node) => Promise.all((node.listeners.click || []).map((fn) => fn({ currentTarget: node, target: node, stopPropagation() {} })));
 
-test('attachments: «Files» with how many, a photo as a thumbnail and a PDF as a row with its size', () => {
+test('attachments: "Files" with how many, a photo as a thumbnail and a PDF as a row with its size', () => {
   assert.equal(attachments({ files: [], editable: false, fileUrl }), null, 'nothing to show nor to do');
   const section = attachments({ files: [photo, pdf], editable: false, fileUrl });
   assert.equal(section.querySelector('.kit-files__title').textContent, 'Files2');

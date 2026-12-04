@@ -17,7 +17,7 @@ const english = JSON.parse(fs.readFileSync(new URL('../i18n/en.json', import.met
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const TOKEN = 'ci_opentokenopentokenopentoken';
 
-test('a link for anyone: «Hi there», the plan until a day, the email to write and no code', async () => {
+test('a link for anyone: "Hi there", the plan until a day, the email to write and no code', async () => {
   const root = document.createElement('div');
   document.body.append(root);
   document.querySelector = (selector) => (selector === '#invitation' ? root : null);

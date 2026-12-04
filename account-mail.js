@@ -140,8 +140,10 @@ export function createAccountMail({
 
   /**
    * "I forgot my password": a link to every active account with that username
-   * or email, sent to its email. The answer is the same whether there is one
-   * or not, so it can't be used to find out who has an account.
+   * or email, sent to its email once that email is confirmed: an address only
+   * typed into a profile hasn't shown to be the person's. The answer is the
+   * same whether there is one or not, so it can't be used to find out who has
+   * an account.
    */
   async function requestReset(login, { req = null } = {}) {
     if (!localPasswords) throw badRequest('passwords_managed_elsewhere');
@@ -149,7 +151,7 @@ export function createAccountMail({
     if (!clean) throw badRequest('field_required', { field: 'login' });
     brake('mail', req);
     const found = database.all(`SELECT * FROM users WHERE (username = ? COLLATE NOCASE OR email = ?)
-      AND email IS NOT NULL AND disabled_at IS NULL`, clean, clean);
+      AND email IS NOT NULL AND email_verified_at IS NOT NULL AND disabled_at IS NULL`, clean, clean);
     for (const user of found) {
       // A full inbox gets nothing more for a while, and the answer stays the same.
       if (!inboxAllows(user.email)) {

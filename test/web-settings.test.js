@@ -308,7 +308,7 @@ test('what a plan includes, as people read it: what is in first, limits with the
 });
 
 
-test('in a host, «every tool from the start» is kept at the host\'s own route, at the site\'s root', async () => {
+test('in a host, "every tool from the start" is kept at the host\'s own route, at the site\'s root', async () => {
   const { openSettings } = await import('../web/settings.js');
   const { t } = await import('../web/i18n.js');
   const realFetch = globalThis.fetch;

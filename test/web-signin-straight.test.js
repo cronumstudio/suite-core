@@ -167,7 +167,7 @@ test('straightToProvider: never in a frame nor in the suite\'s app, once a minut
   assert.equal(straightToProvider({ storage: broken, now, framed: false, app: false }), false);
 });
 
-test('back to an account waiting to be deleted, «No, let it go» shows the card, not the provider again', () => {
+test('back to an account waiting to be deleted, "No, let it go" shows the card, not the provider again', () => {
   // The straight redirection was over a minute ago: the minute no longer holds it back.
   storage.set('suite.signInStraight', String(Date.now() - 120_000));
   at('/?account_deletion=ticket-1&until=2026-12-01T00:00:00Z');

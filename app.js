@@ -1033,7 +1033,7 @@ export function createApp({
   if (prefs) {
     registerMeApi(api, {
       accounts, serializeUser: serialize, prefs: definePrefs(prefs, { languages: config.app.languages }),
-      localEmail: localPasswords, accountMail: localPasswords ? accountMail : null,
+      localEmail: localPasswords, accountMail: localPasswords ? accountMail : null, limiter,
     });
   }
   // With WorkOS, the password and the second step from Settings too (made below). Its password
@@ -1125,6 +1125,9 @@ export function createApp({
   }) : null;
   if (adminMcp) {
     accounts.whenRemoved((userId) => adminMcp.forget(userId));
+    // Its grants end with everything else that lets someone in (revoke.js): a new password, a
+    // reset, "sign out everywhere". Its own server keeps them apart from the app's OAuth grants.
+    suite.whenRevoked?.((userId) => adminMcp.oauth.forgetUser(userId));
     registerAdminMcpApi(api, { adminMcp, audit });
   }
   // An account's origin and its payments, for the admin's panel (origins.js).

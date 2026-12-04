@@ -2534,6 +2534,56 @@ test('setting up two-factor without a QR (an address too long for one) shows the
   } finally { page.done(); }
 });
 
+test('the email in Profile: a new address asks for the current password and sends it; the same one, or no password, asks nothing', async () => {
+  const { t } = await import('../web/i18n.js');
+  const { openSettings } = await import('../web/settings.js');
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (path, { method = 'GET', body } = {}) => {
+    const answer = method === 'PATCH' && path === '/api/me'
+      ? { user: { username: 'ada', role: 'user', email: JSON.parse(body).email, has_password: true } } : undefined;
+    if (answer) sent.push(JSON.parse(body));
+    return { ok: answer !== undefined, status: answer === undefined ? 404 : 200, json: async () => answer ?? { error: 'not_found' } };
+  };
+  Object.assign(document, { addEventListener: () => {}, removeEventListener: () => {} });
+  const open = async (user) => {
+    const root = document.createElement('div');
+    openSettings({ app: { id: 'demo', name: 'Demo' }, user, config: { provider: 'local', app: { modules: { mcp: false } } }, root, start: 'profile' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const byId = (id) => root.all().find((node) => node.getAttribute('id') === id);
+    const email = byId('kit-profile-email');
+    const password = byId('kit-profile-email-password');
+    const asking = root.all().find((node) => node.className === 'kit-field' && node.all().includes(password));
+    const save = root.all().find((node) => node.tagName === 'BUTTON' && node.textContent === t('kit.save') && node.parentNode?.parentNode?.all().includes(email));
+    const type = (text) => { email.value = text; email.dispatch('input'); };
+    const press = () => Promise.all(save.listeners.click.map((fn) => fn({ currentTarget: save })));
+    return { email, password, asking, type, press };
+  };
+  try {
+    const ada = await open({ username: 'ada', role: 'user', email: 'ada@example.com', has_password: true });
+    assert.equal(ada.asking.hidden, true, 'the same address: not asked');
+    ada.type('ADA@example.com ');
+    assert.equal(ada.asking.hidden, true, 'nor in other case');
+    ada.type('ada@new.example');
+    assert.equal(ada.asking.hidden, false, 'a new one: asked');
+    ada.password.value = 'her-password';
+    await ada.press();
+    assert.deepEqual(sent.pop(), { email: 'ada@new.example', current_password: 'her-password' });
+    assert.equal(ada.password.value, '', 'not kept once sent');
+    assert.equal(ada.asking.hidden, true, 'saved, the address is hers again');
+
+    const cleo = await open({ username: 'cleo', role: 'user', email: null, has_password: false });
+    cleo.type('cleo@example.com');
+    assert.equal(cleo.asking.hidden, true, 'no password of its own: nothing to ask');
+    await cleo.press();
+    assert.deepEqual(sent.pop(), { email: 'cleo@example.com' });
+  } finally {
+    globalThis.fetch = realFetch;
+    delete document.addEventListener;
+    delete document.removeEventListener;
+  }
+});
+
 test('every file of the web kit parses: one that does not stops the whole app before it draws', async () => {
   // Most of the kit is only run by these tests in part, through a fake DOM; a name declared twice
   // in shell.js once left every app on a blank page with nothing here noticing.
@@ -3475,7 +3525,7 @@ test('the search reads the kit’s "Search" in every module, its own words name 
   }
 });
 
-test('«/» goes to the search, said nowhere: not from a field, with a modifier, under a dialog, a menu, Settings or a drag, nor once answered', async () => {
+test('"/" goes to the search, said nowhere: not from a field, with a modifier, under a dialog, a menu, Settings or a drag, nor once answered', async () => {
   const { page, win, restore } = await framePage();
   const realStyle = globalThis.getComputedStyle;
   try {
@@ -3555,7 +3605,7 @@ test('«/» goes to the search, said nowhere: not from a field, with a modifier,
   }
 });
 
-test('in Work’s shell «/» and Escape are the window’s in front: told nothing, the one windows.js marks (`data-focus`); `active` wins', async () => {
+test('in Work’s shell "/" and Escape are the window’s in front: told nothing, the one windows.js marks (`data-focus`); `active` wins', async () => {
   const { page, restore } = await framePage();
   try {
     const { createShell } = await import('../web/shell.js');
@@ -3973,7 +4023,7 @@ test('a sidebar\'s order after a drop is the kit\'s, the same in every module', 
   assert.match(drag, /if \(onHold\) \{ onHold\(item\); return; \}\s*item\.dispatchEvent\?\.\(new CustomEvent\('kit:hold'\)\);/, 'without onHold the entry is told');
 });
 
-test('«n» makes a new item in every module (`onNew`), under the same conditions as «/»', async () => {
+test('"n" makes a new item in every module (`onNew`), under the same conditions as "/"', async () => {
   const { page, restore } = await framePage();
   try {
     const { createShell } = await import('../web/shell.js');

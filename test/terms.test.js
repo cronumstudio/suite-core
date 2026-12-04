@@ -254,7 +254,7 @@ test('an account from before this version (the first administrator) is never ask
   assert.equal('terms_asked' in user, false, 'whether this install asks is no part of the copy');
 });
 
-test('WorkOS: the box posted with «Create an account» is recorded at the callback; AuthKit’s own sign-up goes to the page first', async (t) => {
+test('WorkOS: the box posted with "Create an account" is recorded at the callback; AuthKit’s own sign-up goes to the page first', async (t) => {
   await using workos = await fakeWorkos({
     accounts: {
       user_ana: { object: 'user', id: 'user_ana', email: 'ana@example.com', email_verified: true, first_name: 'Ana' },

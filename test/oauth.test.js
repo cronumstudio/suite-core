@@ -289,6 +289,44 @@ try {
   const braked = await screenOf(`${base}/another-client.json`);
   check('Past the address’s limit, nothing is fetched', braked.includes('[oauth.error.client_document_unreachable]') && reads === 2, String(reads));
 
+  // A name is looked up once: the document is read from the addresses that were checked, never
+  // from a second answer that points somewhere else.
+  const documents = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ client_id: `http://pinned.test:${documents.address().port}${req.url}`, client_name: 'Pinned', redirect_uris: [REDIRECT] }));
+  });
+  await new Promise((r) => documents.listen(0, '127.0.0.1', r));
+  const lookups = [];
+  const withLookup = (answers, extra = {}) => createOAuthServer({
+    baseUrl: base, appName: 'Test app', db: adapter, ...extra,
+    cimdLookup: async (host) => { lookups.push(host); return answers(lookups.length); },
+    users: { fromRequest: () => null, handle: (u) => `@${u.username}` },
+    sessions: { tokenFrom: () => null, sign: (v) => v },
+    limits: { allowRegistration: () => ({ allowed: true }) },
+    texts, page: ({ body }) => body, log: () => {},
+  });
+  const screenAt = async (server, clientId) => {
+    let body = '';
+    const res = { setHeader() {}, writeHead() {}, end(text) { body = String(text || ''); } };
+    await server.handle({ method: 'GET', headers: {} }, res, new URL(`${base}/oauth/authorize?${form({ ...params, client_id: clientId })}`));
+    return body;
+  };
+  try {
+    const rebinding = withLookup((n) => [{ address: n === 1 ? '127.0.0.1' : '192.0.2.1', family: 4 }], { allowPrivateCimd: true });
+    const pinned = await screenAt(rebinding, `http://pinned.test:${documents.address().port}/client.json`);
+    check('A client document is read from the address its name had when checked, looked up once',
+      !pinned.includes('[oauth.error.') && pinned.includes('Pinned') && lookups.length === 1, `${lookups.length} ${pinned.slice(0, 120)}`);
+  } finally {
+    documents.close();
+  }
+  lookups.length = 0;
+  const inside = withLookup(() => [{ address: '64:ff9b::7f00:1', family: 6 }]);
+  check('A name that answers a loopback address written as NAT64 is not fetched',
+    (await screenAt(inside, 'https://nat64.example/client.json')).includes('[oauth.error.client_document_private]'));
+  const mixed = withLookup(() => [{ address: '93.184.215.14', family: 4 }, { address: '10.0.0.1', family: 4 }]);
+  check('Nor one with a private address among public ones',
+    (await screenAt(mixed, 'https://mixed.example/client.json')).includes('[oauth.error.client_document_private]'));
+
   console.log('\nThe suite’s own texts');
   const plain = createOAuthServer({
     baseUrl: base, appName: 'Test app', db: adapter,

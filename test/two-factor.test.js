@@ -342,7 +342,7 @@ test('over HTTP: turning it on, signing in in two steps, a recovery code, turnin
 
 test('over HTTP: a new password from a link needs the code too; the admin can turn it off', async (t) => {
   const { suite, browser, lines, mails } = await start(t);
-  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com' });
+  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com', emailVerified: true });
   const phone = browser();
   await phone('POST', '/api/auth/login', { username: 'ada', password: 'ada-password' });
   const { secret } = (await phone('POST', '/api/me/two-factor/setup', { password: 'ada-password' })).data;

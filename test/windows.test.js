@@ -978,7 +978,7 @@ test('destroy: every listener off, the bars and tabs gone, the windows left to t
   assert.equal(made.get('notes').style.transform, '');
 });
 
-test('maximize: a head’s button gives its window the whole desk and turns «Restore»; the layout stays, any change restores', () => {
+test('maximize: a head’s button gives its window the whole desk and turns "Restore"; the layout stays, any change restores', () => {
   const { desk, made, windows, head, press } = setup();
   windows.set({ cols: [{ wins: ['notes'] }, { wins: ['next'] }] });
   const button = (m) => head(m).querySelector('.cw-win__max');
