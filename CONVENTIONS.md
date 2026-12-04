@@ -120,12 +120,12 @@ it may not relax these. The design they serve is in [docs/architecture.md](docs/
   production server or anybody's private decisions.
 - **Versions**: semantic versioning, `0.x.y` while an app is being validated. The version lives in
   `package.json` and `server/version.js`, and the git tag `vX.Y.Z` must match both: the tests check
-  the first two, the publish workflow the third when it is run.
+  the first two; Cronum Work's image workflow checks its tag before it publishes.
 - **Images**: a module's version tag publishes no image. Tasks, Projects, Next and Notes run as
   modules of Cronum Work, which is built from the `work` repository with the modules as submodules
-  at the commits it pins, and Cronum Work is what is self-hosted. A module's Dockerfile and compose
-  file stay as development tools, to try the module on its own; its publish workflow is only run by
-  hand (`workflow_dispatch`) and is not part of self-hosting.
+  at the commits it pins, and Cronum Work is what is self-hosted. A module has no publish workflow:
+  its Dockerfile and compose file stay as development tools, to try the module on its own, and are
+  not part of self-hosting.
 
 ## 5. Configuration
 
@@ -149,7 +149,7 @@ names are the same in every app:
 | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_AUTHKIT_DOMAIN`, `WORKOS_MCP_AUDIENCE` | WorkOS AuthKit. `WORKOS_MCP_AUDIENCE` (`<BASE_URL>/mcp`, that resource in WorkOS) is required with `accounts.sharedIdentity` and the MCP on: the app doesn't start without it |
 | `WORKOS_TWO_FACTOR` | With WorkOS, who Settings offers two-step verification: `on` (default), `admins`, `off`. AuthKit asks for the code only with Multi-Factor Auth set to **Optional** in WorkOS's dashboard |
 | `MCP_OAUTH` | `off` leaves only manual MCP tokens |
-| `HOT_RELOAD` | Restart when `server/` changes (development, with the code mounted into the container) |
+| `HOT_RELOAD` | Stop when `server/` changes, for the container's restart policy to start it again with the new code (development, with the code mounted into the container) |
 | `PUID`, `PGID` | Owner of the data folder when the container cannot write to it |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push; generated when empty |
 | `PLANS`, `DEFAULT_PLAN` | Override the plan catalog of `suite.config.js` for one install: a JSON, or one of the catalogs in suite-core's `plans.js` by name (`cronum-work` for Cronum Work; `cronum-per-group` or `cronum-per-seat` for an app sold on its own) |
@@ -194,7 +194,9 @@ A new app takes a port nobody uses; 3459 to 3461 are reserved.
   code from (code mounted, `HOT_RELOAD`) is only updated with a fast-forward `git pull`: never edit,
   check out or experiment there, because every saved file is live at once.
 - Never start a development server against the `data/` folder the container uses: two processes on
-  one SQLite file, one of them over a network share, corrupt it. `npm run dev` writes to `data-dev/`.
+  one SQLite file, one of them over a network share, corrupt it. An app's `npm run dev` sets
+  `DATA_DIR` to `data-dev/` when it is unset (as its `scripts/dev.js` does); a development server
+  started any other way gets `DATA_DIR` set first.
 - A change to `.env` needs the container recreated (`docker compose up -d`), not restarted.
 - When a file is added to `public/js/` or `public/i18n/`, it goes into the service worker's shell
   list too, or it will not work offline.
