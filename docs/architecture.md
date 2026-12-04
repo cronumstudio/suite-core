@@ -1128,7 +1128,7 @@ sale: its outcome is `'ignored'`, nothing is granted, and the log names the pric
 before `strictPrices` goes on, every price that subscriptions still renew on goes in `price`,
 `founderPrice` or `oldPrices` (a list, or one per environment). Without `paddleProductIds`, nothing
 tells the two apart, and `strictPrices` with `ignoreUnknownProducts` calls such a renewal foreign:
-an install sets the three together. Paddle's product ids differ between the sandbox and the live
+an install sets `strictPrices`, `ignoreUnknownProducts` and `paddleProductIds` together. Paddle's product ids differ between the sandbox and the live
 account, so `paddleProductIds` is one list per environment; with Paddle on, a single list, or none
 for `PADDLE_ENV`, stops the start.
 

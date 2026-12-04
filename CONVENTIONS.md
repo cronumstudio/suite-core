@@ -194,9 +194,9 @@ A new app takes a port nobody uses; 3459 to 3461 are reserved.
   code from (code mounted, `HOT_RELOAD`) is only updated with a fast-forward `git pull`: never edit,
   check out or experiment there, because every saved file is live at once.
 - Never start a development server against the `data/` folder the container uses: two processes on
-  one SQLite file, one of them over a network share, corrupt it. An app's `npm run dev` sets
-  `DATA_DIR` to `data-dev/` when it is unset (as its `scripts/dev.js` does); a development server
-  started any other way gets `DATA_DIR` set first.
+  one SQLite file, one of them over a network share, corrupt it. An app's `npm run dev` must set
+  `DATA_DIR` to `data-dev/` when it is unset; a development server started any other way gets
+  `DATA_DIR` set first.
 - A change to `.env` needs the container recreated (`docker compose up -d`), not restarted.
 - When a file is added to `public/js/` or `public/i18n/`, it goes into the service worker's shell
   list too, or it will not work offline.
