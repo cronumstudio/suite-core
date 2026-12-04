@@ -229,6 +229,19 @@ export function createAccountMail({
     AND used_at IS NULL AND revoked_at IS NULL`, iso(clock()), id).changes > 0;
 
   /**
+   * The invitation waiting for an address, used up: `{ role }`, or null. For a provider's sign-in
+   * (accounts.fromIdentity) where only invited people get an account; the caller's transaction holds it.
+   */
+  function claimInvitation(email) {
+    const row = database.get(`SELECT id, role FROM account_tokens WHERE purpose = 'invite' AND email = ?
+      AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1`,
+    String(email || '').trim().toLowerCase(), iso(clock()));
+    if (!row) return null;
+    used(row.id);
+    return { role: roles.includes(row.role) ? row.role : 'user' };
+  }
+
+  /**
    * Creates an account: with an invitation (its email, already confirmed, and
    * its role), or —only when sign-up is open— by anyone, whose email is then
    * sent a confirmation link.
@@ -267,6 +280,6 @@ export function createAccountMail({
 
   return {
     signup, sendVerification, verifyEmail, requestReset, resetPassword, invite, invitations, revokeInvitation,
-    signUp, purge,
+    claimInvitation, signUp, purge,
   };
 }

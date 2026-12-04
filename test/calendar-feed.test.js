@@ -352,3 +352,31 @@ test('without the option, nothing of it: no route, no section', async (t) => {
   assert.equal((await call('GET', `/api/calendar/feed/${'A'.repeat(32)}.ics`)).status, 404);
   assert.equal((await call('GET', '/alpha/api/where')).data.host.calendarFeed, undefined);
 });
+
+test('the calendar link ends with a new password, a reset noticed later and "sign out everywhere"', async (t) => {
+  const { host, call, read } = await startHost(t);
+  await call('POST', '/api/auth/login', { username: 'admin', password: 'root-password' });
+  const ana = (await call('POST', '/api/admin/users', { username: 'ana', password: 'ana-password', display_name: 'Ana' })).data;
+  host.suite.entitlements.grant({ subjectId: ana.id, plan: 'pro' });
+  await call('POST', '/api/auth/logout');
+  await call('POST', '/api/auth/login', { username: 'ana', password: 'ana-password' });
+
+  // A new password: the link anyone could copy from Settings stops, and Settings offer a new one.
+  const first = (await call('POST', '/api/me/calendar-feed')).data.feed;
+  assert.equal((await read(first.url)).status, 200);
+  assert.equal((await call('POST', '/api/me/password', { current_password: 'ana-password', password: 'new-ana-password' })).status, 200);
+  assert.equal((await read(first.url)).status, 404);
+  assert.deepEqual((await call('GET', '/api/me/calendar-feed')).data, { included: true, feed: null });
+
+  // Only what was made before a reset noticed later goes: a link made since is the person's.
+  const second = (await call('POST', '/api/me/calendar-feed')).data.feed;
+  host.suite.revokeEverything(ana.id, { before: '2000-01-01T00:00:00.000Z', reason: 'reset' });
+  assert.equal((await read(second.url)).status, 200);
+
+  // The administrator's "sign out everywhere".
+  await call('POST', '/api/auth/logout');
+  await call('POST', '/api/auth/login', { username: 'admin', password: 'root-password' });
+  assert.equal((await call('DELETE', `/api/admin/users/${ana.id}/sessions`)).status, 200);
+  assert.equal((await read(second.url)).status, 404);
+  assert.equal(host.suite.database.get('SELECT COUNT(*) AS n FROM host_calendar_feeds').n, 0);
+});

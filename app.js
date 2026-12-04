@@ -431,6 +431,9 @@ export function createSuite({
     oidc: createOidcClient(install.oidc),
     accounts,
     adminEmail: install.admin.email,
+    // New accounts only as SIGNUP says; an invitation waiting for the address lets its owner in.
+    signup: config.accounts.signup,
+    invited: (email) => accountMail.claimInvitation(email),
     secureCookies: install.secureCookies,
     stateCookie: `${config.app.id.replace(/-/g, '_')}_oidc`,
     pendingDeletion: (user) => deletionTicket(sessions.sign, user.id),

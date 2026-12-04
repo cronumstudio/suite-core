@@ -1567,7 +1567,7 @@
   "kit.calendarFeed.pro": "Incluso in Pro.",
   "kit.calendarFeed.paused": "Il tuo piano non lo include più: i calendari non possono leggere il link finché non torni a Pro, e allora torna a funzionare lo stesso.",
   "kit.calendarFeed.create": "Crea link",
-  "kit.calendarFeed.secret": "Chi ha il link vede ciò che ha una data nel tuo account: non condividerlo. Se qualcuno l’ha visto, cambialo.",
+  "kit.calendarFeed.secret": "Chi ha il link vede ciò che ha una data nel tuo account: non condividerlo. Se qualcuno l’ha visto, cambialo. Una nuova password o uscire ovunque lo disattiva.",
   "kit.calendarFeed.lost": "Questo link non si può più mostrare: cambialo per averne uno nuovo.",
   "kit.calendarFeed.read": "Ultima lettura da un calendario: {when}.",
   "kit.calendarFeed.unread": "Nessun calendario l’ha ancora letto.",

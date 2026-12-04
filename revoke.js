@@ -19,7 +19,8 @@
  *   7. with WorkOS, the AI clients authorized in AuthKit: refused here now (every
  *      token issued until now), and withdrawn at WorkOS in the background;
  *   8. the provider's sessions of step 1, in the background;
- *   9. the open tabs' live channels, but `keep`'s (whoever hears whenRevoked);
+ *   9. the open tabs' live channels, but `keep`'s, and whatever else hears whenRevoked (the
+ *      administrator's connector, the host's calendar link);
  *   10. the audit log: `auth.revoke_everything`, with the reason and the counts.
  *
  * Disabling an account doesn't come here on purpose: it is reversible, and an
@@ -110,7 +111,7 @@ export function createRevoker({
     }
     // 9. The open tabs (live channels), and whatever else listens.
     for (const hook of hooks) {
-      try { hook(id, { keep }); } catch (err) { log(`[auth] after revoking user #${id}: ${err.message}`); }
+      try { hook(id, { keep, before }); } catch (err) { log(`[auth] after revoking user #${id}: ${err.message}`); }
     }
     // 10. Said in the audit log.
     audit?.record({
@@ -122,7 +123,7 @@ export function createRevoker({
 
   return {
     revokeEverything,
-    /** Who hears that someone was revoked: (userId, { keep }) — the live channels, a host's modules' too. */
+    /** Who hears that someone was revoked: (userId, { keep, before }) — the live channels, a host's modules' too. */
     whenRevoked: (hook) => { hooks.push(hook); },
   };
 }

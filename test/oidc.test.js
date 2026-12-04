@@ -81,7 +81,7 @@ test('OIDC: sign-in, accounts linked by verified email, tokens checked, sign-out
   const suite = createSuite({
     config: { app: { id: 'demo', name: 'Demo', languages: ['en', 'es'] } },
     env: {
-      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', ADMIN_EMAIL: 'ada@example.com',
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', SIGNUP: 'open', ADMIN_EMAIL: 'ada@example.com',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret', OIDC_NAME: 'Authentik',
     },
     log: () => {}, exitOnError: false,
@@ -230,6 +230,80 @@ test('OIDC: sign-in, accounts linked by verified email, tokens checked, sign-out
   assert.match(signedIn, /@ada/, 'with a session, just the permission');
 });
 
+test('OIDC with SIGNUP=admin: only the admin email, accounts the admin made and invited addresses get in', async (t) => {
+  const { P, codes } = await startProvider(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-oidc-closed-'));
+  const suite = createSuite({
+    config: { app: { id: 'demo', name: 'Demo', languages: ['en'] } },
+    env: {
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', ADMIN_EMAIL: 'ada@example.com',
+      OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
+    },
+    log: () => {}, exitOnError: false,
+  });
+  assert.equal(suite.config.accounts.signup, 'admin', 'the default');
+  const app = createApp({ suite, handleSignals: false, log: () => {} });
+  const server = await app.listen();
+  t.after(async () => { await app.close(); suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signIn = async (claims) => {
+    const out = await fetch(`${base}/auth/login`, { redirect: 'manual' });
+    const target = new URL(out.headers.get('location'));
+    const code = `c-${crypto.randomUUID()}`;
+    codes.set(code, {
+      sub: claims.sub, claims, override: {}, signing: {}, nonce: target.searchParams.get('nonce'),
+      challenge: target.searchParams.get('code_challenge'), redirect: target.searchParams.get('redirect_uri'),
+    });
+    const back = await fetch(`${base}/auth/callback?code=${code}&state=${target.searchParams.get('state')}`,
+      { redirect: 'manual', headers: { Cookie: out.headers.get('set-cookie').split(';')[0] } });
+    const session = (back.headers.getSetCookie?.() || []).find((c) => c.startsWith('demo_sid='))?.split(';')[0] || null;
+    return { location: back.headers.get('location'), session };
+  };
+  const provider = `oidc:${new URL(P).host}`;
+  const users = () => suite.database.get('SELECT COUNT(*) AS n FROM users').n;
+  const invite = (email, { role = 'user', expires = '2999-01-01T00:00:00.000Z' } = {}) => suite.database.run(`INSERT INTO account_tokens
+    (purpose, email, role, token_hash, created_at, expires_at) VALUES ('invite', ?, ?, ?, '2026-01-01T00:00:00.000Z', ?)`,
+  email, role, crypto.randomUUID(), expires).lastInsertRowid;
+
+  // The admin email gets the first account, an administrator.
+  const ada = await signIn({ sub: 'u-ada', email: 'ada@example.com', email_verified: true });
+  assert.equal(ada.location, '/');
+  assert.equal(suite.accounts.byIdentity(provider, 'u-ada').role, 'admin');
+
+  // Anyone else the provider lets in: no account, no session, and the sign-in page says why.
+  const before = users();
+  for (const claims of [
+    { sub: 'u-mal', email: 'mal@example.com', email_verified: true },
+    { sub: 'u-nil' },
+    { sub: 'u-una', email: 'una@example.com', email_verified: false },
+  ]) {
+    const out = await signIn(claims);
+    assert.deepEqual([out.location, out.session], ['/?auth_error=signup_closed', null], claims.sub);
+    assert.equal(suite.accounts.byIdentity(provider, claims.sub), null, claims.sub);
+  }
+  assert.equal(users(), before);
+
+  // An account the admin made with an email: linked by it, as before.
+  const bob = suite.accounts.create({ username: 'bob', email: 'bob@example.com' });
+  const bobIn = await signIn({ sub: 'u-bob', email: 'bob@example.com', email_verified: true });
+  assert.equal(bobIn.location, '/');
+  assert.equal(suite.accounts.byIdentity(provider, 'u-bob').id, bob.id);
+
+  // An invitation waiting for the address: an account with its role, and the invitation used up.
+  const id = invite('cat@example.com', { role: 'admin' });
+  assert.equal((await signIn({ sub: 'u-cat', email: 'cat@example.com', email_verified: false })).location, '/?auth_error=signup_closed',
+    'only a verified email claims it');
+  const cat = await signIn({ sub: 'u-cat', email: 'Cat@Example.com', email_verified: true });
+  assert.equal(cat.location, '/');
+  assert.equal(suite.accounts.byIdentity(provider, 'u-cat').role, 'admin');
+  assert.ok(suite.database.get('SELECT used_at FROM account_tokens WHERE id = ?', id).used_at);
+  assert.equal((await signIn({ sub: 'u-cat2', email: 'cat@example.com', email_verified: true })).location, '/?auth_error=signup_closed',
+    'used once');
+  // One that expired lets nobody in.
+  invite('dee@example.com', { expires: '2020-01-01T00:00:00.000Z' });
+  assert.equal((await signIn({ sub: 'u-dee', email: 'dee@example.com', email_verified: true })).location, '/?auth_error=signup_closed');
+});
+
 test('OIDC: a phone’s connect page that sent to the sign-in gets the browser straight back from the callback', async (t) => {
   const { P, codes } = await startProvider(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-oidc-connect-'));
@@ -240,7 +314,7 @@ test('OIDC: a phone’s connect page that sent to the sign-in gets the browser s
       devices: { prefix: 'workdev_', redirectUris: [BACK], connectPage: true },
     },
     env: {
-      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc',
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', SIGNUP: 'open',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
     },
     log: () => {}, exitOnError: false,
@@ -296,7 +370,7 @@ test('OIDC: where someone comes from rides with the sign-in to the account made 
   const suite = createSuite({
     config: { app: { id: 'demo', name: 'Demo', languages: ['en'] }, modules: { origins: true } },
     env: {
-      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', ADMIN_EMAIL: 'ada@example.com',
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', SIGNUP: 'open', ADMIN_EMAIL: 'ada@example.com',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
     },
     log: () => {}, exitOnError: false,
@@ -374,7 +448,7 @@ test('OIDC: an app that keeps no origins carries nothing with its sign-in and ha
   const suite = createSuite({
     config: { app: { id: 'demo', name: 'Demo', languages: ['en'] } },
     env: {
-      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', ADMIN_EMAIL: 'ada@example.com',
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', SIGNUP: 'open', ADMIN_EMAIL: 'ada@example.com',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
     },
     log: () => {}, exitOnError: false,
@@ -405,7 +479,7 @@ test('OIDC: a new account goes to the page of the terms before the app, and the 
   const suite = createSuite({
     config: { app: { id: 'demo', name: 'Demo', languages: ['en'] } },
     env: {
-      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc',
+      DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', SIGNUP: 'open',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
       TERMS_URL: 'https://example.com/terms', PRIVACY_URL: 'https://example.com/privacy', TERMS_VERSION: '2026-12-08',
     },

@@ -1332,6 +1332,9 @@ export async function createHost({
   }) : null;
   // And its link for calendar apps, each person's (calendar-feed.js).
   const feeds = agenda && calendarFeed ? createCalendarFeeds({ database: suite.database, sign: suite.sessions.sign }) : null;
+  // It ends with everything else that lets someone in (revoke.js): a new password, a reset, "sign out
+  // everywhere". Settings showed it to whoever had a session, and it needs none.
+  if (feeds) suite.whenRevoked?.((id, { before } = {}) => feeds.remove(id, { before }));
 
   // What each module has for today and what was done (day.js), for the host's page and its two notices.
   const daily = day ? createDay({

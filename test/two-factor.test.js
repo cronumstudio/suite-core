@@ -172,6 +172,16 @@ test('the challenge between the steps: signed, five minutes', () => {
   assert.throws(() => twoFactor.readChallenge(challenge), { status: 410, code: 'challenge_expired' });
 });
 
+test('the challenge doesn’t depend on the session secret: a copy of the database can’t make one', () => {
+  const { accounts, twoFactor } = service({ secret: 'stored-session-secret' });
+  const ada = accounts.create({ username: 'ada', password: 'ada-password' });
+  const body = `${ada.id}.${Date.UTC(2026, 8, 29, 12, 3)}`;
+  // Signed as the session secret signs, which a database that keeps the generated secret gives away.
+  const made = `${body}.${hmac('stored-session-secret', `sign|two-factor|${body}`)}`;
+  assert.throws(() => twoFactor.readChallenge(made), { status: 400, code: 'challenge_invalid' });
+  assert.equal(twoFactor.readChallenge(twoFactor.challengeFor(ada.id)), ada.id, 'its own still work');
+});
+
 test('the brake: five wrong codes and the account waits, even with the right one', () => {
   const { clock, accounts, twoFactor } = service();
   const ada = accounts.create({ username: 'ada', password: 'ada-password' });

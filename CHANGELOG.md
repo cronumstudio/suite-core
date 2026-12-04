@@ -27,6 +27,29 @@ change an interface and a patch never does. Apps pin a version through the submo
   does. `cimdLookup` replaces the resolver in tests.
 - **A good sign-in or code no longer clears its address's failures** (`rate-limit.js`): only that
   account's (or that code's) count starts again; the address's leave with their window.
+- **An import inflates each attachment at most once, within a budget** (`portability.js`
+  applyArchive): an entry left out (missing, too large, not an allowed type) is remembered, so the
+  other rows that name it are left out without reading it again; and what the entries read declare,
+  kept or not, may add up to about twice the uploaded file (16 MB more), past which the copy is
+  refused (413 `zip_too_large`).
+- **The two-step challenge is signed with a key kept only in memory** (`two-factor.js`): made when
+  the server starts, never the session secret (which, without SESSION_SECRET, is kept in the
+  database), so a copy of the database can't make one. Sessions are untouched; someone halfway
+  through when the server restarts types the password again.
+- **The calendar subscription link ends with the other ways in** (`host.js`, `calendar-feed.js`,
+  `revoke.js`): a new password, a reset and "sign out everywhere" turn it off (only one made before
+  a reset noticed later); Settings says so under the link (`kit.calendarFeed.secret` in the five
+  catalogs). `whenRevoked` hooks also get `before`.
+- **Pending imports reserve their room before the upload** (`portability.js` receive): an account's
+  upload counts what it may take (its Content-Length, or the most an upload may be) against the
+  folder's ceiling from its first byte, so uploads that start together can't each pass it. The
+  administrator's are still not counted.
+- **SIGNUP holds with OIDC too** (`accounts.fromIdentity`, `oidc.js`, `account-mail.js`
+  claimInvitation): unless it is `open`, someone the provider lets in gets a new account only with
+  the admin email or a verified email that has an invitation waiting (which it uses up, with its
+  role); accounts the admin made with an email are linked by it as before, and anyone else returns
+  with `?auth_error=signup_closed`, which the sign-in page says. An install that relied on the
+  provider alone to let people in sets `SIGNUP=open`. WorkOS is unchanged.
 - Test titles quote what they name with "…".
 
 ## 0.354.0 — 2026-12-01
