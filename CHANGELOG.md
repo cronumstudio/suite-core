@@ -3,6 +3,18 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.356.0 — 2026-12-04
+
+- **ChatGPT through its plugin directory, for the hosted Cronum Work** (`web/agents.js`
+  `LISTINGS`, `agentListing`). A listing in an assistant's directory serves one connector
+  address, so where the host's `/mcp` is that address (`https://work.cronumstudio.com/mcp`),
+  ChatGPT's steps in Settings › Your AI and on the host's first start are the listing's: open
+  Plugins, search for the app and choose Install plugin, with an "Open in ChatGPT" button to the
+  listing; then Connect and sign in, and @ it in a chat. Nothing to paste, no custom MCP server.
+  Any other address, such as a host of one's own, keeps the steps that add it by hand, as before;
+  so do the other agents. New words in the five catalogs: `kit.agents.chatgpt.install`,
+  `.listing` and `.signIn`, with ChatGPT's own button names in each language.
+
 ## 0.355.2 — 2026-12-04
 
 - **A `<br>` in a table's cell breaks its line** (`web/markdown.js`). It is the only way a cell
