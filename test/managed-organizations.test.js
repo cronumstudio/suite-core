@@ -337,7 +337,7 @@ test('the generic routes refuse a kind the app manages, and let every other kind
   assert.equal(suite.organizations.roleOf(home.id, bob.id), 'admin', 'still in');
   // What doesn't take anyone in or out answers as before: reading, renaming, a role (the suite's rules).
   assert.equal((await adaWeb('GET', `/api/orgs/${home.id}`)).status, 200);
-  assert.equal((await adaWeb('PATCH', `/api/orgs/${home.id}`, { name: 'The Andersens' })).status, 200);
+  assert.equal((await adaWeb('PATCH', `/api/orgs/${home.id}`, { name: 'The Valdors' })).status, 200);
   assert.equal((await adaWeb('PATCH', `/api/orgs/${home.id}/members/${bob.id}`, { role: 'owner' })).status, 200);
   assert.equal(suite.organizations.roleOf(home.id, bob.id), 'owner');
 

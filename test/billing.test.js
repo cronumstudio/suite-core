@@ -383,7 +383,7 @@ test('seats: false: a third and a fourth adult join a family after it buys, thro
   });
   assert.deepEqual(billing.errors, []);
   const [bob, eve, dan, kim] = ['bob', 'eve', 'dan', 'kim'].map((username) => accounts.create({ username }));
-  const home = organizations.create({ name: 'Andersen', kind: 'family', ownerId: ada.id });
+  const home = organizations.create({ name: 'Valdor', kind: 'family', ownerId: ada.id });
   organizations.addMember(home.id, bob.id, 'admin');
   // Every event says one of the price, as Paddle's and Stripe's checkouts buy it.
   const family = (id, fields) => billing.apply({
@@ -568,7 +568,7 @@ test('createSuite: a family bought through the webhook has no seats, and its own
   });
   t.after(() => { suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const [ada, bob, eve, dan] = ['ada', 'bob', 'eve', 'dan'].map((username) => suite.accounts.create({ username }));
-  const home = suite.organizations.create({ name: 'Andersen', kind: 'family', ownerId: ada.id });
+  const home = suite.organizations.create({ name: 'Valdor', kind: 'family', ownerId: ada.id });
   suite.organizations.addMember(home.id, bob.id, 'admin');
   assert.equal(suite.billing.apply({
     id: 'evt_1', type: 'subscription', ref: 'sub_1', subject: { type: 'organization', id: home.id }, product: 'group-pro-yearly',

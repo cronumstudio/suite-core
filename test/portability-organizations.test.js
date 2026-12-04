@@ -141,7 +141,7 @@ function family(box, { name, owner, members = [], child = 'Lia' }) {
 }
 
 /**
- * The source: the Andersen family has two owners (ana, ben) and an admin (cleo), a pending
+ * The source: the Valdor family has two owners (ana, ben) and an admin (cleo), a pending
  * invitation, one used and one expired; a Pro plan paid at Paddle and a trial with an end. Ana
  * and Ben are also in a team (another kind, another app's). Dan has an archived family of his
  * own. Each adult has notes of their own.
@@ -153,7 +153,7 @@ function seedSource(box) {
   const ben = make('ben', { email: 'ben@example.com' });
   const cleo = make('cleo', { email: 'cleo@example.com' });
   const dan = make('dan', { email: 'dan@example.com' });
-  const home = family(box, { name: 'Casa Andersen', owner: ana, members: [[ben, 'admin'], [cleo, 'admin']] });
+  const home = family(box, { name: 'Casa Valdor', owner: ana, members: [[ben, 'admin'], [cleo, 'admin']] });
   organizations.setRole(home.org.id, ben.id, 'owner');
   db.run("UPDATE organizations SET settings = '{\"timezone\":\"Europe/Madrid\"}', branding = '{\"color\":\"#ff8800\"}', created_at = '2026-03-04T05:06:07.890Z' WHERE id = ?", home.org.id);
   const team = organizations.create({ name: 'Work team', kind: 'team', ownerId: ana.id });
@@ -290,7 +290,7 @@ test('a second adult’s own copy carries the family: its name, their membership
   assert.equal(manifest.source.install, undefined, 'someone’s own copy never says which install it is');
   const [org] = await json('data/organizations.json');
   assert.deepEqual({ ...org, id: undefined }, {
-    id: undefined, slug: 'casa-andersen', name: 'Casa Andersen', kind: 'family', settings: '{"timezone":"Europe/Madrid"}',
+    id: undefined, slug: 'casa-valdor', name: 'Casa Valdor', kind: 'family', settings: '{"timezone":"Europe/Madrid"}',
     branding: '{"color":"#ff8800"}', created_at: '2026-03-04T05:06:07.890Z', archived_at: null,
   }, 'the family, not the team: another kind');
   assert.deepEqual((await json('data/memberships.json')).map((m) => [m.user_id, m.role]), [[s.ben.id, 'owner']], 'only his own membership');
@@ -345,7 +345,7 @@ test('someone’s own copy makes the family theirs in a fresh install, as its ow
 
   const plan = await target.portability.planFile(crafted, { mode: 'account', user: me });
   assert.equal(plan.copy.organizations, 1);
-  assert.deepEqual(plan.organizations, [{ source: { id: s.home.org.id, name: 'Casa Andersen', kind: 'family', members: 1 }, choice: { action: 'create' } }]);
+  assert.deepEqual(plan.organizations, [{ source: { id: s.home.org.id, name: 'Casa Valdor', kind: 'family', members: 1 }, choice: { action: 'create' } }]);
   assert.deepEqual(plan.hand_over, []);
 
   cleaned.length = 0;
@@ -355,9 +355,9 @@ test('someone’s own copy makes the family theirs in a fresh install, as its ow
   const [{ organization_id: orgId, created }] = result.organizations;
   assert.equal(created, true);
   const org = target.db.get('SELECT * FROM organizations WHERE id = ?', orgId);
-  assert.deepEqual([org.name, org.kind, org.settings, org.branding], ['Casa Andersen', 'family', '{"timezone":"Europe/Madrid"}', '{"color":"#ff8800"}']);
+  assert.deepEqual([org.name, org.kind, org.settings, org.branding], ['Casa Valdor', 'family', '{"timezone":"Europe/Madrid"}', '{"color":"#ff8800"}']);
   assert.notEqual(org.created_at, '2026-03-04T05:06:07.890Z', 'a date of its own: the copy’s is anyone’s to write');
-  assert.equal(org.slug, 'casa-andersen', 'a slug made from its name, as any new group’s');
+  assert.equal(org.slug, 'casa-valdor', 'a slug made from its name, as any new group’s');
   assert.deepEqual(membersOf(target, orgId), [['ben.cloud', 'owner']], 'theirs, the only member');
   const fam = target.db.get('SELECT * FROM fam_families WHERE organization_id = ?', orgId);
   assert.equal(fam.settings, '{"week":"mon"}');
@@ -573,7 +573,7 @@ test('a whole install moves every family: its name, two owners and an admin, the
 
   const plan = await target.portability.planFile(file, { mode: 'install' });
   assert.deepEqual(plan.organizations.map((o) => [o.source.name, o.source.members, o.choice.action]),
-    [['Casa Andersen', 3, 'create'], ['Work team', 2, 'create'], ['Old club', 1, 'create']]);
+    [['Casa Valdor', 3, 'create'], ['Work team', 2, 'create'], ['Old club', 1, 'create']]);
 
   const result = await target.portability.applyFile(file, { mode: 'install' });
   assert.deepEqual(result.imported.organizations, { created: 3, mapped: 0 });
@@ -584,10 +584,10 @@ test('a whole install moves every family: its name, two owners and an admin, the
 
   const db = target.db;
   const id = (username) => target.suite.accounts.byUsername(username).id;
-  const home = db.get("SELECT * FROM organizations WHERE name = 'Casa Andersen'");
+  const home = db.get("SELECT * FROM organizations WHERE name = 'Casa Valdor'");
   assert.notEqual(home.id, s.home.org.id, 'renumbered');
   assert.deepEqual([home.slug, home.kind, home.settings, home.branding, home.created_at, home.archived_at],
-    ['casa-andersen', 'family', '{"timezone":"Europe/Madrid"}', '{"color":"#ff8800"}', '2026-03-04T05:06:07.890Z', null]);
+    ['casa-valdor', 'family', '{"timezone":"Europe/Madrid"}', '{"color":"#ff8800"}', '2026-03-04T05:06:07.890Z', null]);
   assert.deepEqual(membersOf(target, home.id), [['ana', 'owner'], ['ben', 'owner'], ['cleo', 'admin']], 'two owners and an admin');
   assert.ok(db.get("SELECT archived_at FROM organizations WHERE name = 'Old club'").archived_at, 'an archived one stays archived');
   const fam = db.get('SELECT * FROM fam_families WHERE organization_id = ?', home.id);
@@ -639,7 +639,7 @@ test('another module’s copy of the same export run finds the groups the first 
 
   const target = install(t);
   await target.portability.applyFile(first, { mode: 'install' });
-  const home = target.db.get("SELECT id FROM organizations WHERE name = 'Casa Andersen'").id;
+  const home = target.db.get("SELECT id FROM organizations WHERE name = 'Casa Valdor'").id;
   // Here, after the first copy: Cleo is taken out of the family, and its trial is revoked.
   target.organizations.removeMember(home, target.suite.accounts.byUsername('cleo').id);
   target.db.run("UPDATE entitlement_grants SET revoked_at = '2026-10-02T00:00:00.000Z' WHERE source = 'trial'");
@@ -688,7 +688,7 @@ test('someone’s own copy can never set up a group a whole install’s move goe
   const whole = path.join(source.dir, 'install.zip');
   await exportTo(source, whole, { scope: 'install' });
   const plan = await target.portability.planFile(whole, { mode: 'install' });
-  assert.equal(plan.organizations.find((o) => o.source.name === 'Casa Andersen').choice.action, 'create');
+  assert.equal(plan.organizations.find((o) => o.source.name === 'Casa Valdor').choice.action, 'create');
   const result = await target.portability.applyFile(whole, { mode: 'install' });
   assert.deepEqual(result.imported.organizations, { created: 3, mapped: 0 });
   const real = result.organizations.find((o) => o.source === s.home.org.id).organization_id;
@@ -710,7 +710,7 @@ test('only a whole install’s copy says which install it is: a look-alike or so
   await exportTo(source, first, { scope: 'install' });
   const { source: from } = await (await readZip(t, first)).json('manifest.json');
   await target.portability.applyFile(first, { mode: 'install' });
-  const home = target.db.get("SELECT id FROM organizations WHERE name = 'Casa Andersen'").id;
+  const home = target.db.get("SELECT id FROM organizations WHERE name = 'Casa Valdor'").id;
   const eve = target.suite.accounts.create({ username: 'eve', displayName: 'Eve', email: 'eve@example.com' });
 
   // A copy written to look like the family's —its slug, kind, date and id— but not from that install: a new group.
@@ -730,7 +730,7 @@ test('only a whole install’s copy says which install it is: a look-alike or so
   const made = result.organizations.find((o) => o.source === s.home.org.id).organization_id;
   assert.notEqual(made, home);
   assert.equal(target.organizations.roleOf(home, eve.id), null, 'not in the family');
-  assert.equal(target.db.get('SELECT slug FROM organizations WHERE id = ?', made).slug, 'casa-andersen-2');
+  assert.equal(target.db.get('SELECT slug FROM organizations WHERE id = ?', made).slug, 'casa-valdor-2');
 
   // Someone's own copy never names the install, and one made to say it is read for what it is.
   const own = path.join(source.dir, 'ben.zip');
@@ -791,7 +791,7 @@ test('a copy of another export run of an install already brought here is refused
   family(fresh, { name: 'Zoe home', owner: zoe2 });
   const result = await fresh.portability.applyFile(e2, { mode: 'install' });
   assert.deepEqual(result.imported.organizations, { created: 3, mapped: 0 });
-  const home = fresh.db.get("SELECT id FROM organizations WHERE name = 'Casa Andersen'").id;
+  const home = fresh.db.get("SELECT id FROM organizations WHERE name = 'Casa Valdor'").id;
   const team = fresh.db.get("SELECT id FROM organizations WHERE name = 'Work team'").id;
   assert.equal(home, s.team.id, 'the team’s old id is the family’s here');
   assert.deepEqual(membersOf(fresh, home), [['ana', 'owner'], ['ben', 'owner'], ['gran', 'admin']], 'Gran in, Cleo out, as it is there');
@@ -846,7 +846,7 @@ test('a same-run follow-up brings the plans and payer of the groups and accounts
   assert.equal(count(target.db, "entitlement_grants WHERE subject_type = 'user' AND subject_id = ?", dan), 1, 'Dan’s own plan');
   assert.equal(count(target.db, "billing_customers WHERE subject_type = 'user' AND subject_id = ? AND customer_id = 'ctm_DAN'", dan), 1);
   assert.equal(count(target.db, 'entitlement_grants'), plans + 2, 'and nothing of whom the first copy brought');
-  assert.deepEqual(membersOf(target, target.db.get("SELECT id FROM organizations WHERE name = 'Casa Andersen'").id),
+  assert.deepEqual(membersOf(target, target.db.get("SELECT id FROM organizations WHERE name = 'Casa Valdor'").id),
     [['ana', 'owner'], ['ben', 'owner'], ['cleo', 'admin']], 'the groups found are as the first copy made them');
 });
 
@@ -875,7 +875,7 @@ test('two imports of an install racing: the run gate holds inside the transactio
     const second = target.portability.applyFile(family, { mode: 'install' });
     const outcomes = (await Promise.allSettled([first, second])).map((r) => (r.status === 'fulfilled' ? 'ok' : r.reason.code));
     assert.deepEqual(outcomes.sort(), ['import_install_again', 'ok'], `${ticks} ticks: one of the two runs, never both`);
-    assert.equal(count(target.db, "organizations WHERE name = 'Casa Andersen'"), 1, `${ticks} ticks: the family once`);
+    assert.equal(count(target.db, "organizations WHERE name = 'Casa Valdor'"), 1, `${ticks} ticks: the family once`);
     assert.equal(count(target.db, 'data_imports'), 1);
     assert.equal(count(target.db, "app_meta WHERE key LIKE 'suite.install_import:%'"), 1);
   }
@@ -1001,7 +1001,7 @@ test('the command line shows where each organization goes, and brings them in', 
   const target = install(t);
   out.length = 0;
   assert.equal(await run(target, 'import', file, '--skip', 'dan'), 0);
-  assert.match(out.join('\n'), /Organizations:\n {2}Casa Andersen \(family\), 3 member\(s\)\n {4}→ a new one/);
+  assert.match(out.join('\n'), /Organizations:\n {2}Casa Valdor \(family\), 3 member\(s\)\n {4}→ a new one/);
   assert.match(out.join('\n'), /Old club \(family\), 1 member\(s\)\n {4}→ left out/);
   out.length = 0;
   assert.equal(await run(target, 'import', file, '--skip', 'dan', '--apply'), 0);
@@ -1022,7 +1022,7 @@ test('the command line shows where each organization goes, and brings them in', 
   await exportTo(source, own, { scope: 'account', userId: source.suite.accounts.byUsername('ben').id });
   out.length = 0;
   assert.equal(await run(target, 'import', own, '--as', 'ben', '--replace', 'ben'), 0);
-  assert.match(out.join('\n'), /handed over to the others, who keep what is in them: "Casa Andersen"/);
+  assert.match(out.join('\n'), /handed over to the others, who keep what is in them: "Casa Valdor"/);
 });
 
 test('an account waiting to be deleted goes on waiting after a whole install’s move, until the same day', async (t) => {

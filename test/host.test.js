@@ -1116,7 +1116,7 @@ test('a module’s ofOrganization reads the group’s own plan, and an archived 
   });
   const { suite } = host.modules[0];
   const owner = host.suite.accounts.create({ username: 'ada' });
-  const home = suite.organizations.create({ name: 'Andersen', kind: 'family', ownerId: owner.id });
+  const home = suite.organizations.create({ name: 'Valdor', kind: 'family', ownerId: owner.id });
   suite.entitlements.grant({ subjectType: 'organization', subjectId: home.id, plan: 'pro', source: 'paddle', externalRef: 'sub_1' });
   assert.equal(suite.entitlements.ofOrganization(home.id).plan.id, 'pro');
   suite.organizations.archive(home.id);

@@ -318,7 +318,7 @@ test('PLANS=cronum-per-group: an app with exactly the catalog’s keys starts, a
 
   // With the suite's own organizations: the group's Pro reaches its owner and the member invited in.
   const [owner, member] = ['ada', 'bob'].map((username) => suite.accounts.create({ username }));
-  const home = suite.organizations.create({ name: 'Andersen', kind: 'family', ownerId: owner.id });
+  const home = suite.organizations.create({ name: 'Valdor', kind: 'family', ownerId: owner.id });
   suite.organizations.addMember(home.id, member.id, 'admin');
   assert.deepEqual(suite.entitlements.of(member).features, PER_GROUP_FREE);
   suite.entitlements.grant({ subjectType: 'organization', subjectId: home.id, plan: 'pro', source: 'paddle', externalRef: 'sub_1' });
@@ -340,7 +340,7 @@ test('PLANS=cronum-per-group: what acts for a group with nobody behind it reads 
   t.after(() => { suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   // The group's owner administers the install and has Pro of their own: neither is the group's.
   const owner = suite.accounts.create({ username: 'ada', role: 'admin' });
-  const home = suite.organizations.create({ name: 'Andersen', kind: 'family', ownerId: owner.id });
+  const home = suite.organizations.create({ name: 'Valdor', kind: 'family', ownerId: owner.id });
   suite.entitlements.grant({ subjectId: owner.id, plan: 'pro', source: 'admin' });
   assert.deepEqual(suite.entitlements.ofOrganization(home.id).features, PER_GROUP_FREE, 'what acts for the group, before any trial');
   assert.notEqual(suite.entitlements.cutoffOrganization(home.id, 'history.days'), null, 'Free’s 7 days, not the owner’s Pro');
