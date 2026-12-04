@@ -10,7 +10,7 @@ name: CLA
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
   issue_comment:
     types: [created]
 
@@ -20,7 +20,7 @@ jobs:
   cla:
     permissions:
       contents: write        # writes the signatures
-      pull-requests: write   # comments on the pull request
+      pull-requests: write   # comments on the pull request, locks it once closed
       actions: write         # runs the check again after a signature
       statuses: write
-    uses: cronumstudio/.github/.github/workflows/cla.yml@2aeb556f70b37813200c117fb25103f417b8b86d # cronumstudio/.github#13
+    uses: cronumstudio/.github/.github/workflows/cla.yml@7a3eb4e6c3c56a29a5db4e58fd6e23e243c01304  # main of 2026-12-04
