@@ -19,7 +19,7 @@ import { createAudit } from '../audit.js';
 import { createMetrics, labelIn, weeksTo, USAGE_DAYS_KEPT, BEAT_SECONDS_MAX } from '../metrics.js';
 import { createSuite, createApp } from '../app.js';
 
-function setup(t, { testEmails = 'martin+*@example.com' } = {}) {
+function setup(t, { testEmails = 'tester+*@example.com' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-metrics-'));
   const database = openDatabase({ dataDir: dir, name: 'test' });
   t.after(() => { database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -81,7 +81,7 @@ test('the figures by week: accounts made and active, each module’s opens, minu
   const { metrics, made, audit, accounts, lines, clock } = setup(t);
   const ana = made('ana', '2026-11-03T09:00:00Z');
   const bea = made('bea', '2026-11-24T09:00:00Z');
-  const tester = made('tester', '2026-11-24T09:00:00Z', { email: 'martin+prueba@example.com' });
+  const tester = made('tester', '2026-11-24T09:00:00Z', { email: 'tester+trial@example.com' });
   const root = made('root', '2026-10-01T09:00:00Z', { role: 'admin' });
   // This week: Ana in Tasks on the web and in the app, Bea in Notes; the tester and the admin too.
   for (const who of [ana, tester, root]) metrics.beat(who.id, { module: 'tasks', opened: true, seconds: 120 });
@@ -161,7 +161,7 @@ test('accounts the administrator leaves out: out of every figure with why, back 
   const { database, accounts, metrics, made } = setup(t);
   const ana = made('ana', '2026-11-24T09:00:00Z');
   const bea = made('bea', '2026-11-24T09:00:00Z', { role: 'admin' });
-  const tester = made('tester', '2026-11-24T09:00:00Z', { email: 'martin+1@example.com' });
+  const tester = made('tester', '2026-11-24T09:00:00Z', { email: 'tester+1@example.com' });
   metrics.beat(ana.id, { module: 'tasks', opened: true, seconds: 60 });
   const opens = () => metrics.report({ weeks: 4, modules: [{ mount: 'tasks', name: 'Tasks' }] }).modules[0].weeks.at(-1).opens;
   assert.equal(opens(), 1);
