@@ -38,7 +38,7 @@ Each shared piece takes the best version the apps already had:
 | Live updates | Tasks + that app | SSE hub of Tasks with the event ids and replay designed in that app |
 | Translations | That app + Next | One `t()` for server and browser, CLDR plurals, parity and lint tools |
 | Push, uploads | Tasks | Web Push without dependencies (RFC 8291/8292); uploads checked by content |
-| Plans | Tasks | `planes.js`: catalog, per-user plan, barriers already placed |
+| Plans | Tasks | `plans.js`: catalog, per-user plan, barriers already placed |
 | Web kit | Tasks, Next, that app | `el()`, API client, theme, service worker, update notice, offline outbox |
 
 ## 3. Repository layout
@@ -1060,7 +1060,9 @@ become purchases, and a full `charge.refunded` a refund; everything else is ackn
 ignored. The webhook to set in Stripe's dashboard is `BASE_URL/api/billing/webhook`.
 
 > `paddle.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js), with the price and product ids of the apps it sells (`catalog`).
-> What follows is its design, kept here because billing.js's options were made with it.
+> What follows is its design, kept here because billing.js's options were made with it. The `PADDLE_*` variables and
+> `billing.paddleProductIds` belong to that provider: an install without it has none of them, and suite-core alone
+> refuses `BILLING_PROVIDER=paddle`.
 
 **Paddle** (`paddle.js`, **done**, v0.38.0; the merchant of record chosen on 2026-10-02: it charges
 each country's VAT, invoices and refunds). `BILLING_PROVIDER=paddle`, `PADDLE_API_KEY`
@@ -1093,15 +1095,17 @@ Work, and another app on its own), and every destination of the account gets eve
 people this app knows by the same WorkOS id. Before this version such an event linked the person's
 customer here, waited 400 days in `billing_pending` for someone who never opens the app, and was
 granted when a product of the other one had a key of this catalog's name (`custom_data.product`
-was read for a price this install doesn't know). Four guards, set in `suite.config.js` and all off
-by default:
+was read for a price this install doesn't know). Three guards, set in `suite.config.js` and all off
+by default, plus a fourth that the Paddle provider adds to them (`paddleProductIds`, through its
+`rules.keys`, providers.js); without that provider, config.js stops the start on it as an unknown
+setting:
 
 ```js
 billing: {
   ignoreUnknownProducts: true,  // an event (not a refund) for a product not in `products` is 'foreign'
   app: 'work',                  // custom_data.app on the checkout; an event that names another app is foreign
   strictPrices: true,           // Paddle: the product only from the products' prices, never custom_data.product
-  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // Paddle: whose product each event is
+  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // only with the Paddle provider: whose product each event is
 },
 ```
 
@@ -1129,6 +1133,8 @@ account, so `paddleProductIds` is one list per environment; with Paddle on, a si
 for `PADDLE_ENV`, stops the start.
 
 > `revenuecat.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js); `stores.js` and its interface stay.
+> The `REVENUECAT_*` variables and `POST /api/billing/revenuecat/webhook` below are that adapter's: an install without
+> it has neither.
 
 **Several providers and the stores** (v0.78.0; RevenueCat chosen to start easy
 and free, with a move to Apple's and Google's own APIs kept open). People buy for
@@ -2631,7 +2637,7 @@ The app on its own never sees any of it: its /sw.js, scope and manifest stay as 
 
 ### 21.6 Windows in one page
 
-Cronum Work's one-document shell (behind `WORK_SHELL`) mounts each module
+Cronum Work's one-document shell mounts each module
 in a window of one page instead of a page or a frame each. The kit's `web/windows.js` and
 `windows.css` place those windows; the shell makes them (`windowOf(module)` → a `.cw-win` with its
 `.cw-win__head` and `.cw-win__body`) and mounts, pauses and unmounts the modules it is told to.
@@ -2696,7 +2702,7 @@ The model and its moves are pure functions exported with it (`applyColumns`, `sl
 Cronum Work's one-document shell opens every module in a window of one page (`mount(root, ctx)`,
 web/mount.js) instead of a page or a frame each. Three options of `createHost` serve what that page
 needs; all are off by default, and a host that doesn't ask for them answers exactly as before
-(§9). Work turns them on with its `WORK_SHELL` flag only.
+(§9). Work turns them on for its shell, the only way it starts.
 
 ```js
 const host = await createHost({
