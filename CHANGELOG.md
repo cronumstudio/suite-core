@@ -1496,7 +1496,7 @@ module gives today keeps working as it does.
   `host_day_notices` is read by its day through an index (host migration 12) and forgotten once a
   day, after `DAY_LOG_DAYS` = 3 days (it was 60, every minute). Without `peopleWithDevices` (a
   push of another shape) the scheduler reads every account, as before. One check, 5 % of accounts
-  with a device, on this PC: 1 000 accounts 135 → 5 ms, 10 000 accounts 1 170 → 39 ms.
+  with a device: 1 000 accounts 135 → 5 ms, 10 000 accounts 1 170 → 39 ms.
 - **Whether someone uses a module is one row** (`host.js`, `day.js`). `uses()` read
   all of `/api/modules` (five queries, a JSON parse and a sort) for each module asked; it reads its
   row of `host_modules` now, with the same answer. The summary and each notice ask it once a module
@@ -1695,8 +1695,8 @@ Sign-in and account security.
 
 ## 0.284.0 — 2026-11-14
 
-Server performance. Same answers, same routes; measured on a database of 301 accounts, ~37 000
-tasks and 14 000 notes.
+Server performance. Same answers, same routes; measured on a database of a few hundred accounts
+and tens of thousands of tasks and notes.
 
 - **Time zones read once** (`time.js`, `day.js`): `knownTimeZone()` built a formatter
   to check a zone each time it was asked, ~100–250 µs, and every `dayIn()`, `daysSince()` and
@@ -1722,8 +1722,7 @@ tasks and 14 000 notes.
   dates over whole tables that was ~90 % of both routes. The modules don't read the option yet;
   until they do, they still compute it.
 - **The admin's list of accounts in a few queries** (`api.js`, `entitlements.js`, `accounts.js`):
-  `GET /api/admin/users` asked four or more queries an account (905 for 301), now 6
-  for all of them, with the same answer: `entitlements.plansOfMany(users)` (of() and sourceOf()
+  `GET /api/admin/users` asked four or more queries an account, now 6 for all of them, with the same answer: `entitlements.plansOfMany(users)` (of() and sourceOf()
   of each, from ofMany()'s queries) and `accounts.providersOfMany(ids)`.
 - **One session check a heartbeat for each stream of every module** (`live.js`, `host.js`): the
   host's `GET /api/events?all` was asked about by every module's heartbeat, the
