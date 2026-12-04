@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { createSuite, createApp } from '../app.js';
 
@@ -257,4 +258,23 @@ test('a mail server that fails: said at the start, logged with its reason, and a
   const invited = await admin('POST', '/api/admin/invitations', { email: 'hal@example.com' });
   assert.equal(invited.status, 201);
   assert.equal(invited.data.sent, false, 'the invitation exists; its link is passed on by hand');
+});
+
+test('a forgotten password: answered before the mail server is, so how long it takes says nothing', async (t) => {
+  // A mail server that takes the connection and never answers.
+  const held = new Set();
+  const silent = net.createServer((socket) => { held.add(socket); socket.on('close', () => held.delete(socket)); });
+  await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  t.after(() => { for (const socket of held) socket.destroy(); silent.close(); });
+  const { suite, browser } = await start(t, {
+    MAIL_PROVIDER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: String(silent.address().port), MAIL_SECURE: 'none',
+    MAIL_FROM: 'Demo <demo@example.com>',
+  });
+  suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
+  const started = Date.now();
+  assert.deepEqual((await browser()('POST', '/api/auth/forgot', { login: 'ada@example.com' })).data, { ok: true });
+  assert.ok(Date.now() - started < 3000, `answered at once, not after the mail server (${Date.now() - started} ms)`);
+  assert.equal(suite.database.get("SELECT COUNT(*) AS n FROM account_tokens WHERE purpose = 'reset'").n, 1,
+    'the link is on its way all the same');
+  for (const socket of held) socket.destroy();
 });

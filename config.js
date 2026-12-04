@@ -430,6 +430,11 @@ export function resolveConfig(product, env = process.env, { cwd = process.cwd() 
     if (nativePush.missing.fcm.length) warnings.push(`push.native: notices for Android phones are off, this is missing: ${nativePush.missing.fcm.join(', ')}`);
     nativePush = { apns: nativePush.apns, fcm: nativePush.fcm };
   }
+  // Invitations are made with local accounts only: with OIDC, "invite" lets in nobody "admin" doesn't.
+  if (authProvider === 'oidc' && accounts.signup === 'invite') {
+    warnings.push('SIGNUP is "invite" but invitations are made with local accounts only: with AUTH_PROVIDER=oidc it works as "admin". '
+      + 'Make each account in /admin with the person\'s email (it is linked when they sign in), or use SIGNUP=open');
+  }
   if (accounts.signup !== 'admin' && mail.provider === 'log') {
     warnings.push(`Sign-up is "${accounts.signup}" but MAIL_PROVIDER is log: confirmation and invitation links only reach the server's log`);
   }

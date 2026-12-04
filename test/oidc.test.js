@@ -233,13 +233,14 @@ test('OIDC: sign-in, accounts linked by verified email, tokens checked, sign-out
 test('OIDC with SIGNUP=admin: only the admin email, accounts the admin made and invited addresses get in', async (t) => {
   const { P, codes } = await startProvider(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-oidc-closed-'));
+  const lines = [];
   const suite = createSuite({
     config: { app: { id: 'demo', name: 'Demo', languages: ['en'] } },
     env: {
       DATA_DIR: dir, PORT: '0', BASE_URL: 'http://127.0.0.1', AUTH_PROVIDER: 'oidc', ADMIN_EMAIL: 'ada@example.com',
       OIDC_ISSUER: `${P}/`, OIDC_CLIENT_ID: 'demo-client', OIDC_CLIENT_SECRET: 'demo-secret',
     },
-    log: () => {}, exitOnError: false,
+    log: (line) => lines.push(String(line)), exitOnError: false,
   });
   assert.equal(suite.config.accounts.signup, 'admin', 'the default');
   const app = createApp({ suite, handleSignals: false, log: () => {} });
@@ -282,6 +283,12 @@ test('OIDC with SIGNUP=admin: only the admin email, accounts the admin made and 
     assert.equal(suite.accounts.byIdentity(provider, claims.sub), null, claims.sub);
   }
   assert.equal(users(), before);
+  // The log says why: no account for that verified email, or no verified email at all.
+  const refusals = lines.filter((line) => line.startsWith('[oidc] someone without an account'));
+  assert.equal(refusals.length, 3);
+  assert.match(refusals[0], /made by the administrator in \/admin/);
+  assert.match(refusals[1], /email_verified/);
+  assert.match(refusals[2], /email_verified/);
 
   // An account the admin made with an email: linked by it, as before.
   const bob = suite.accounts.create({ username: 'bob', email: 'bob@example.com' });

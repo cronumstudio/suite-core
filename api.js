@@ -21,6 +21,9 @@ import { USERNAME } from './accounts.js';
 
 /** The shortest password a login at an identity provider takes (WorkOS's, workos-security.js). */
 const PROVIDER_PASSWORD_MIN = 8;
+/** What the log says an admin changed of an account, and of a group: names the routes know, never a request's own keys. */
+const ADMIN_USER_FIELDS = ['display_name', 'email', 'email_verified', 'role', 'locale', 'disabled'];
+const ORG_FIELDS = ['name', 'settings', 'branding'];
 const idOf = (value, field = 'id') => int(value, { field, min: 1 });
 const countOrNull = (value, field) => (value == null ? null : int(value, { field, min: 0 }));
 /** A moment of a query as the log writes them (ISO, in UTC), or null; 400 for what isn't one. */
@@ -655,7 +658,7 @@ export function registerProfileApi(router, {
     router.post('/api/me/two-factor/enable', answeredOnce(async (ctx) => {
       const user = requireUser(ctx);
       const body = await readJson(ctx.req);
-      const codes = twoFactor.enable(user.id, body.code);
+      const codes = twoFactor.enable(user.id, body.code, { req: ctx.req });
       record(ctx, 'auth.two_factor.enable', 'user', user.id);
       sendJson(ctx.res, 200, { ...twoFactor.status(user.id), recovery_codes: codes });
     }));
@@ -918,6 +921,10 @@ export function registerAdminApi(router, {
       if (body.ends_at != null && !Number.isFinite(Date.parse(body.ends_at))) throw badRequest('field_invalid', { field: 'ends_at' });
     }
     const note = noteOf(body.note);
+    // A new administrator, where the admin is asked again for what changes a shared login: the
+    // admin's own password (and code) too, or a stolen cookie would make an admin of its own and
+    // pass every such question as them (workos-security.js confirmAdmin).
+    if (role === 'admin' && confirmAdmin && !atProvider) await confirmAdmin(ctx, body, { recent: true });
 
     let subject = null;
     if (atProvider) {
@@ -957,9 +964,17 @@ export function registerAdminApi(router, {
     if (id === ctx.user.id && (body.disabled === true || (body.role && body.role !== 'admin'))) {
       throw badRequest('not_on_yourself');
     }
+    // One's own password and address are changed in Settings, which asks for the current password:
+    // here an open session alone would be enough to take the account over.
+    if (id === ctx.user.id) {
+      if (body.password !== undefined) throw badRequest('use_me_password');
+      if (body.email !== undefined && accounts.checkEmail(body.email) !== (ctx.user.email ?? null)) throw badRequest('use_me_email');
+    }
     if (body.email_verified !== undefined && typeof body.email_verified !== 'boolean') {
       throw badRequest('field_invalid', { field: 'email_verified' });
     }
+    // Making someone an administrator asks the admin again, where it asks for a shared login (POST).
+    if (body.role === 'admin' && confirmAdmin && accounts.byId(id)?.role !== 'admin') await confirmAdmin(ctx, body, { recent: true });
     const user = accounts.update(id, {
       displayName: body.display_name, email: body.email, role: body.role, locale: body.locale, disabled: body.disabled,
       emailVerified: body.email_verified,
@@ -970,7 +985,7 @@ export function registerAdminApi(router, {
       accounts.setPassword(id, body.password, { exceptToken: id === ctx.user.id ? ctx.sessionToken : null });
     }
     record(ctx, 'admin.user.update', 'user', id, {
-      fields: Object.keys(body).filter((k) => k !== 'password'), password: body.password !== undefined,
+      fields: ADMIN_USER_FIELDS.filter((key) => body[key] !== undefined), password: body.password !== undefined,
     });
     sendJson(ctx.res, 200, withPlan(accounts.byId(user.id)));
   });
@@ -1232,7 +1247,8 @@ export function registerOrganizationsApi(router, { organizations, audit = null, 
     organizations.requireRole(id, user.id, 'admin');
     const body = await readJson(ctx.req);
     const organization = organizations.update(id, { name: body.name, settings: body.settings, branding: body.branding });
-    record(ctx, 'org.update', id, 'organization', id, { fields: Object.keys(body) });
+    // The fields it can change, by their names: never the request's own keys, which anyone writes.
+    record(ctx, 'org.update', id, 'organization', id, { fields: ORG_FIELDS.filter((key) => body[key] !== undefined) });
     sendJson(ctx.res, 200, organization);
   });
 

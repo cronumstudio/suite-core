@@ -456,7 +456,8 @@ function userDialog(user) {
 
   // Who they are.
   const name = el('input', { value: user.display_name, maxlength: '80' });
-  const email = el('input', { type: 'email', value: user.email || '' });
+  // One's own address is changed in Settings, which asks for the current password (use_me_email).
+  const email = el('input', { type: 'email', value: user.email || '', disabled: self });
   const role = el('select', { disabled: self }, ['user', 'admin'].map((r) => el('option', { value: r, text: t(`admin.roles.${r}`) })));
   role.value = user.role;
   const disabled = el('input', { type: 'checkbox', checked: user.disabled, disabled: self });
@@ -478,6 +479,7 @@ function userDialog(user) {
     local() && state.config.mail === false ? el('p', { class: 'kit-hint', text: t('admin.users.confirmByHand') }) : null,
     el('label', { class: 'kit-check' }, disabled, el('span', { text: t('admin.users.disabled') })),
     self ? el('p', { class: 'kit-hint', text: t('admin.users.notOnYourself') }) : null,
+    self ? el('p', { class: 'kit-hint', text: t('admin.users.ownSignIn') }) : null,
     el('div', { class: 'kit-row' },
       ...saveButton({
         label: t('admin.save'),
@@ -491,19 +493,31 @@ function userDialog(user) {
             disabled.checked && !user.disabled ? t('admin.users.disableConfirm', { name: user.display_name }) : null,
           ].filter(Boolean);
           if (asks.length && !(await confirmDialog(asks.join(' '), { confirm: t('admin.save'), danger: disabled.checked && !user.disabled }))) return false;
-          Object.assign(user, await api.patch(`/api/admin/users/${user.id}`, {
+          const body = {
             display_name: name.value.trim(), email: email.value.trim() || null,
             ...(local() ? { email_verified: verified.checked && Boolean(email.value.trim()) } : {}),
             ...(self ? {} : { role: role.value, disabled: disabled.checked }),
-          }));
+          };
+          let saved;
+          try {
+            saved = await api.patch(`/api/admin/users/${user.id}`, body);
+          } catch (err) {
+            // A new administrator asks for the admin's own password where a shared login is this
+            // install's (`admin_confirm_required`, at most every 10 minutes); confirmed, the same again.
+            if (err?.code === 'reauth_required') { reauthFailed(err); return false; }
+            if (err?.code !== 'admin_confirm_required') throw err;
+            if (!(await confirmYourself(err.data?.reauth))) return false;
+            saved = await api.patch(`/api/admin/users/${user.id}`, body);
+          }
+          Object.assign(user, saved);
           nowOf(profile, [user.email, t(`admin.roles.${user.role}`)].filter(Boolean).join(' · '));
           refresh();
         },
       })));
 
-  // A new password (local accounts): their other sessions end.
+  // A new password (local accounts): their other sessions end. One's own is set in Settings (use_me_password).
   const password = el('input', { type: 'password', autocomplete: 'new-password' });
-  const passwordSection = local() ? fold({ title: t('admin.users.password') },
+  const passwordSection = local() && !self ? fold({ title: t('admin.users.password') },
     el('p', { class: 'kit-hint', text: t('admin.users.passwordLead') }),
     el('div', { class: 'kit-row kit-row--end' },
       field(t('fields.password'), revealable(password)),

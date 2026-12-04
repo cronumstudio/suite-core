@@ -380,3 +380,49 @@ test('WorkOS where the install doesn’t own the logins: no password can be give
   assert.equal(suite.accounts.list().length, before);
   assert.equal(workos.calls.filter((c) => c.method === 'POST' && c.path === '/user_management/users').length, 0);
 });
+
+/* ------------------------------ administrators and one's own ------------------------------ */
+
+test('WorkOS: making someone an administrator asks for the admin’s own password, made new or changed', async (t) => {
+  const { suite, admin } = await withWorkos(t);
+  const ben = suite.accounts.create({ username: 'ben', displayName: 'Ben', email: 'ben@example.com' });
+
+  // A session alone makes no administrator: neither by changing a role nor with a new account.
+  const promoted = await admin('PATCH', `/api/admin/users/${ben.id}`, { role: 'admin' });
+  assert.deepEqual([promoted.status, promoted.data], [403, { error: 'admin_confirm_required', reauth: 'password' }]);
+  assert.equal(suite.accounts.byId(ben.id).role, 'user');
+  const made = await admin('POST', '/api/admin/users', { email: 'helper@example.com', role: 'admin' });
+  assert.deepEqual([made.status, made.data.error], [403, 'admin_confirm_required']);
+  assert.equal(suite.accounts.byEmail('helper@example.com'), null);
+  assert.equal((await admin('PATCH', `/api/admin/users/${ben.id}`, { role: 'admin', admin_password: 'not-mine' })).data.error, 'wrong_password');
+
+  // What doesn't make an administrator asks nothing.
+  assert.equal((await admin('PATCH', `/api/admin/users/${ben.id}`, { display_name: 'Benjamin', role: 'user' })).status, 200);
+  assert.equal((await admin('POST', '/api/admin/users', { email: 'plain@example.com', role: 'user' })).status, 201);
+
+  // With it, both go through.
+  const ok = await admin('PATCH', `/api/admin/users/${ben.id}`, { role: 'admin', admin_password: ADMIN_SECRET });
+  assert.deepEqual([ok.status, ok.data.role], [200, 'admin']);
+  assert.equal((await admin('POST', '/api/admin/users', { email: 'helper@example.com', role: 'admin' })).status, 201,
+    'confirmed lately in this session: the ten minutes stand');
+});
+
+test('one’s own password and email are not changed from the admin panel, where a session alone would do', async (t) => {
+  const { suite, as } = await serve(t);
+  const root = suite.accounts.create({ username: 'root', password: 'root-password-1', role: 'admin', email: 'root@example.com', emailVerified: true });
+  const ben = suite.accounts.create({ username: 'ben', password: 'ben-password-1', email: 'ben@example.com' });
+  const admin = as(root);
+
+  assert.deepEqual((await admin('PATCH', `/api/admin/users/${root.id}`, { password: 'taken-over-1' })).data, { error: 'use_me_password' });
+  assert.deepEqual((await admin('PATCH', `/api/admin/users/${root.id}`, { email: 'thief@example.com', email_verified: true })).data,
+    { error: 'use_me_email' });
+  const kept = suite.accounts.byId(root.id);
+  assert.deepEqual([kept.email, Boolean(kept.email_verified_at)], ['root@example.com', true]);
+  assert.ok(suite.accounts.verify('root', 'root-password-1'), 'the password is as it was');
+
+  // The rest of their own profile, the same address included, saves as before; someone else's too.
+  const own = await admin('PATCH', `/api/admin/users/${root.id}`, { display_name: 'Root', email: 'ROOT@example.com', email_verified: true });
+  assert.equal(own.status, 200, own.text);
+  assert.equal((await admin('PATCH', `/api/admin/users/${ben.id}`, { password: 'ben-new-password', email: 'benny@example.com' })).status, 200);
+  assert.equal(suite.accounts.byId(ben.id).email, 'benny@example.com');
+});

@@ -3,13 +3,62 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
-## 0.355.3 — 2026-12-04
+## 0.356.0 — 2026-12-04
 
 - **An email nobody confirmed stays unconfirmed** (`accounts.js` usersSchema). The schema marked
   every email without a date as confirmed each time it ran, so with local accounts an address
   that was never confirmed could become one that sharing, password resets and account linking
   trust. Now that back-fill happens once, when an app's older table gets the
   `email_verified_at` column; a table that already has it keeps its values.
+- **An address has one confirmed owner** (`accounts.js` update, `confirmedHolder`,
+  `releaseEmail`; `account-mail.js`). A new email is refused (409 `email_taken`) only when another
+  account confirmed it: one others merely typed in no longer keeps an address from its owner, nor
+  tells whether an address has an account. Confirming an address (a link, the admin, a provider)
+  takes it from the accounts that only typed it; one confirmed elsewhere can't be confirmed again.
+- **The first administrator's `ADMIN_EMAIL` is confirmed** (`app.js` ensureAdmin): the operator
+  vouches for it, so a forgotten password reaches it, as the docs say. An install whose admin was
+  made before, unconfirmed, gets it confirmed once at its next start (that account only: its
+  username and address, role admin). With `MAIL_PROVIDER=log` the start also says how many
+  accounts have an unconfirmed email, which gets no reset link and no offer by email until an
+  administrator confirms it in /admin.
+- **A provider's sign-in is linked only by a confirmed address** (`accounts.js` unlinkedByEmail,
+  used by OIDC and WorkOS): an account whose email is confirmed here, or one with no password
+  here (made by the admin for that person). An address someone typed into their profile no
+  longer hands its owner's sign-ins, or the admin email's, to them. An install moving from local
+  accounts to a provider: confirm in /admin the addresses of accounts that should be linked.
+- **Why OIDC kept someone out** (`oidc.js`, `accounts.fromIdentity` `reason`): the log says
+  whether the provider didn't vouch for the email (it must send `email_verified=true`), an account
+  with it is linked to another id there (never moved by itself), or there is no account. With
+  OIDC, `SIGNUP=invite` is said at the start to work as `admin` (`config.js`): invitations are
+  made with local accounts only.
+- **Making an administrator asks the admin again** (`api.js`, `web/admin.js`): where
+  `confirmAdmin` exists (WorkOS), `PATCH /api/admin/users/:id` with `role: 'admin'` and
+  `POST /api/admin/users` with role admin need the admin's own password (and code), as setting
+  someone's password there does (403 `admin_confirm_required`, 10 minutes per session); the panel
+  asks for it and sends the change again. A stolen session alone could make an admin of its own
+  and pass every such question as them.
+- **One's own email and password are changed in Settings** (`api.js`, `web/admin.js`):
+  `PATCH /api/admin/users/:id` on the admin's own account refuses `password`
+  (`use_me_password`) and a new `email` (`use_me_email`, five catalogs), which Settings asks the
+  current password for; the panel shows the admin's own email read-only and no password section,
+  with a line saying where (`admin.users.ownSignIn`).
+- **Deletion tickets are signed in memory** (`account-deletion.js` `ticketSigner`): like the
+  second step's challenges, with a key of the process's own, so a copy of the database (where the
+  session secret is kept without `SESSION_SECRET`) can't make one and sign in to an account
+  waiting to be deleted. A restart only means signing in again for a new ticket.
+- **Turning the second step on has the brake** (`two-factor.js` enable, `workos-security.js`):
+  wrong codes count as the sign-in's do (429 `too_many_attempts`), and a local setup left over
+  30 minutes is started again with the password (409 `two_factor_not_started`).
+- **A forgotten password answers before the mail server** (`account-mail.js` requestReset): the
+  link is sent without waiting, so the time taken doesn't say whether an account exists.
+- **An invitation link that names no email brakes every look** (`creator-invitations.js`
+  accept): the sign-up brake counts before the address is looked up (here and at the provider),
+  so the link can't be used to ask which addresses have accounts.
+- **The admin connector doesn't disable an account waiting for deletion** (`admin-mcp.js`
+  `disable_account`): its owner can still take the deletion back, so it is refused
+  (`admin_mcp_deletion_waiting`, five catalogs) instead of answering done; deleting it keeps them out.
+- **The log names known fields** (`api.js`): `org.update` and `admin.user.update` list the fields
+  the route changes, never a request's own keys, which went as plain text to the admin connector.
 
 ## 0.355.2 — 2026-12-04
 

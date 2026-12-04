@@ -635,3 +635,13 @@ test('the test accounts its own invitations made: deleted from here; those of /a
   }
   assert.equal(entries(suite, 'admin.user.remove').filter((e) => e.meta.via?.startsWith('admin MCP')).length, 2);
 });
+
+test('disabling an account its owner asked to delete is refused, not said done while signing in takes it back', async (t) => {
+  const { suite, base } = await serve(t);
+  const bob = suite.accounts.create({ username: BOB.username, password: BOB.password, email: 'bob@example.com' });
+  suite.accounts.requestDeletion(bob.id);
+  const admin = await connector(base, await rootToken(suite, base));
+  assert.match((await admin.call('disable_account', { account: 'bob' })).error, /delete the account/);
+  assert.ok(entries(suite, 'admin.mcp.refused').some((e) => e.meta.tool === 'disable_account' && e.meta.error === 'admin_mcp_deletion_waiting'));
+  assert.equal(entries(suite, 'admin.user.update').length, 0, 'nothing logged as done');
+});

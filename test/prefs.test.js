@@ -173,12 +173,16 @@ test('PATCH /api/me: checked whole, written once through accounts.update, never 
   assert.deepEqual(heard, [], 'what doesn’t change is not written');
   assert.equal((await call('PATCH', '/api/me', { email: 'ANA@example.com' })).status, 200, 'the same address in other case asks nothing');
 
-  // An address another account has is refused, whoever confirmed it.
-  suite.accounts.create({ username: 'ben', displayName: 'Ben', password: 'ben-password', email: 'ben@example.com' });
+  // An address another account confirmed is refused.
+  suite.accounts.create({ username: 'ben', displayName: 'Ben', password: 'ben-password', email: 'ben@example.com', emailVerified: true });
   const taken = await call('PATCH', '/api/me', { email: 'Ben@example.com', current_password: 'ana-password' });
   assert.equal(taken.status, 409);
   assert.equal(taken.data.error, 'email_taken');
   assert.equal(suite.accounts.byId(ana.id).email, 'ana@example.com');
+  // One another account only typed in is not: it would keep the address from its owner.
+  suite.accounts.create({ username: 'dan', displayName: 'Dan', password: 'dan-password', email: 'dan@example.com' });
+  assert.equal((await call('PATCH', '/api/me', { email: 'dan@example.com', current_password: 'ana-password' })).status, 200);
+  assert.equal((await call('PATCH', '/api/me', { email: 'ana@example.com', current_password: 'ana-password' })).status, 200);
   assert.equal((await call('PATCH', '/api/me', { email: null })).status, 200, 'taking the email away asks nothing');
 });
 

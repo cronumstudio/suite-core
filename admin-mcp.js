@@ -501,10 +501,15 @@ export function createAdminMcp({
   tool({
     name: 'disable_account',
     title: 'Disable an account',
-    description: 'Disables an account as /admin does: it is signed out everywhere and can\'t sign in until enabled again; nothing of it is deleted. Never an administrator\'s.',
+    description: 'Disables an account as /admin does: it is signed out everywhere and can\'t sign in until enabled again; nothing of it is deleted. Never an administrator\'s, nor one its owner asked to delete: they can still take that back, so only deleting it in /admin keeps them out.',
     properties: { account: ACCOUNT },
     required: ['account'],
-    run: setDisabled(true),
+    run: (principal, args) => {
+      // Already disabled by the deletion its owner asked for, which signing in takes back: "disabled"
+      // would be said and nothing done.
+      if (findAccount(args.account).delete_after) throw conflict('admin_mcp_deletion_waiting');
+      return setDisabled(true)(principal, args);
+    },
   });
   tool({
     name: 'enable_account',

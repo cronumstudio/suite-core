@@ -286,8 +286,15 @@ export function registerWorkosSecurityApi(router, {
     forget();
     const entry = pending.get(user.id);
     if (!entry) throw badRequest('two_factor_not_started');
+    // Wrong codes count against the sign-in's brake: an open session must not try them all.
+    const allowed = limiter ? limiter.checkCode(ctx.req, user.id) : { allowed: true };
+    if (!allowed.allowed) throw new HttpError(429, 'too_many_attempts', { retry_after: allowed.retryAfter });
     const key = base32Decode(entry.secret);
-    if (matchStep(key, body.code, clock()) == null) throw badRequest('code_invalid');
+    if (matchStep(key, body.code, clock()) == null) {
+      limiter?.codeFailed(ctx.req, user.id);
+      throw badRequest('code_invalid');
+    }
+    limiter?.codeSucceeded(ctx.req, user.id);
     const id = workosId(user);
     if ((await workos.factors(id)).length) throw conflict('two_factor_enabled');
     const who = (await workos.account(id))?.email || user.username;
