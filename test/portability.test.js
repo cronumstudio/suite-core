@@ -12,13 +12,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { createSuite, createApp } from '../app.js';
 import { createZipWriter, openZip } from '../zip.js';
 import { describeData, selectRows, ownership, jsonOfRows, withImportCeiling, importedPrefs } from '../portability.js';
 import { resolveConfig, CLOUDFLARE_IMPORT_MB } from '../config.js';
-import { Readable } from 'node:stream';
+import { Readable, PassThrough } from 'node:stream';
 import { openDatabase } from '../db.js';
 import { SUITE_MIGRATIONS } from '../schema.js';
 import { runDataCli } from '../tools/data-cli.js';
@@ -1018,6 +1019,61 @@ test('someone’s own copy can’t fill the memory, the account’s row or the d
   assert.equal(result.imported.files, 2);
 });
 
+test('an attachment that is left out is inflated once, however many rows name it', async (t) => {
+  const source = install(t);
+  const s = seedSource(source);
+  const own = path.join(source.dir, 'ana.zip');
+  await exportTo(source, own, { scope: 'account', userId: s.ana.id });
+  const target = install(t);
+  const me = target.suite.accounts.create({ username: 'me', displayName: 'Me' });
+  // A megabyte of zeros is no photo: every row that names it is left out, and it is read only the first time.
+  const junk = Buffer.alloc(1024 * 1024);
+  const crafted = await tamper(own, path.join(source.dir, 'junk.zip'), (name, bytes) => {
+    if (name === `files/${s.photo}`) return junk;
+    if (name === 'data/files.json') {
+      const rows = JSON.parse(bytes.toString('utf8'));
+      const photo = rows.find((r) => r.path === s.photo);
+      return Buffer.from(JSON.stringify([...rows, ...Array.from({ length: 50 }, (_, i) => ({ ...photo, id: 5000 + i }))]));
+    }
+    return bytes;
+  });
+  const crc32 = zlib.crc32;
+  let inflated = 0;
+  zlib.crc32 = (data, ...rest) => {
+    if (data.length === junk.length) inflated += 1;
+    return crc32(data, ...rest);
+  };
+  try {
+    const result = await target.portability.applyFile(crafted, { mode: 'account', user: me, by: 'account' });
+    assert.deepEqual(result.left_out.files, { missing: 0, refused: 51, too_large: 0, plan: 0 });
+    assert.equal(result.imported.files, 1);
+  } finally {
+    zlib.crc32 = crc32;
+  }
+  assert.equal(inflated, 1);
+});
+
+test('what a copy’s attachments inflate to, kept or not, stays within about twice the upload', async (t) => {
+  const source = install(t);
+  const s = seedSource(source);
+  const own = path.join(source.dir, 'ana.zip');
+  await exportTo(source, own, { scope: 'account', userId: s.ana.id });
+  const target = install(t);
+  const me = target.suite.accounts.create({ username: 'me', displayName: 'Me' });
+  // Thirty different megabytes of zeros, each named by a row of its own: none is kept, and all of them are refused unread past the budget.
+  const junk = Buffer.alloc(1024 * 1024);
+  const names = Array.from({ length: 30 }, (_, i) => `${s.ana.id}/junk-${i}.jpg`);
+  const crafted = await tamper(own, path.join(source.dir, 'many.zip'), (name, bytes) => {
+    if (name !== 'data/files.json') return bytes;
+    const rows = JSON.parse(bytes.toString('utf8'));
+    const photo = rows.find((r) => r.path === s.photo);
+    return Buffer.from(JSON.stringify([...rows, ...names.map((p, i) => ({ ...photo, id: 6000 + i, path: p }))]));
+  }, names.map((p) => [`files/${p}`, junk]));
+  assert.ok(fs.statSync(crafted).size < 256 * 1024, 'the upload itself is small');
+  await rejectsWith(target.portability.applyFile(crafted, { mode: 'account', user: me, by: 'account' }), 'zip_too_large');
+  assert.equal(target.db.get('SELECT COUNT(*) AS n FROM lists').n, 0, 'nothing came in');
+});
+
 /* -------------------------------- command line -------------------------------- */
 
 test('the command line: a whole install out, and in with emails given and an account left out', async (t) => {
@@ -1238,6 +1294,27 @@ test('pending imports: one per person and mode, nothing the copy doesn’t name,
   const tight = box.suite.portabilityFor(DATA, { version: '1.0.0', limits: { pending: 1 } });
   await rejectsWith(send(file, s.ben, tight), 'data_busy');
   assert.ok((await tight.receive(fs.createReadStream(file), { mode: 'install', user: s.ana }).catch((err) => err)).code !== 'data_busy');
+});
+
+test('uploads that start together reserve their room in the pending folder before a byte comes in', async (t) => {
+  const MB = 1024 * 1024;
+  const box = install(t);
+  const s = seedSource(box);
+  const file = path.join(box.dir, 'ana.zip');
+  await exportTo(box, file, { scope: 'account', userId: s.ana.id });
+  const bytes = fs.readFileSync(file);
+  // Room for one upload of the most an account may send, not for two.
+  const tight = box.suite.portabilityFor(DATA, { version: '1.0.0', limits: { pending: 3 * MB, upload: { account: 2 * MB } } });
+  const slow = new PassThrough();
+  const first = tight.receive(slow, { mode: 'account', user: s.ana });
+  await rejectsWith(tight.receive(Readable.from([bytes]), { mode: 'account', user: s.ben }), 'data_busy');
+  // An upload that says its size takes only that.
+  const sized = Object.assign(Readable.from([bytes]), { headers: { 'content-length': String(bytes.length) } });
+  assert.ok((await tight.receive(sized, { mode: 'account', user: s.carl })).import_id);
+  slow.end(bytes);
+  assert.ok((await first).import_id);
+  // Once it is on disk, only what it really takes counts.
+  assert.ok((await tight.receive(Readable.from([bytes]), { mode: 'account', user: s.ben })).import_id);
 });
 
 test('the whole install’s copy carries the addresses that asked for no more invitations', async (t) => {

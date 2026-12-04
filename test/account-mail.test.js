@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createSuite, createApp } from '../app.js';
 
-async function start(t, env = {}) {
+async function start(t, env = {}, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-account-mail-'));
   const lines = [];
   const suite = createSuite({
@@ -20,7 +20,7 @@ async function start(t, env = {}) {
       ADMIN_PASSWORD: 'root-password', ADMIN_EMAIL: 'root@example.com', ...env },
     log: (line) => lines.push(line), exitOnError: false,
   });
-  const app = createApp({ suite, handleSignals: false, log: (line) => lines.push(line) });
+  const app = createApp({ suite, handleSignals: false, log: (line) => lines.push(line), ...options });
   const server = await app.listen();
   t.after(async () => { await app.close(); suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -48,7 +48,7 @@ async function start(t, env = {}) {
 
 test('a forgotten password: a link by mail, one hour, once; the same answer for nobody', async (t) => {
   const { suite, lines, browser, mails } = await start(t);
-  const ada = suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com' });
+  const ada = suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
   const phone = browser();
   await phone('POST', '/api/auth/login', { username: 'ada', password: 'old-password' });
 
@@ -70,7 +70,7 @@ test('a forgotten password: a link by mail, one hour, once; the same answer for 
   assert.equal((await anyone('GET', '/api/auth/me')).data.user.id, ada.id);
   assert.equal((await phone('GET', '/api/auth/me')).data.user, null, 'every other session ends');
   assert.equal((await anyone('POST', '/api/auth/reset', { token: message.token, password: 'another-one-9' })).data.error, 'link_invalid');
-  assert.ok(suite.accounts.byId(ada.id).email_verified_at, 'the email is now known to be theirs');
+  assert.ok(suite.accounts.byId(ada.id).email_verified_at, 'the email is still known to be theirs');
   assert.ok(suite.accounts.verify('ada', 'a-brand-new-one'));
 
   // A newer link replaces the older one; an old one expires.
@@ -93,6 +93,33 @@ test('a forgotten password: a link by mail, one hour, once; the same answer for 
   let status = 200;
   for (let i = 0; i < 6 && status === 200; i++) status = (await anyone('POST', '/api/auth/forgot', { login: `x${i}@example.com` })).status;
   assert.equal(status, 429);
+});
+
+test('a forgotten password: no link to an address that isn’t confirmed, and a session alone can’t change the address', async (t) => {
+  // With preferences the suite serves PATCH /api/me, where the email is changed.
+  const { suite, lines, browser, mails } = await start(t, {}, { prefs: { defaults: { sort: 'updated' } } });
+  const eve = suite.accounts.create({ username: 'eve', password: 'eve-password', email: 'eve@example.com' });
+  const anyone = browser();
+  let mark = lines.length;
+  assert.deepEqual((await anyone('POST', '/api/auth/forgot', { login: 'eve' })).data, { ok: true }, 'the same answer');
+  assert.deepEqual(mails(mark), [], 'not confirmed: no link');
+  suite.accounts.update(eve.id, { emailVerified: true });
+  mark = lines.length;
+  await anyone('POST', '/api/auth/forgot', { login: 'eve' });
+  assert.deepEqual(mails(mark).map((m) => m.to), ['eve@example.com'], 'confirmed: the link');
+
+  // Whoever holds her open session for a moment can't point the address elsewhere and reset.
+  const session = browser();
+  await session('POST', '/api/auth/login', { username: 'eve', password: 'eve-password' });
+  const moved = await session('PATCH', '/api/me', { email: 'someone-else@example.com' });
+  assert.equal(moved.status, 400);
+  assert.equal(moved.data.error, 'field_required');
+  assert.equal(suite.accounts.byId(eve.id).email, 'eve@example.com', 'the address stays');
+  // Changed with her password, the new address gets no link until it is confirmed.
+  assert.equal((await session('PATCH', '/api/me', { email: 'eve@new.example', current_password: 'eve-password' })).status, 200);
+  mark = lines.length;
+  await anyone('POST', '/api/auth/forgot', { login: 'eve' });
+  assert.deepEqual(mails(mark).filter((m) => m.token?.startsWith('pr_')), [], 'a new address, not confirmed yet: no link');
 });
 
 test('confirming an email: the link is for that email only', async (t) => {

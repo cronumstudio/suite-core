@@ -44,7 +44,7 @@ const PAYMENTS = [
   },
 ];
 
-test('Users › an account: what it pays, where, in what state, and «Manage charges» opening the provider apart; nothing without payments', async () => {
+test('Users › an account: what it pays, where, in what state, and "Manage charges" opening the provider apart; nothing without payments', async () => {
   const root = document.createElement('div');
   document.body.append(root);
   const byId = (id) => root.all().find((node) => node.getAttribute('id') === id) || null;

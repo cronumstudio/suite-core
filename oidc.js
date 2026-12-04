@@ -11,6 +11,9 @@
  * The person then becomes an account through the suite's identities
  * (accounts.fromIdentity): linked by a verified email to the account they
  * had, the admin email taking over the first administrator, or a new one.
+ * A new one only as SIGNUP says: unless it is 'open', for the admin email or
+ * an address with an invitation waiting; the provider letting someone in is
+ * not enough (Google or a realm open to self-registration let anyone in).
  *
  * AI clients keep using the app's built-in OAuth, whose consent screen sends
  * whoever isn't signed in to the provider and back.
@@ -176,6 +179,9 @@ export function createOidcClient({
  * @param {object} options.oidc         from createOidcClient()
  * @param {object} options.accounts     from createAccounts(): fromIdentity() does the rest
  * @param {string} [options.adminEmail] whoever signs in with this verified email administers
+ * @param {'admin'|'invite'|'open'} [options.signup]  who may get a new account (SIGNUP)
+ * @param {(email: string) => ({ role: string }|null)} [options.invited]  claims the invitation waiting for a
+ *   verified email (account-mail.js claimInvitation)
  * @param {object} options.sessions     open(res, userId, { idpSessionId, req }) opens the app's session
  * @param {(req, res) => string|null} [options.afterSignIn]   where a sign-in that would land on `/`
  *   goes instead, once the session is open (device-pages.js connectAfterSignIn), or null for `/`
@@ -183,8 +189,8 @@ export function createOidcClient({
  *   them goes to their page before anything else, as with WorkOS
  */
 export function createOidcAccounts({
-  baseUrl, oidc, accounts, adminEmail = '', sessions, secureCookies = false, stateCookie = 'suite_oidc',
-  pendingDeletion = null, afterSignIn = null, origins = null, terms = null, log = console.log,
+  baseUrl, oidc, accounts, adminEmail = '', signup = 'admin', invited = null, sessions, secureCookies = false,
+  stateCookie = 'suite_oidc', pendingDeletion = null, afterSignIn = null, origins = null, terms = null, log = console.log,
 }) {
   const BASE_URL = noSlash(baseUrl);
   const REDIRECT = `${BASE_URL}/auth/callback`;
@@ -244,7 +250,7 @@ export function createOidcAccounts({
           provider: PROVIDER, subject: claims.sub, email: claims.email ?? null,
           emailVerified: claims.email_verified === true || claims.email_verified === 'true',
           displayName: claims.name ?? null, username: claims.preferred_username ?? null,
-        }, { adminEmail });
+        }, { adminEmail, signup, invited });
         // Its owner asked to delete it: no session, the offer to take it back (account-deletion.js).
         if (user.disabled_at && user.delete_after && pendingDeletion) {
           redirect(res, `/?account_deletion=${encodeURIComponent(pendingDeletion(user))}&until=${encodeURIComponent(user.delete_after)}`);
@@ -263,6 +269,11 @@ export function createOidcAccounts({
         // The terms first, for an account that has yet to accept them (terms.js).
         redirect(res, terms ? terms.afterSignIn(user.id, { ticked, req, next }) : next);
       } catch (err) {
+        if (err.code === 'signup_closed') {
+          log('[oidc] someone without an account here was not let in: accounts are made by the administrator or by invitation (SIGNUP)');
+          redirect(res, '/?auth_error=signup_closed');
+          return true;
+        }
         log(`[oidc] sign-in could not be completed: ${err.message}`);
         redirect(res, `/?auth_error=${err instanceof OidcUnavailable ? 'unavailable' : 'failed'}`);
       }

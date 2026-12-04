@@ -815,10 +815,22 @@ export function openSettings(options) {
     return parts;
   }
 
-  /** The email: what a forgotten password is recovered with. A new one gets a link to confirm it. */
+  /**
+   * The email: what a forgotten password is recovered with. A new one gets a link to confirm it,
+   * and asks for the current password where the account has one (PATCH /api/me).
+   */
   function emailBlock() {
     const mail = config.mail !== false;
     const email = input({ id: 'kit-profile-email', type: 'email', autocomplete: 'email', maxlength: '254', value: state.user?.email || '' });
+    const current = input({ id: 'kit-profile-email-password', type: 'password', autocomplete: 'current-password' });
+    const asking = field(t('kit.security.currentPassword'), revealable(current));
+    /** Shown only while the address typed is a new one. */
+    const askFor = () => {
+      const typed = email.value.trim().toLowerCase();
+      asking.hidden = state.user?.has_password === false || !typed || typed === String(state.user?.email || '').toLowerCase();
+    };
+    askFor();
+    email.addEventListener('input', askFor);
     const status = hint('');
     const resend = el('button', {
       type: 'button', class: 'kit-link', text: t('kit.profile.email.resend'),
@@ -841,8 +853,12 @@ export function openSettings(options) {
     paint();
     const save = button(t('kit.save'), async () => {
       try {
-        const { user, verification } = await api.patch('/api/me', { email: email.value.trim() || null });
+        const body = { email: email.value.trim() || null };
+        if (!asking.hidden) body.current_password = current.value;
+        const { user, verification } = await api.patch('/api/me', body);
         setUser(user);
+        current.value = '';
+        askFor();
         paint();
         // Saved either way; the link went out, or why not.
         if (verification && verification !== 'sent') {
@@ -857,9 +873,10 @@ export function openSettings(options) {
     options.watchUser?.((user) => {
       state.user = user;
       if (document.activeElement !== email) email.value = user?.email || '';
+      askFor();
       paint();
     });
-    return block(t('kit.profile.email.title'), field(t('kit.profile.email.title'), email), status, row(save, resend));
+    return block(t('kit.profile.email.title'), field(t('kit.profile.email.title'), email), asking, status, row(save, resend));
   }
 
   /* ------------------------------- appearance ------------------------------- */

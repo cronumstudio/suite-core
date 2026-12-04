@@ -3,6 +3,55 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.355.0 — 2026-12-04
+
+- **A new email asks for the current password** (`api.js` registerMeApi, `web/settings.js`): with
+  local accounts, `PATCH /api/me` with an address that isn't the account's one needs
+  `current_password` when the account has a password (400 `field_required`, 403 `wrong_password`,
+  with the sign-in brake); taking the email away, or the same address in other case, asks nothing.
+  `current_password` alone is still `use_me_password`. Settings › Profile shows "Current password"
+  under the email while a new one is typed (`fields.current_password` in the five catalogs).
+  Unchanged with WorkOS or OIDC, where the email is the provider's.
+- **A forgotten password's link goes only to a confirmed email** (`account-mail.js` requestReset).
+- **An email another account has is refused** (`accounts.update`: 409 `email_taken`, from the
+  profile and from /admin).
+- **By email, only an account that confirmed the address is offered to** (`sharing.js` target):
+  the oldest one, if several have it. An address that only unconfirmed accounts have waits as one
+  without an account, and becomes an invitation once it is confirmed (createAddressOffers' claim).
+  One's own address, confirmed or not, is still `share_with_self`.
+- **The administrator's connector ends with everything else** (`app.js`): a new password, a reset
+  and "sign out everywhere" (revoke.js) also revoke its OAuth grants and their refresh tokens.
+- **A client's CIMD document is read from the address that was checked** (`oauth.js`): the host
+  is looked up once, every address it has must be public (`isPublicAddress` of uploads.js, which
+  also judges NAT64 and 6to4 forms), and the request connects to those addresses, as `openUrl`
+  does. `cimdLookup` replaces the resolver in tests.
+- **A good sign-in or code no longer clears its address's failures** (`rate-limit.js`): only that
+  account's (or that code's) count starts again; the address's leave with their window.
+- **An import inflates each attachment at most once, within a budget** (`portability.js`
+  applyArchive): an entry left out (missing, too large, not an allowed type) is remembered, so the
+  other rows that name it are left out without reading it again; and what the entries read declare,
+  kept or not, may add up to about twice the uploaded file (16 MB more), past which the copy is
+  refused (413 `zip_too_large`).
+- **The two-step challenge is signed with a key kept only in memory** (`two-factor.js`): made when
+  the server starts, never the session secret (which, without SESSION_SECRET, is kept in the
+  database), so a copy of the database can't make one. Sessions are untouched; someone halfway
+  through when the server restarts types the password again.
+- **The calendar subscription link ends with the other ways in** (`host.js`, `calendar-feed.js`,
+  `revoke.js`): a new password, a reset and "sign out everywhere" turn it off (only one made before
+  a reset noticed later); Settings says so under the link (`kit.calendarFeed.secret` in the five
+  catalogs). `whenRevoked` hooks also get `before`.
+- **Pending imports reserve their room before the upload** (`portability.js` receive): an account's
+  upload counts what it may take (its Content-Length, or the most an upload may be) against the
+  folder's ceiling from its first byte, so uploads that start together can't each pass it. The
+  administrator's are still not counted.
+- **SIGNUP holds with OIDC too** (`accounts.fromIdentity`, `oidc.js`, `account-mail.js`
+  claimInvitation): unless it is `open`, someone the provider lets in gets a new account only with
+  the admin email or a verified email that has an invitation waiting (which it uses up, with its
+  role); accounts the admin made with an email are linked by it as before, and anyone else returns
+  with `?auth_error=signup_closed`, which the sign-in page says. An install that relied on the
+  provider alone to let people in sets `SIGNUP=open`. WorkOS is unchanged.
+- Test titles quote what they name with "…".
+
 ## 0.354.0 — 2026-12-01
 
 - **The founder's offer says what it is** (`kit.founder.offerTitle`, five catalogs): its title

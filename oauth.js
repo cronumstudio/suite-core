@@ -23,10 +23,13 @@
  */
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import { createTexts } from './i18n.js';
 import { escapeHtml } from './brand.js';
 import { sendJson } from './http.js';
+import { isPublicAddress } from './uploads.js';
 
 /** Tables the app has to create (they are plain SQLite and idempotent). */
 export const OAUTH_SCHEMA = `
@@ -189,16 +192,58 @@ function registeredRedirect(registered, requested) {
   });
 }
 
-function privateIp(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || a >= 224
-      || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  const x = ip.toLowerCase();
-  if (x.startsWith('::ffff:')) return privateIp(x.slice(7));
-  return x === '::' || x === '::1' || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith('ff');
+/**
+ * One GET of a client's document, connected to the addresses that were checked: the name is not
+ * looked up again, as uploads.js openUrl does, so a resolver that answers a public address for the
+ * check and another one a moment later (DNS rebinding) changes nothing. The URL keeps its name, so
+ * the Host header and the TLS certificate are the site's. No redirects, `timeoutMs` for everything,
+ * at most `maxBytes`. → the body, or an OAuthScreenError.
+ */
+function readPinned(url, addresses, { timeoutMs, maxBytes }) {
+  const client = url.protocol === 'https:' ? https : http;
+  const [first] = addresses;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error, body) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error); else resolve(body);
+    };
+    const unreachable = () => finish(new OAuthScreenError('client_document_unreachable'));
+    const req = client.request(url, {
+      method: 'GET',
+      // No pool: a socket kept from another request was checked for another name.
+      agent: false,
+      headers: { Accept: 'application/json', 'Accept-Encoding': 'identity', 'User-Agent': 'suite-core (OAuth client document)' },
+      // Node asks with `all` when it may try several families: every address given was checked.
+      lookup: (_host, options, done) => (options?.all ? done(null, addresses) : done(null, first.address, first.family)),
+    }, (res) => {
+      // A redirect is refused too: where it points was never checked.
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.destroy();
+        unreachable();
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          res.destroy();
+          finish(new OAuthScreenError('client_document_invalid'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => finish(null, Buffer.concat(chunks)));
+      res.on('error', unreachable);
+      res.on('close', () => { if (!res.complete) unreachable(); });
+    });
+    const timer = setTimeout(() => { req.destroy(); unreachable(); }, timeoutMs);
+    req.on('error', unreachable);
+    req.end();
+  });
 }
 
 /* --------------------------------- server ---------------------------------- */
@@ -209,6 +254,8 @@ function privateIp(ip) {
  * @param {string} options.appName    shown to the user and in the metadata
  * @param {boolean} [options.enabled]
  * @param {boolean} [options.allowPrivateCimd]  tests only: read CIMD documents from local hosts
+ * @param {Function} [options.cimdLookup]  tests only: how a CIMD document's host name is resolved
+ *   (dns.lookup's signature, with `{ all: true }`)
  * @param {{all, get, run}} options.db
  * @param {object} options.users
  *   login(username, password) → user | null; fromRequest(req) → user | null;
@@ -249,7 +296,7 @@ function privateIp(ip) {
  * @param {Function} [options.whenGranted]  ({ grantId, userId, clientName, req }) once a code becomes a grant
  */
 export function createOAuthServer({
-  baseUrl, appName, enabled = true, allowPrivateCimd = false,
+  baseUrl, appName, enabled = true, allowPrivateCimd = false, cimdLookup = dns.lookup,
   db, users, sessions, limits, texts = createTexts(), page, externalSignIn = null, secondStep = null,
   resourcePath = '/mcp', routes = '/oauth', issuerPath = '', tables = OAUTH_TABLES, refreshDays = REFRESH_TTL_DAYS,
   adminsOnly = null, whenGranted = null,
@@ -317,34 +364,25 @@ export function createOAuthServer({
     if (!u || u.hash || u.username || u.password || u.pathname === '/') {
       throw new OAuthScreenError('client_document_url');
     }
+    const host = u.hostname.replace(/^\[|\]$/g, '');
     if (!allowPrivateCimd) {
       if (u.protocol !== 'https:') throw new OAuthScreenError('client_document_https');
-      const host = u.hostname.replace(/^\[|\]$/g, '');
       if (net.isIP(host)) throw new OAuthScreenError('client_document_ip');
-      const addresses = await dns.lookup(host, { all: true }).catch(() => []);
-      if (!addresses.length || addresses.some((a) => privateIp(a.address))) {
-        throw new OAuthScreenError('client_document_private');
-      }
+    }
+    // Every address the name has is checked, and the request goes to those, not to a new lookup:
+    // one inside a network among public ones is enough to refuse.
+    const addresses = net.isIP(host) ? [{ address: host, family: net.isIP(host) }]
+      : await Promise.resolve().then(() => cimdLookup(host, { all: true })).catch(() => []);
+    if (!Array.isArray(addresses) || !addresses.length) {
+      throw new OAuthScreenError(allowPrivateCimd ? 'client_document_unreachable' : 'client_document_private');
+    }
+    if (!allowPrivateCimd && addresses.some((a) => !isPublicAddress(a.address))) {
+      throw new OAuthScreenError('client_document_private');
     }
 
-    let res;
-    try {
-      res = await fetch(clientId, {
-        redirect: 'error', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000),
-      });
-    } catch {
-      throw new OAuthScreenError('client_document_unreachable');
-    }
-    if (!res.ok) throw new OAuthScreenError('client_document_unreachable');
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > MAX_DOCUMENT_BYTES) throw new OAuthScreenError('client_document_invalid');
-      chunks.push(chunk);
-    }
+    const body = await readPinned(u, addresses, { timeoutMs: 5000, maxBytes: MAX_DOCUMENT_BYTES });
     let doc;
-    try { doc = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {
+    try { doc = JSON.parse(body.toString('utf8')); } catch {
       throw new OAuthScreenError('client_document_invalid');
     }
 

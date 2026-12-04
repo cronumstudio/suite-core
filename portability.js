@@ -2030,6 +2030,10 @@ export function createPortability({
     // a thousand rows over one photo in the copy are a thousand photos on disk.
     let diskBudget = 2 * archive.zip.size + 16 * MB;
     let filesLeft = max.files[by];
+    // And what is inflated to look at them, kept or not: every entry read costs what it declares,
+    // once. An entry left out is remembered with why, so the rows that name it again cost nothing.
+    let inflateBudget = 2 * archive.zip.size + 16 * MB;
+    const leftOut = new Map();
     const cleanStaging = () => fs.rmSync(staging, { recursive: true, force: true });
     try {
       for (const table of model.tables.filter((t) => t.file)) {
@@ -2037,14 +2041,18 @@ export function createPortability({
         for (const row of kept.get(table.name)) {
           const old = row[table.file.path];
           const entry = `files/${old}`;
+          if (leftOut.has(old)) { problems[leftOut.get(old)] += 1; continue; }
           if (!staged.has(old)) {
             const size = archive.zip.sizeOf(entry);
-            if (size == null) { problems.missing += 1; continue; }
-            if (uploads && size > uploads.maxBytes) { problems.too_large += 1; continue; }
+            const skip = (why) => { leftOut.set(old, why); problems[why] += 1; };
+            if (size == null) { skip('missing'); continue; }
+            if (uploads && size > uploads.maxBytes) { skip('too_large'); continue; }
             if (size > diskBudget) throw new HttpError(413, 'zip_too_large', { entry });
+            inflateBudget -= size;
+            if (inflateBudget < 0) throw new HttpError(413, 'zip_too_large', { entry });
             const bytes = await archive.zip.read(entry, { maxBytes: uploads?.maxBytes ?? 15 * MB });
             const type = detectType(bytes.subarray(0, 16));
-            if (!type) { problems.refused += 1; continue; }
+            if (!type) { skip('refused'); continue; }
             fs.mkdirSync(staging, { recursive: true });
             stagedCount += 1;
             const file = path.join(staging, String(stagedCount));
@@ -2529,12 +2537,16 @@ export function createPortability({
     }
   }
 
-  /** The bytes waiting in DATA_DIR/imports, of everyone's (`mode`: only that mode's) pending imports. */
+  /**
+   * The bytes waiting in DATA_DIR/imports, of everyone's pending imports, and the room reserved for
+   * the accounts' uploads under way (whose files on disk are counted by that room instead).
+   */
   function pendingBytes() {
-    let bytes = 0;
+    let bytes = reserved;
     let names = [];
-    try { names = fs.readdirSync(importsDir); } catch { return 0; }
+    try { names = fs.readdirSync(importsDir); } catch { return bytes; }
     for (const name of names) {
+      if (receiving.has(name)) continue;
       try {
         const stat = fs.statSync(path.join(importsDir, name));
         if (stat.isFile()) bytes += stat.size;
@@ -2560,6 +2572,10 @@ export function createPortability({
   // Uploads under way, one per person (and one for the install): its slot in `begin` is taken only
   // once the file is on disk, or a slow upload held one of the three for everyone.
   const uploading = new Set();
+  // The room the accounts' uploads under way may still take, and their files: reserved before a byte
+  // comes in, so uploads that start together can't each find the folder below its ceiling.
+  let reserved = 0;
+  const receiving = new Set();
 
   /**
    * Takes an uploaded copy, checks it and answers what importing it would do.
@@ -2569,14 +2585,22 @@ export function createPortability({
   async function receive(req, { mode, user }) {
     const key = mode === 'install' ? 'install' : `user:${user.id}`;
     if (uploading.has(key)) throw conflict('data_busy');
-    if (mode !== 'install' && pendingBytes() > max.pending) throw conflict('data_busy');
+    // An account's upload may take what it declares, or else the most one may: never more than the
+    // folder's ceiling. The administrator's aren't counted.
+    const most = mode === 'install' ? max.upload[mode] : Math.min(max.upload[mode], max.pending);
+    const declared = Number(req.headers?.['content-length']);
+    const room = mode === 'install' ? 0 : Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, most) : most;
+    if (mode !== 'install' && pendingBytes() + room > max.pending) throw conflict('data_busy');
     uploading.add(key);
     const id = randomToken(18);
     const files = pendingFiles(id);
+    const partial = `${id}.zip.partial`;
+    reserved += room;
+    if (room) receiving.add(partial);
     let release = null;
     try {
       fs.mkdirSync(importsDir, { recursive: true });
-      await receiveFile(req, `${files.zip}.partial`, max.upload[mode]);
+      await receiveFile(req, `${files.zip}.partial`, most);
       release = begin(key);
       fs.renameSync(`${files.zip}.partial`, files.zip);
       fs.writeFileSync(files.meta, JSON.stringify({ owner: user.id, mode, created_at: iso() }));
@@ -2593,6 +2617,8 @@ export function createPortability({
       throw err;
     } finally {
       uploading.delete(key);
+      reserved -= room;
+      receiving.delete(partial);
       release?.();
     }
   }

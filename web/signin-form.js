@@ -41,7 +41,8 @@ function providerError() {
   const reason = param('auth_error');
   if (!reason) return '';
   dropParam('auth_error');
-  return t(reason === 'unavailable' ? 'kit.signin.unavailable' : reason === 'disabled' ? 'kit.signin.disabled' : 'kit.signin.failed');
+  return t(reason === 'unavailable' ? 'kit.signin.unavailable' : reason === 'disabled' ? 'kit.signin.disabled'
+    : reason === 'signup_closed' ? 'errors.signup_closed' : 'kit.signin.failed');
 }
 
 const input = (props) => el('input', { class: 'kit-input', spellcheck: 'false', autocapitalize: 'none', ...props });

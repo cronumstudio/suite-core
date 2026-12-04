@@ -88,7 +88,7 @@ function fakeWorkos() {
  * notices and an AI client of AuthKit.
  */
 function arm(suite, workosId) {
-  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com' });
+  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password', email: 'ada@example.com', emailVerified: true });
   if (workosId) suite.accounts.linkIdentity(ada.id, 'workos', workosId);
   const db = suite.database;
   const a = suite.sessions.open(ada.id, { idpSessionId: 'session_a' });

@@ -17,7 +17,7 @@
  * so that whoever asked by mistake, or never asked because someone else was in
  * their session, can sign in and take it back.
  */
-import { badRequest, notFound, conflict } from './http.js';
+import { badRequest, notFound, conflict, forbidden } from './http.js';
 import { hashPassword, verifyPassword, needsRehash } from './crypto.js';
 import { ensureColumn } from './migrate.js';
 import { iso } from './time.js';
@@ -430,11 +430,13 @@ export function createAccounts({
    *     (someone who had an account before the provider). Only a verified email: otherwise
    *     signing up there with someone else's address would be enough to take their data;
    *   · the admin email, verified, with nobody linked yet: the oldest administrator;
-   *   · otherwise a new account, an administrator when it is the admin email.
+   *   · otherwise a new account, an administrator when it is the admin email. Unless `signup` is
+   *     'open', only for the admin email or a verified email with an invitation waiting
+   *     (`invited(email)` claims it and gives its role); anyone else gets 403 `signup_closed`.
    * A disabled account is returned as it is: whoever calls keeps it out.
    */
   function fromIdentity({ provider, subject, email = null, emailVerified = false, displayName = null, username = null },
-    { adminEmail = '' } = {}) {
+    { adminEmail = '', signup = 'open', invited = null } = {}) {
     let verified = null;
     if (emailVerified && email) {
       try { verified = checkEmail(email); } catch { verified = null; }
@@ -452,10 +454,13 @@ export function createAccounts({
           linkIdentity(previous.id, provider, subject, { email: verified });
           user = previous;
         } else {
+          const isAdmin = Boolean(verified) && verified === admin;
+          const invitation = signup !== 'open' && !isAdmin && verified ? invited?.(verified) ?? null : null;
+          if (signup !== 'open' && !isAdmin && !invitation) throw forbidden('signup_closed');
           const name = freeUsername(username || verified || 'user');
           user = create({
             username: name, displayName: String(displayName || name).trim().slice(0, 80) || name,
-            role: verified && verified === admin ? 'admin' : 'user',
+            role: isAdmin ? 'admin' : invitation?.role || 'user',
             identity: { provider, subject, email: verified },
           });
         }
@@ -468,7 +473,8 @@ export function createAccounts({
   /**
    * Changes what the admin (or the person) may change. `disabled: true` also
    * ends their sessions; `emailVerified` is the admin's alone: it confirms the
-   * email by hand, or takes that back.
+   * email by hand, or takes that back. An email another account has is refused
+   * (409 `email_taken`).
    */
   function update(id, fields = {}) {
     const user = mustExist(id);
@@ -484,8 +490,12 @@ export function createAccounts({
       let verifiedAt = user.email_verified_at ?? null;
       if (fields.email !== undefined) {
         const given = checkEmail(fields.email);
-        // Only another address has to be confirmed again.
-        if (given !== email) { email = given; verifiedAt = null; sets.push('email = ?'); params.push(email); }
+        // Only another address has to be confirmed again, and one another account has is refused.
+        if (given !== email) {
+          const holder = given ? byEmail(given) : null;
+          if (holder && holder.id !== user.id) throw conflict('email_taken');
+          email = given; verifiedAt = null; sets.push('email = ?'); params.push(email);
+        }
       }
       // An administrator vouches for an address (without a mail server there
       // is no other way to confirm it), or takes that back.

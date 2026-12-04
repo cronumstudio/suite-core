@@ -791,7 +791,10 @@ single sign-on across the apps — which replaces the identity bridge once plann
 and Tasks. `oidc.js` signs in with PKCE, a state and a nonce, checks the ID token against the
 provider's keys (`jwt.js`, shared with WorkOS: RS256 or ES256, issuer, audience, dates, nonce), and
 turns the person into an account with `accounts.fromIdentity()`: linked by a verified email, the
-admin email taking over the first administrator, or created. AI clients keep the app's own OAuth,
+admin email taking over the first administrator, or created. A new account follows `accounts.signup`
+(SIGNUP) as local ones do: unless it is `open`, only the admin email or a verified email with an
+invitation waiting gets one, and anyone else returns with `?auth_error=signup_closed`; accounts the
+admin made with an email are linked by it. AI clients keep the app's own OAuth,
 whose consent screen sends whoever isn't signed in to the provider and back. The variables are
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (empty for a public client), `OIDC_SCOPES`
 and `OIDC_NAME` (the button: "Sign in with Authentik").
@@ -801,11 +804,13 @@ add a code from an authenticator app to their password (TOTP, RFC 6238: SHA-1, 3
 digits, a step of drift either side). Setting it up asks for the password again, gives the secret
 and its `otpauth://` address (the QR code), and turns it on only once a first code proves the app
 has it; ten recovery codes, shown then and kept as hashes, each work once. The secret is kept
-encrypted (AES-256-GCM) with a key derived from the session secret, so a copy of the database alone
-doesn't give it; a new SESSION_SECRET makes it unreadable, the recovery codes still work, and an
+encrypted (AES-256-GCM) with a key derived from the session secret, so with SESSION_SECRET set a
+copy of the database alone doesn't give it; a new SESSION_SECRET makes it unreadable, the recovery codes still work, and an
 administrator can turn the second step off. Each code works once (the step it belongs to is kept).
-Between the password and the code there is no session, only a challenge signed with the session
-secret that lasts five minutes. It is asked at every door a password opens: `/api/auth/login`
+Between the password and the code there is no session, only a challenge that lasts five minutes,
+signed with a key the server makes when it starts and keeps only in memory: not the session secret,
+which without SESSION_SECRET is kept in the database, so a copy of the database can't make one. A
+restart asks anyone halfway through for the password again. It is asked at every door a password opens: `/api/auth/login`
 answers `two_factor_required` with the challenge and `/api/auth/login/code` opens the session; the
 OAuth consent screen asks for the code before giving permission; and a new password from a link
 changes nothing without the code, since reading someone's mail is not enough. With WorkOS or OIDC
@@ -1754,7 +1759,8 @@ kit's), then Notes is built on it whole, then the others as they move to English
   headers that can't be broken into— or, by default, writes the message in the server's log, so an
   install without a mail server can still pass a link on. `account-mail.js` carries what local
   accounts need: a link to confirm an email (48 h), a new password when the old one is forgotten
-  (1 h, once, every other session closed; the answer is the same whether the account exists), the
+  (1 h, once, every other session closed, only to a confirmed email; the answer is the same whether
+  the account exists; since v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
   admin's invitations (7 days; the link is also returned, to pass on by hand) and open sign-up.
   Every link is a single-use token kept as a hash; the brake limits requests per address and links
   per inbox. The texts are the suite's, in each person's language. Since v0.212.0 each one also goes
@@ -2367,7 +2373,9 @@ module ever gave, and it is no longer kept (0.291.0).
   show it again. Settings has a section of the host's (`host.calendarFeed` in every module's
   config), with `GET`, `POST` (made, or made again: the old link stops at once) and `DELETE
   /api/me/calendar-feed` → `{ included, feed: { url, webcal, created_at, used_at } | null }`,
-  each change in the audit log (`calendar_feed.created`, `.renewed`, `.removed`). The file is
+  each change in the audit log (`calendar_feed.created`, `.renewed`, `.removed`). A new password, a
+  reset and "sign out everywhere" turn it off too (`revokeEverything`, through `whenRevoked`):
+  Settings showed it to whoever had a session, and it needs none. The file is
   RFC 5545: what the calendar page shows (the modules the person uses), from 60 days ago up to a
   year in all, one VEVENT an item with a stable UID (`<module>-<type>-<id>@<host>`), all day
   (DTEND the day after its last) or, with a time on one day, half an hour at it in UTC from the

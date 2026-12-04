@@ -700,6 +700,11 @@ export function registerProfileApi(router, {
  * the sign-in brake and leaves a mark in the audit): sent here it is refused
  * with `use_me_password`, before anything is written.
  *
+ * A new email asks for the current password (`current_password`, with the
+ * sign-in brake) when the account has one: the address is where a forgotten
+ * password's link goes, so an open session alone must not be able to change it.
+ * An address another account has is refused (`email_taken`).
+ *
  * Registered by createApp only for an app that gives `prefs`: an app without
  * them keeps its own routes, as before.
  *
@@ -709,8 +714,9 @@ export function registerProfileApi(router, {
  * @param {object} deps.prefs            definePrefs() of the app's hook
  * @param {boolean} [deps.localEmail]    whether the email is kept here (not the provider's)
  * @param {object} [deps.accountMail]    to send the link that confirms a new email
+ * @param {object} [deps.limiter]        from createRateLimiter(): the brake on the current password
  */
-export function registerMeApi(router, { accounts, serializeUser, prefs, localEmail = true, accountMail = null }) {
+export function registerMeApi(router, { accounts, serializeUser, prefs, localEmail = true, accountMail = null, limiter = null }) {
 
   router.get('/api/me', (ctx) => {
     sendJson(ctx.res, 200, { user: serializeUser(requireUser(ctx), { req: ctx.req }) });
@@ -719,7 +725,10 @@ export function registerMeApi(router, { accounts, serializeUser, prefs, localEma
   router.patch('/api/me', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx.req);
-    if (body.password !== undefined || body.current_password !== undefined) throw badRequest('use_me_password');
+    // The current password only comes with a new email; a new password has its own route.
+    if (body.password !== undefined || (body.current_password !== undefined && body.email === undefined)) {
+      throw badRequest('use_me_password');
+    }
 
     const fields = {};
     if (body.display_name !== undefined) fields.displayName = str(body.display_name, { field: 'display_name', max: 80, min: 1 });
@@ -730,6 +739,13 @@ export function registerMeApi(router, { accounts, serializeUser, prefs, localEma
       // With WorkOS or OIDC the address is the provider's.
       if (!localEmail) throw badRequest('email_managed_elsewhere');
       fields.email = body.email || null;
+      const next = accounts.checkEmail(fields.email);
+      if (next && next !== (user.email ?? null) && hasPassword(user)) {
+        if (body.current_password == null || body.current_password === '') {
+          throw badRequest('field_required', { field: 'current_password' });
+        }
+        confirmPassword(limiter, ctx, user, body.current_password);
+      }
     }
     const updated = Object.keys(fields).length ? accounts.update(user.id, fields) : accounts.byId(user.id);
 

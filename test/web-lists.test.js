@@ -40,7 +40,7 @@ test('blank: as before without the new options, a heading of its own alone in a 
   assert.equal(sentence.children[0].children[0].textContent, '🛒');
 });
 
-test('blank: loading is the spinner and «Cargando…», said to a screen reader', () => {
+test('blank: loading is the spinner and "Loading…", said to a screen reader', () => {
   const loading = blank({ loading: true, page: true });
   assert.match(classOf(loading), /kit-blank--loading/);
   assert.equal(loading.getAttribute('role'), 'status');

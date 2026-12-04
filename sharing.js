@@ -17,10 +17,13 @@
  *   sharing.routes(api, { user: requireUser, id: idParam });
  *
  * Who it is offered to (`target`):
- *   · by email, a bare address (`field_invalid` otherwise), anyone with an account,
- *     never oneself. An address answers the same whether an account has it or not:
- * for one without, the engine makes no share, the module keeps the offer
- *     under the address, and `notify.stranger` may tell it;
+ *   · by email, a bare address (`field_invalid` otherwise), anyone with an account
+ *     whose email is confirmed, never oneself. An address answers the same whether an
+ *     account has it or not: for one without (or only with accounts that haven't
+ *     confirmed it), the engine makes no share, the module keeps the offer under the
+ *     address, and `notify.stranger` may tell it. Typing an address into one's
+ *     profile doesn't make what is offered to it one's own: confirming it does
+ *     (createAddressOffers' claim);
  *   · by id (`user_id`), only one of the person's people (`peopleOf`: whoever
  *     accepted something of theirs, offered them something or has what they
  *     accepted), or someone this thing was already offered to by id: an id of
@@ -350,6 +353,13 @@ export function createSharing({
     return colorColumn;
   }
 
+  /** Whether this app's users confirm their email (`users.email_verified_at`), asked once. */
+  let verifiedColumn = null;
+  function hasVerified() {
+    verifiedColumn ??= all("SELECT name FROM pragma_table_info('users')").some((column) => column.name === 'email_verified_at');
+    return verifiedColumn;
+  }
+
   /** Until they accept, the owner sees the address the offer went to, not the name the account gave itself. */
   const pendingMask = (person, accepted) => (person && !accepted && person.email ? { ...person, name: person.email } : person);
 
@@ -510,8 +520,12 @@ export function createSharing({
     // without an account, under a name of the sender's choosing (mail.js bareAddress).
     const address = bareAddress(str(email, { field: 'email', min: 3, max: 200 }));
     if (!address) throw badRequest('field_invalid', { field: 'email' });
-    const row = get('SELECT id FROM users WHERE email = ? COLLATE NOCASE', address);
-    if (row?.id === userId) throw badRequest('share_with_self');
+    // Only an account that confirmed the address is offered to by it (the oldest, if more than one):
+    // anyone can type an address into their profile. Else the offer waits under the address.
+    const confirmed = hasVerified() ? ' AND email_verified_at IS NOT NULL' : '';
+    const row = get(`SELECT id FROM users WHERE email = ? COLLATE NOCASE${confirmed} ORDER BY id LIMIT 1`, address);
+    const own = get('SELECT email FROM users WHERE id = ?', userId)?.email;
+    if (row?.id === userId || (own && own.toLowerCase() === address.toLowerCase())) throw badRequest('share_with_self');
     if (!row) {
       count(userId);
       return { ghost: true, email: address };

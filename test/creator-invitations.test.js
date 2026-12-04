@@ -297,7 +297,7 @@ test('the admin’s invitation: its link, its page’s answer, and nothing made 
   void base;
 });
 
-test('the admin’s checks: every field, «already invited» unless forced, a code that is taken, and revoking', async (t) => {
+test('the admin’s checks: every field, "already invited" unless forced, a code that is taken, and revoking', async (t) => {
   const { suite, admin, browser } = await serve(t);
   const refused = async (body) => (await admin('POST', '/api/admin/creator-invitations', body)).data;
   assert.deepEqual(await refused({ name: 'X', email: 'nope' }), { error: 'field_invalid', field: 'email' });
@@ -468,7 +468,7 @@ test('a code the provider already has: nothing kept, a free one offered, and the
   assert.equal(grantsOf(suite, user.id).length, 1);
 });
 
-test('over time: an invitation nobody used keeps only its email’s hash, and «already invited» stays', async (t) => {
+test('over time: an invitation nobody used keeps only its email’s hash, and "already invited" stays', async (t) => {
   const { suite, admin, browser } = await serve(t);
   const made = (await admin('POST', '/api/admin/creator-invitations', { name: 'Late', email: 'late@example.com', campaign: 'Blog', note: 'x' })).data.invitation;
   const kept = (await admin('POST', '/api/admin/creator-invitations', { name: 'Soon', email: 'soon@example.com' })).data.invitation;

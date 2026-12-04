@@ -393,7 +393,7 @@ test('menu: a body of the caller’s after the items, its buttons moved through 
   await settle();
 });
 
-test('moreButton: «…» with its name, a menu of what is possible when it opens, closed by a second press', async () => {
+test('moreButton: "…" with its name, a menu of what is possible when it opens, closed by a second press', async () => {
   let shared = false;
   const button = moreButton(() => [
     { label: 'Rename', onClick: () => {} },

@@ -4,14 +4,19 @@
  * password, or one of ten recovery codes when the phone is gone.
  *
  * · The secret is kept encrypted (AES-256-GCM, crypto.js) with a key derived
- *   from the session secret: a copy of the database alone doesn't give it.
+ *   from the session secret. With SESSION_SECRET set, a copy of the database
+ *   alone doesn't give it; without it, the generated secret is kept in the
+ *   database too (sessions.js), so the challenge below doesn't rely on it.
  *   Changing SESSION_SECRET makes it unreadable; the recovery codes still
  *   work (they are hashes), and with one of them, or an administrator, the
  *   second step is turned off and set up again.
  * · A code works once: the time step it belongs to is remembered.
  * · Recovery codes are kept as hashes and each works once.
  * · Between the password and the code there is no session, only a signed
- *   challenge that lasts five minutes and says who passed the first step.
+ *   challenge that lasts five minutes and says who passed the first step. Its
+ *   key is made when the server starts and kept only in memory: neither the
+ *   database nor the settings hold it, so whoever has a copy of them still
+ *   needs the password. A restart asks anyone halfway through for it again.
  *
  * With WorkOS or an OpenID Connect provider the second step is the provider's.
  */
@@ -119,6 +124,9 @@ export function createTwoFactor({
 }) {
   // The key that encrypts the secrets, derived from the session secret.
   const key = crypto.createHash('sha256').update(sign('two-factor-secrets')).digest();
+  // The one that signs the challenges: this process's own, in memory only.
+  const challengeKey = crypto.randomBytes(32);
+  const signChallenge = (body) => crypto.createHmac('sha256', challengeKey).update(`two-factor|${body}`).digest('base64url');
 
   const row = (userId) => database.get('SELECT * FROM user_two_factor WHERE user_id = ?', userId);
   const isEnabled = (userId) => Boolean(row(userId)?.confirmed_at);
@@ -243,7 +251,7 @@ export function createTwoFactor({
   function challengeFor(userId) {
     const expires = clock() + CHALLENGE_MS;
     const body = `${userId}.${expires}`;
-    return `${body}.${sign(`two-factor|${body}`)}`;
+    return `${body}.${signChallenge(body)}`;
   }
 
   /** The user id of a challenge, or an error: `challenge_invalid` or `challenge_expired` (410). */
@@ -251,7 +259,7 @@ export function createTwoFactor({
     const [userId, expires, signature] = String(token ?? '').split('.');
     const body = `${userId}.${expires}`;
     if (!/^\d+$/.test(userId || '') || !/^\d+$/.test(expires || '') || !signature
-      || !safeEqual(signature, sign(`two-factor|${body}`))) throw badRequest('challenge_invalid');
+      || !safeEqual(signature, signChallenge(body))) throw badRequest('challenge_invalid');
     if (Number(expires) < clock()) throw new HttpError(410, 'challenge_expired');
     return Number(userId);
   }
