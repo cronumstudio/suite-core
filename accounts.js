@@ -48,14 +48,17 @@ export function usersSchema(d) {
     return;
   }
   ensureColumn(d, 'users', 'email', 'email TEXT');
-  ensureColumn(d, 'users', 'email_verified_at', 'email_verified_at TEXT');
+  // An app's table from before the suite only ever stored an email WorkOS had verified: those are
+  // marked confirmed once, when the column arrives. Never again: a table that already has the
+  // column keeps its values, so an email nobody confirmed stays unconfirmed.
+  if (ensureColumn(d, 'users', 'email_verified_at', 'email_verified_at TEXT')) {
+    d.exec("UPDATE users SET email_verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE email IS NOT NULL AND email_verified_at IS NULL");
+  }
   ensureColumn(d, 'users', 'locale', 'locale TEXT');
   ensureColumn(d, 'users', 'theme', "theme TEXT NOT NULL DEFAULT 'system'");
   ensureColumn(d, 'users', 'prefs', "prefs TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(d, 'users', 'last_login_at', 'last_login_at TEXT');
   ensureColumn(d, 'users', 'disabled_at', 'disabled_at TEXT');
-  // The apps only ever stored an email that WorkOS had verified.
-  d.exec("UPDATE users SET email_verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE email IS NOT NULL AND email_verified_at IS NULL");
   // SQLite's datetime('now') (UTC, without the T) to ISO, like every other date of the suite.
   if (d.columnsOf('users').includes('created_at')) {
     d.exec("UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at) WHERE created_at NOT LIKE '%T%' AND strftime('%s', created_at) IS NOT NULL");

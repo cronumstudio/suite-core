@@ -3,6 +3,14 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.355.3 — 2026-12-04
+
+- **An email nobody confirmed stays unconfirmed** (`accounts.js` usersSchema). The schema marked
+  every email without a date as confirmed each time it ran, so with local accounts an address
+  that was never confirmed could become one that sharing, password resets and account linking
+  trust. Now that back-fill happens once, when an app's older table gets the
+  `email_verified_at` column; a table that already has it keeps its values.
+
 ## 0.355.2 — 2026-12-04
 
 - **A `<br>` in a table's cell breaks its line** (`web/markdown.js`). It is the only way a cell

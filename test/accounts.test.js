@@ -12,7 +12,7 @@ import path from 'node:path';
 import { openDatabase } from '../db.js';
 import { migrate } from '../migrate.js';
 import { SUITE_MIGRATIONS } from '../schema.js';
-import { createAccounts } from '../accounts.js';
+import { createAccounts, usersSchema } from '../accounts.js';
 import { createSessions } from '../sessions.js';
 import { createAudit } from '../audit.js';
 import { hashPassword } from '../crypto.js';
@@ -53,6 +53,29 @@ test('the users table: created whole, or an app’s own completed and its dates 
   assert.equal(rows[1].email_verified_at, null);
   assert.equal(rows[0].workos_user_id, 'user_01', 'the app’s own columns stay');
   assert.equal(rows[0].theme, 'system');
+});
+
+test('an unconfirmed email stays unconfirmed when the users schema runs again', (t) => {
+  // A table that already has the column, from before the suite's migrations were recorded.
+  const adopted = setup(t, (d) => {
+    d.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      display_name TEXT NOT NULL, password_hash TEXT, role TEXT NOT NULL DEFAULT 'user', email TEXT,
+      email_verified_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+    d.run(`INSERT INTO users (username, display_name, role, email, email_verified_at)
+      VALUES ('ada', 'Ada', 'admin', 'ada@example.com', '2025-03-01T09:30:00.000Z'), ('eve', 'Eve', 'user', 'eve@example.com', NULL)`);
+  });
+  const rows = plain(adopted.all('SELECT username, email_verified_at FROM users ORDER BY id'));
+  assert.equal(rows[0].email_verified_at, '2025-03-01T09:30:00.000Z', 'a confirmed email keeps its date');
+  assert.equal(rows[1].email_verified_at, null, 'an email nobody confirmed is not confirmed by the schema');
+
+  // A local account made after the schema: running it again (a restart) confirms nothing.
+  const database = setup(t);
+  const accounts = createAccounts({ database });
+  const bob = accounts.create({ username: 'bob', displayName: 'Bob', password: 'correct horse', email: 'bob@example.com' });
+  assert.equal(accounts.byId(bob.id).email_verified_at, null);
+  usersSchema(database);
+  usersSchema(database);
+  assert.equal(accounts.byId(bob.id).email_verified_at, null, 'still unconfirmed after the schema ran again');
 });
 
 test('creating: names, passwords, emails and roles checked; the app’s columns and hooks', (t) => {
