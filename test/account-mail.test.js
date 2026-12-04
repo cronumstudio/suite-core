@@ -278,3 +278,16 @@ test('a forgotten password: answered before the mail server is, so how long it t
     'the link is on its way all the same');
   for (const socket of held) socket.destroy();
 });
+
+test('a forgotten password: a log that fails after the mail is sent rejects nothing nobody waits for', async (t) => {
+  const { suite } = await start(t);
+  suite.accounts.create({ username: 'ada', password: 'old-password', email: 'ada@example.com', emailVerified: true });
+  // The log failing once the mail is out (a database closed while the mail server still talked).
+  const record = suite.audit.record.bind(suite.audit);
+  suite.audit.record = (entry) => {
+    if (entry.action === 'account.reset.sent') throw new Error('the database is closed');
+    return record(entry);
+  };
+  const { sent } = await suite.accountMail.requestReset('ada@example.com');
+  await assert.doesNotReject(sent, 'the route never waits for it, so a rejection would go unhandled');
+});

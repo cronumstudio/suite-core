@@ -1249,6 +1249,7 @@ export function createApp({
   if (portability) {
     registerPortabilityApi(api, {
       portability, audit, limiter, log, confirm: identityCheck({ limiter, twoFactor, localPasswords, providerPassword }),
+      confirmAdmin: workosSecurity?.confirmAdmin ?? null,
     });
   }
 

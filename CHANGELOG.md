@@ -31,17 +31,21 @@ change an interface and a patch never does. Apps pin a version through the submo
   with it is linked to another id there (never moved by itself), or there is no account. With
   OIDC, `SIGNUP=invite` is said at the start to work as `admin` (`config.js`): invitations are
   made with local accounts only.
-- **Making an administrator asks the admin again** (`api.js`, `web/admin.js`): where
-  `confirmAdmin` exists (WorkOS), `PATCH /api/admin/users/:id` with `role: 'admin'` and
-  `POST /api/admin/users` with role admin need the admin's own password (and code), as setting
-  someone's password there does (403 `admin_confirm_required`, 10 minutes per session); the panel
+- **Making an administrator asks the admin again** (`api.js`, `portability.js`, `web/admin.js`):
+  where `confirmAdmin` exists (WorkOS), `PATCH /api/admin/users/:id` with `role: 'admin'`,
+  `POST /api/admin/users` with role admin and `POST /api/admin/import/:id` with an account made
+  new with `create.role: 'admin'` need the admin's own password (and code), as setting someone's
+  password there does (403 `admin_confirm_required`, 10 minutes per session); so does a new
+  `email` for another administrator, whose provider sign-in could then be linked by it. The panel
   asks for it and sends the change again. A stolen session alone could make an admin of its own
-  and pass every such question as them.
+  and pass every such question as them. With local accounts or OIDC nothing is asked again yet.
 - **One's own email and password are changed in Settings** (`api.js`, `web/admin.js`):
   `PATCH /api/admin/users/:id` on the admin's own account refuses `password`
   (`use_me_password`) and a new `email` (`use_me_email`, five catalogs), which Settings asks the
   current password for; the panel shows the admin's own email read-only and no password section,
-  with a line saying where (`admin.users.ownSignIn`).
+  with a line saying where (`admin.users.ownSignIn`). With local accounts this only removes the
+  one-request way: the same session can still make another administrator and change the first
+  one's password or email from it.
 - **Deletion tickets are signed in memory** (`account-deletion.js` `ticketSigner`): like the
   second step's challenges, with a key of the process's own, so a copy of the database (where the
   session secret is kept without `SESSION_SECRET`) can't make one and sign in to an account
@@ -50,7 +54,8 @@ change an interface and a patch never does. Apps pin a version through the submo
   wrong codes count as the sign-in's do (429 `too_many_attempts`), and a local setup left over
   30 minutes is started again with the password (409 `two_factor_not_started`).
 - **A forgotten password answers before the mail server** (`account-mail.js` requestReset): the
-  link is sent without waiting, so the time taken doesn't say whether an account exists.
+  link is sent without waiting, so the time taken doesn't say whether an account exists; what
+  happens after the mail (its log line) can't reject a promise nobody waits for.
 - **An invitation link that names no email brakes every look** (`creator-invitations.js`
   accept): the sign-up brake counts before the address is looked up (here and at the provider),
   so the link can't be used to ask which addresses have accounts.

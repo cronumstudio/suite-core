@@ -1603,10 +1603,12 @@ sends the account again; what changes someone who already exists still asks ever
 (Google, Apple, a company's sign-in) is confirmed by a sign-in made after the server asked instead
 (v0.274.0), which leaves the page: the panel asks for it before the form shows
 (`POST /api/admin/confirm`), so nothing typed in it is lost, and the form's accounts go in for
-those 10 minutes. Since v0.356.0 making someone an administrator, made new or by changing their
-role, asks the same, where `confirmAdmin` exists; and an admin's own email and password are not
-changed here (`use_me_email`, `use_me_password`) but in Settings, which asks for the current
-password. An email WorkOS already has is someone's
+those 10 minutes. Since v0.356.0 making someone an administrator, made new (here or by the
+install's import, `create.role`) or by changing their role, asks the same where `confirmAdmin`
+exists, and so does a new email for another administrator; and an admin's own email and password
+are not changed here (`use_me_email`, `use_me_password`) but in Settings, which asks for the
+current password. With local accounts nothing of this is asked again yet: another administrator
+can still be made, and change the first one's sign-in, with the session alone. An email WorkOS already has is someone's
 login, perhaps of another app: `409 email_taken_provider`, never made again. A login made for an
 account that then can't be made is deleted. Where the install doesn't own the logins, and with
 OIDC, no password can be given (`password_not_here`): the account waits, as before, for its

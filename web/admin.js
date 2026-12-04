@@ -502,8 +502,9 @@ function userDialog(user) {
           try {
             saved = await api.patch(`/api/admin/users/${user.id}`, body);
           } catch (err) {
-            // A new administrator asks for the admin's own password where a shared login is this
-            // install's (`admin_confirm_required`, at most every 10 minutes); confirmed, the same again.
+            // A new administrator, or another one's new email, asks for the admin's own password where
+            // a shared login is this install's (`admin_confirm_required`, at most every 10 minutes);
+            // confirmed, the same again.
             if (err?.code === 'reauth_required') { reauthFailed(err); return false; }
             if (err?.code !== 'admin_confirm_required') throw err;
             if (!(await confirmYourself(err.data?.reauth))) return false;

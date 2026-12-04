@@ -974,7 +974,12 @@ export function registerAdminApi(router, {
       throw badRequest('field_invalid', { field: 'email_verified' });
     }
     // Making someone an administrator asks the admin again, where it asks for a shared login (POST).
-    if (body.role === 'admin' && confirmAdmin && accounts.byId(id)?.role !== 'admin') await confirmAdmin(ctx, body, { recent: true });
+    // So does a new address for another administrator: a provider's sign-in with it may be linked
+    // to that account (accounts.unlinkedByEmail) and hand it over with its role.
+    const target = accounts.byId(id);
+    const newEmail = body.email !== undefined && accounts.checkEmail(body.email) !== (target?.email ?? null);
+    const makesAdmin = body.role === 'admin' && target?.role !== 'admin';
+    if (confirmAdmin && (makesAdmin || (newEmail && target?.role === 'admin'))) await confirmAdmin(ctx, body, { recent: true });
     const user = accounts.update(id, {
       displayName: body.display_name, email: body.email, role: body.role, locale: body.locale, disabled: body.disabled,
       emailVerified: body.email_verified,

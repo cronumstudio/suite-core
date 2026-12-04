@@ -169,7 +169,8 @@ export function createAccountMail({
         () => audit?.record({ action: 'account.reset.sent', actor: user, req }),
         // Logged by send(); the answer stays the same, or it would tell who has an account.
         () => {},
-      ));
+      // Nobody waits for it: the log failing too (a database closed meanwhile) must not reject.
+      ).catch(() => {}));
     }
     // Not awaited: the answer would come later when the mail server is talked to, and so tell who
     // has an account. `sent` is for whoever wants to wait for them (the tests).

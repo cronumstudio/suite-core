@@ -82,7 +82,7 @@ async function fakeWorkos(t) {
   return { url: `http://127.0.0.1:${server.address().port}`, users, calls, add, setDown: (value) => { down = value; } };
 }
 
-async function serve(t, { workos = null, accounts = {} } = {}) {
+async function serve(t, { workos = null, accounts = {}, app: appOptions = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-admin-create-'));
   const lines = [];
   const log = (line) => lines.push(String(line));
@@ -99,7 +99,7 @@ async function serve(t, { workos = null, accounts = {} } = {}) {
     },
     log, exitOnError: false,
   });
-  const app = createApp({ suite, version: '1.0.0', handleSignals: false, log });
+  const app = createApp({ suite, version: '1.0.0', handleSignals: false, log, ...appOptions });
   const server = await app.listen();
   t.after(async () => { await app.close(); suite.database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -200,9 +200,9 @@ test('passwords here: every check before anything is made, and a clear answer fo
 /* ------------------------------------- WorkOS ------------------------------------- */
 
 /** An install with WorkOS that owns its logins, its admin linked to a WorkOS user with a password. */
-async function withWorkos(t, accounts = { adminIdentity: true, sharedIdentity: true }) {
+async function withWorkos(t, accounts = { adminIdentity: true, sharedIdentity: true }, app = {}) {
   const workos = await fakeWorkos(t);
-  const served = await serve(t, { workos, accounts });
+  const served = await serve(t, { workos, accounts, app });
   const root = served.suite.accounts.create({ username: 'root', displayName: 'Root', role: 'admin', email: 'root@example.com' });
   served.suite.accounts.linkIdentity(root.id, 'workos', 'user_root', { email: 'root@example.com' });
   workos.add('user_root', 'root@example.com', ADMIN_SECRET);
@@ -405,6 +405,46 @@ test('WorkOS: making someone an administrator asks for the admin’s own passwor
   assert.deepEqual([ok.status, ok.data.role], [200, 'admin']);
   assert.equal((await admin('POST', '/api/admin/users', { email: 'helper@example.com', role: 'admin' })).status, 201,
     'confirmed lately in this session: the ten minutes stand');
+});
+
+test('WorkOS: an install’s copy makes no administrator with a session alone', async (t) => {
+  const { suite, base, root, admin } = await withWorkos(t, undefined, { portable: { tables: {} } });
+  const cookie = `demo_sid=${suite.sessions.open(root.id)}`;
+  const zip = Buffer.from(await (await fetch(`${base}/api/admin/export`, { headers: { Cookie: cookie } })).arrayBuffer());
+  const opened = await fetch(`${base}/api/admin/import`, {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/zip' }, body: zip,
+  });
+  const plan = await opened.json();
+  assert.equal(opened.status, 200, JSON.stringify(plan));
+  const decisions = [{ source: 'root', create: { username: 'helper', email: 'helper@example.com', role: 'admin' } }];
+
+  const refused = await admin('POST', `/api/admin/import/${plan.import_id}`, { accounts: decisions });
+  assert.deepEqual([refused.status, refused.data.error], [403, 'admin_confirm_required']);
+  assert.equal(suite.accounts.byUsername('helper'), null, 'nothing was made');
+  assert.equal((await admin('POST', `/api/admin/import/${plan.import_id}`, { accounts: decisions, admin_password: 'not-mine' })).data.error,
+    'wrong_password');
+
+  const applied = await admin('POST', `/api/admin/import/${plan.import_id}`, { accounts: decisions, admin_password: ADMIN_SECRET });
+  assert.equal(applied.status, 200, applied.text);
+  assert.equal(suite.accounts.byUsername('helper').role, 'admin', 'confirmed, the copy is applied as asked');
+});
+
+test('WorkOS: a new email for another administrator asks for the admin’s own password', async (t) => {
+  const { suite, admin } = await withWorkos(t);
+  // An administrator the admin made for someone, not yet signed in: a provider's sign-in with its address takes it.
+  const ada = suite.accounts.create({ username: 'ada', displayName: 'Ada', role: 'admin', email: 'ada@example.com' });
+  const ben = suite.accounts.create({ username: 'ben', displayName: 'Ben', email: 'ben@example.com' });
+
+  const moved = await admin('PATCH', `/api/admin/users/${ada.id}`, { email: 'thief@example.com', email_verified: true });
+  assert.deepEqual([moved.status, moved.data.error], [403, 'admin_confirm_required']);
+  assert.equal(suite.accounts.byId(ada.id).email, 'ada@example.com');
+
+  // The same address, or someone who isn't an administrator, asks nothing.
+  assert.equal((await admin('PATCH', `/api/admin/users/${ada.id}`, { display_name: 'Ada L.', email: 'ADA@example.com' })).status, 200);
+  assert.equal((await admin('PATCH', `/api/admin/users/${ben.id}`, { email: 'benny@example.com' })).status, 200);
+
+  const ok = await admin('PATCH', `/api/admin/users/${ada.id}`, { email: 'ada.l@example.com', admin_password: ADMIN_SECRET });
+  assert.deepEqual([ok.status, ok.data.email], [200, 'ada.l@example.com']);
 });
 
 test('one’s own password and email are not changed from the admin panel, where a session alone would do', async (t) => {
