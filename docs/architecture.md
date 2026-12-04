@@ -940,7 +940,7 @@ https address counts as none. `GET /api/admin/users/:id/payments` (instance admi
 whenever the web's or the stores' payments are on, a 404 otherwise) lists every subscription of
 the account's and of the groups it owns or administers, in both instances, live or over (a refund
 often comes after the end), newest first, each with its `ref` and `dashboard_url`
-(`billingForAdmin`). Admin › Users › an account › Payments shows them, with «Manage charges»
+(`billingForAdmin`). Admin › Users › an account › Payments shows them, with "Manage charges"
 opening that page apart (`target=_blank`, `noopener noreferrer`); one without a link names its ref,
 to search for in the provider's dashboard.
 
@@ -1976,7 +1976,7 @@ Every app gets these from the suite and the conformance tests check them:
   behaviour it inherits: headers, `/health` and `/version`, sign-in and sign-out, the brute-force
   brake, CSRF, the MCP `401` challenge (for an app without an MCP, `--no-mcp`: `/mcp` and the
   OAuth metadata a JSON 404 with no challenge, v0.65.0), JSON 404 on discovery paths, translations
-  complete. Only HTTP to the app itself, so it runs the same on a laptop, a NAS, in a container or
+  complete. Only HTTP to the app itself, so it runs the same on a laptop, a home server, in a container or
   against production (read-only there: no credentials, `--no-brake`). Each app's smoke test calls
   it, then tests its own domain, and the shared container checks run it against every image built.
 
@@ -2203,22 +2203,22 @@ What a host may add to its MCP, each off without `createHost({ mcpOptions })` (0
   get its prefix (`list_projects` → `next_list_projects`): whole words with an underscore only.
 - **`recordChanges`**: an `mcp.tool` line in the audit log for each call that changed something
   (not `readOnlyHint`, no error): who, the tool and its module, and the assistant (`via`), never
-  the arguments. The admin's Activity shows the assistant with whoever acted («@ana · via Claude
-  Code»).
+  the arguments. The admin's Activity shows the assistant with whoever acted ("@ana · via Claude
+  Code").
 - **`maxResultChars`**: an answer cut at a whole line past that many characters, saying how much
   was left out and how to ask for less (`capResult`).
 
 Every MCP server (mcp.js) hands its tools the assistant a call comes from as `principal.via`
-(«Claude Code», «ChatGPT», «Codex»…): what its client said of itself in `initialize`
+("Claude Code", "ChatGPT", "Codex"…): what its client said of itself in `initialize`
 (`clientInfo`, `clientLabel`), a known assistant by its short name (`Anthropic/ClaudeAI` is
-«Claude») and any other in 24 letters at most, carried in the session's id (`<uuid>.<label in
+"Claude") and any other in 24 letters at most, carried in the session's id (`<uuid>.<label in
 base64url>`) so a deployment doesn't forget it while the client goes on with the same session; a
 label of an earlier version is named again as this one would. It names the
 assistant for whoever reads it and proves nothing; without a session there is none. A module may
 write it next to who did something (Tasks: created and changed by).
 
-A name that is no tool answers the tools whose name ends in it («Did you mean
-projects_list_projects or next_list_projects?»).
+A name that is no tool answers the tools whose name ends in it ("Did you mean
+projects_list_projects or next_list_projects?").
 
 ### 21.2.1 The apps' old addresses, for a while
 
@@ -2296,7 +2296,7 @@ without it. A search's cards are shown as the module's `search` gives them, none
   for each list (0.291.0). `POST /api/links
   { from, to, together }` links what exists: 201 `{ link }`, or, for a pair linked already, 200
   `{ link, existed: true }` with that link as it was (`together` unchanged; 0.291.0), so a page
-  says «already linked» and offers no undo (`linkItems()` → `{ link, existed }`; `links.connect()`
+  says "already linked" and offers no undo (`linkItems()` → `{ link, existed }`; `links.connect()`
   on the server, `links.link()` the link alone). `PATCH /api/links/:id { together }` and `DELETE
   /api/links/:id` change or remove a link, never the things.
 - **Done together** is per link. The module calls, where it completes something,
@@ -2382,7 +2382,7 @@ module ever gave, and it is no longer kept (0.291.0).
   person's zone; ✓ before a done one's title, TRANSP:TRANSPARENT, its link in URL and
   DESCRIPTION. `Cache-Control: private, max-age=900`, an ETag (304 when nothing changed),
   `REFRESH-INTERVAL` of an hour. A wrong token is 404 and braked as a bad token is
-  (`checkToken`). Settings' «Open in Apple Calendar» is the `webcal:` address; in the phone app,
+  (`checkToken`). Settings' "Open in Apple Calendar" is the `webcal:` address; in the phone app,
   only where it says it opens it (`can('webcal')`, app 0.6.5): for older builds, which open only
   http and https outside, the answer's `subscribe`, `GET /api/calendar/subscribe/<token>.ics`,
   sends there (302, `no-store`), so the browser the app opens hands it to Calendar (0.271.0). Where the host declares the plan feature `calendar.feed` (plans.js: Pro's in
@@ -2454,7 +2454,7 @@ older host took only a list).
   page too (`agenda` for the morning, `done` for the evening: `DAY_PARTS`), and only of that part;
   `PATCH { prefs: { day: { morning: { modules: { notes: false } } } } }` changes that module alone,
   `true` bringing it back. `/api/modules` says what each module gives the summary (`day: ['agenda',
-  'done']`, a host with `day` only). Settings has their section, «Daily summary», in the host's group
+  'done']`, a host with `day` only). Settings has their section, "Daily summary", in the host's group
   (`kit.day.*`): each notice's switch and time, a switch for each module in use that gives that
   notice something (when there are two or more), and a button to its page, for a host with push. A
   module with nothing for a part leaves that function out of its `day` (Next and Notes have no
