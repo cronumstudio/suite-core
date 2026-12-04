@@ -530,22 +530,35 @@ export function titleOf(source) {
   return unescapeText(line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/\s+#+\s*$/, '')).trim();
 }
 
-/** The words of a note without its marks: for previews and snippets. */
+/** A row of a table made only of dashes (and colons): the rule under its head, no words. */
+const DASHES = /^:?-+:?$/;
+
+/**
+ * The words of a note without its marks: for previews and snippets. A
+ * table's cells read apart, " · " between them, and its rows a space apart
+ * ("| Author | Ada |" gives "Author · Ada"); empty cells and rows of dashes
+ * add nothing.
+ */
 export function plainText(source) {
-  const words = [];
-  const walk = (nodes) => {
+  const walk = (nodes, words) => {
     for (const node of nodes) {
       if (node.type === 'text' || node.type === 'code') words.push(node.text);
       else if (node.type === 'image') words.push(node.alt);
       else if (node.type === 'br') words.push(' ');
-      if (node.children) walk(node.children);
-      if (node.items) node.items.forEach((item) => walk(item.children));
-      if (node.head) { node.head.forEach(walk); node.rows.forEach((row) => row.forEach(walk)); }
+      if (node.children) walk(node.children, words);
+      if (node.items) node.items.forEach((item) => walk(item.children, words));
+      if (node.type === 'table') {
+        for (const row of [node.head, ...node.rows]) {
+          const cells = row.map((cell) => walk(cell, []).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+          if (cells.every((cell) => DASHES.test(cell))) continue;
+          words.push(cells.join(' · '), ' ');
+        }
+      }
       if (['paragraph', 'heading', 'code', 'list', 'quote', 'table'].includes(node.type)) words.push(' ');
     }
+    return words;
   };
-  walk(parseMarkdown(source).children);
-  return words.join('').replace(/\s+/g, ' ').trim();
+  return walk(parseMarkdown(source).children, []).join('').replace(/\s+/g, ' ').trim();
 }
 
 /* -------------------------------- rendering ------------------------------ */

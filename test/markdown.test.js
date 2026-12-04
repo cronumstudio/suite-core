@@ -140,6 +140,20 @@ test('titles and plain text for lists and previews', () => {
     'Uses <b>bold</b> & &lt;kept&gt; end');
 });
 
+test('plain text reads a table cell by cell: " · " between cells, a space between rows, no rule', () => {
+  // A properties table at the top of the body, as an importer writes it under the title.
+  assert.equal(plainText('| Property | Value |\n| --- | --- |\n| Author | Ada Lovelace |\n| Status | **Done** |\n\nThe notes start here.'),
+    'Property · Value Author · Ada Lovelace Status · Done The notes start here.');
+  // In the middle of a body, with alignment, marks, code, an escaped pipe and no outer pipes.
+  assert.equal(plainText('Before the table.\n\nPlan | Price\n:--- | ---:\n*Free* | `0`\nPro \\| Team | [19](https://x.example)\n\nAfter it.'),
+    'Before the table. Plan · Price Free · 0 Pro | Team · 19 After it.');
+  // Empty cells add no separator, an empty row nothing, and a second rule of dashes no words.
+  assert.equal(plainText('| a | | c |\n|---|---|---|\n| | | |\n| 1 | 2 |\n| --- | :-: | --- |\n| x | y | z |'),
+    'a · c 1 · 2 x · y · z');
+  // A short row reads its cells; one with more than the head, those the head has.
+  assert.equal(plainText('| Key | Value |\n|-|-|\n| only |\n| k | v | extra |'), 'Key · Value only k · v');
+});
+
 test('entities: the named ones editors write and any by number', () => {
   const text = (source) => parseInline(source).map((n) => n.text).join('');
   assert.equal(text('a&nbsp;b'), 'a\u00a0b');
@@ -194,6 +208,8 @@ test('a note made to hang the page reads in linear time: marks left open, quotes
     for (let node = doc.children[0].children[0]; node?.type === 'link'; node = node.children[0]) depth++;
     assert.equal(depth, 32, 'links up to 32 deep; inside them, the rest as text');
   });
+  timed('a table of 20,000 rows', `| a | b |\n|---|---|\n${'| x | y |\n'.repeat(20000)}`);
+  timed('a row of 50,000 cells', `${'|a'.repeat(50000)}|\n${'|-'.repeat(50000)}|\n${'|b'.repeat(50000)}|`);
 });
 
 test('what notes really nest still reads as before', () => {
