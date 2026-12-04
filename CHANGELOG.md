@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.355.2 — 2026-12-04
+
+- **A `<br>` in a table's cell breaks its line** (`web/markdown.js`). It is the only way a cell
+  can hold two lines, so GitHub's tables, Notion's exports and Notes' own editor write it there,
+  but it was shown as the text "<br>" in the formatted note, in the shared page and in a note
+  list's excerpt ("Units<br>needed"). Now `<br>`, `<br/>` and `<br />` in a cell are a line break
+  (a `br` node: `<br>` drawn with `el()`, a space in `plainText`), inside marks and links too;
+  escaped or in code it stays as written. Outside a table `<br>` is still text, like all HTML.
+
 ## 0.355.1 — 2026-12-04
 
 - **A table's cells read apart in plain text** (`web/markdown.js` `plainText`). Its cells came out

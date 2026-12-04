@@ -10,8 +10,10 @@
  * that notes use: headings (#), paragraphs, line breaks (two spaces or a
  * backslash at the end), lists (-, *, +, 1. and 1)) nested by indentation,
  * task lists (- [ ] / - [x]), quotes (>), fenced code (``` or ~~~), rules
- * (---), tables, and inline **strong**, *emphasis*, ~~struck~~, `code`,
- * [links](url "title"), <autolinks>, bare https:// addresses and
+ * (---), tables (where a `<br>` breaks a cell's line, as GitHub reads it;
+ * anywhere else it is text, like all HTML), and inline **strong**,
+ * *emphasis*, ~~struck~~, `code`, [links](url "title"), <autolinks>, bare
+ * https:// addresses and
  * ![images](src), with backslash escapes (\*) and the entities editors write
  * (&lt; &gt; &amp; &quot; &apos; &nbsp; and numeric ones). Two marks beyond
  * CommonMark, as Obsidian, Bear and Typora write them, because Markdown has
@@ -213,13 +215,23 @@ function inlineScan(text) {
   return { pairs: () => (pairs ||= bracketPairs(text)), noClose: new Map(), budget: 4 * text.length + 1024 };
 }
 
+/**
+ * A line break written as `<br>` (or `<br/>`, `<br />`): the only way a table's
+ * cell can break a line, so GitHub's tables, Notion's exports and Notes' own
+ * editor write it there. Read in a cell only; anywhere else it is text.
+ */
+const CELL_BREAK = /<br[ \t]*\/?>/iy;
+
 /** Inline content as nodes: { type: text | code | em | strong | del | mark | u | link | image | br, … }. */
 export function parseInline(text) {
-  return inline(text, 0);
+  return inline(text, 0, false);
 }
 
-/** parseInline, `depth` marks and links deep inside others. */
-function inline(text, depth) {
+/**
+ * parseInline, `depth` marks and links deep inside others; `cell`: the text
+ * is a table's cell, where `<br>` breaks the line.
+ */
+function inline(text, depth, cell) {
   if (depth >= MAX_NESTING) return text ? [{ type: 'text', text: unescapeText(text) }] : [];
   const scan = inlineScan(text);
   const out = [];
@@ -277,8 +289,18 @@ function inline(text, depth) {
       const link = readLink(text, i, scan);
       if (link) {
         flush();
-        out.push({ type: 'link', href: link.href, title: link.title, children: inline(link.label, depth + 1) });
+        out.push({ type: 'link', href: link.href, title: link.title, children: inline(link.label, depth + 1, cell) });
         i = link.end;
+        continue;
+      }
+    }
+
+    if (c === '<' && cell) {
+      CELL_BREAK.lastIndex = i;
+      if (CELL_BREAK.test(text)) {
+        flush();
+        out.push({ type: 'br' });
+        i = CELL_BREAK.lastIndex;
         continue;
       }
     }
@@ -318,7 +340,7 @@ function inline(text, depth) {
             buffer += c.repeat(run - size);
             flush();
             const type = DOUBLE[c] || (size === 2 ? 'strong' : 'em');
-            out.push({ type, children: inline(text.slice(start + size, close), depth + 1) });
+            out.push({ type, children: inline(text.slice(start + size, close), depth + 1, cell) });
             i = close + size;
             matched = true;
             break;
@@ -443,8 +465,8 @@ function parseBlocks(lines, depth = 0) {
       out.push({
         type: 'table',
         align: head.map((_, k) => align[k] ?? null),
-        head: head.map((c) => parseInline(c)),
-        rows: rows.map((row) => head.map((_, k) => parseInline(row[k] ?? ''))),
+        head: head.map((c) => inline(c, 0, true)),
+        rows: rows.map((row) => head.map((_, k) => inline(row[k] ?? '', 0, true))),
       });
       continue;
     }

@@ -154,6 +154,27 @@ test('plain text reads a table cell by cell: " · " between cells, a space betwe
   assert.equal(plainText('| Key | Value |\n|-|-|\n| only |\n| k | v | extra |'), 'Key · Value only k · v');
 });
 
+test('a <br> in a table cell breaks its line, as GitHub and the notes editor write it; anywhere else it is text', () => {
+  const source = '| Units<br>needed | Notes |\n|---|---|\n| 1<br/>2<BR />3 | **a<br>b** `x<br>y` \\<br> [c<br >d](https://x.example) |';
+  const table = parseMarkdown(source).children[0];
+  assert.deepEqual(table.head[0], [{ type: 'text', text: 'Units' }, { type: 'br' }, { type: 'text', text: 'needed' }]);
+  assert.deepEqual(types(table.rows[0][0]), ['text', 'br', 'text', 'br', 'text']);
+  // Inside marks and links too; in code, or escaped, it stays as written.
+  const [strong, , code, escaped, link] = table.rows[0][1];
+  assert.deepEqual(types(strong.children), ['text', 'br', 'text']);
+  assert.deepEqual(code, { type: 'code', text: 'x<br>y' });
+  assert.deepEqual(escaped, { type: 'text', text: ' <br> ' });
+  assert.deepEqual(types(link.children), ['text', 'br', 'text']);
+  // Drawn as a line break, never as HTML; in plain text, a space.
+  assert.equal(renderMarkdown(source).find('br').length, 5);
+  assert.equal(plainText(source), 'Units needed · Notes 1 2 3 · a b x<br>y <br> c d');
+  // Not a break: anything else that starts like one, and <br> outside a table.
+  assert.deepEqual(types(parseMarkdown('| <brr> <br x> <br |\n|---|').children[0].head[0]), ['text']);
+  assert.deepEqual(parseInline('one<br>two'), [{ type: 'text', text: 'one<br>two' }]);
+  assert.equal(plainText('A line<br>and more\n\n- an item<br/>'), 'A line<br>and more an item<br/>');
+  assert.equal(renderMarkdown('A line<br>and more').find('br').length, 0);
+});
+
 test('entities: the named ones editors write and any by number', () => {
   const text = (source) => parseInline(source).map((n) => n.text).join('');
   assert.equal(text('a&nbsp;b'), 'a\u00a0b');
@@ -210,6 +231,10 @@ test('a note made to hang the page reads in linear time: marks left open, quotes
   });
   timed('a table of 20,000 rows', `| a | b |\n|---|---|\n${'| x | y |\n'.repeat(20000)}`);
   timed('a row of 50,000 cells', `${'|a'.repeat(50000)}|\n${'|-'.repeat(50000)}|\n${'|b'.repeat(50000)}|`);
+  timed('a cell of 50,000 <br>', `| ${'<br>'.repeat(50000)} |\n|---|`, (doc) => {
+    assert.equal(doc.children[0].head[0].length, 50000);
+  });
+  timed('a cell of <br and spaces, never closed', `| ${`<br${' '.repeat(40)}`.repeat(4000)} |\n|---|`);
 });
 
 test('what notes really nest still reads as before', () => {
