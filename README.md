@@ -78,12 +78,12 @@ for development these are the ones that matter:
 | Variable | For development |
 | --- | --- |
 | `BASE_URL` | The address you open, such as `http://localhost:3463`; over plain HTTP the cookies are not Secure |
-| `DATA_DIR` | Where the database and uploads go; the apps' `npm run dev` uses `data-dev/`, never the `data/` a container uses |
+| `DATA_DIR` | Where the database and uploads go: `data/` when unset, the folder a container mounts. Point a development server elsewhere, such as `data-dev/`: two processes on one SQLite file corrupt it |
 | `AUTH_PROVIDER` | `local` (the default): accounts with passwords here. `workos` and `oidc` need their own variables |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | The first administrator; without a password one is generated and printed once in the log |
 | `MAIL_PROVIDER` | `log` (the default) writes every email to the server's log instead of sending it |
 | `BILLING_PROVIDER` | Empty (the default): no payments |
-| `HOT_RELOAD` | `true` restarts the server when `server/` changes |
+| `HOT_RELOAD` | `true` stops the server when `server/` changes, for a supervisor to start it again with the new code (the development compose's `restart: unless-stopped`); on a bare `node server/index.js` it just stops |
 
 `tools/conformance.js` checks a running app over HTTP; it takes `CONFORMANCE_USER` and
 `CONFORMANCE_PASSWORD` for its sign-in checks.

@@ -447,3 +447,24 @@ test('over HTTP: the consent screen of the built-in OAuth asks for the code afte
   })).json();
   assert.match(token.access_token, /^mcpat_/);
 });
+
+test('turning it on: wrong codes count against the brake, and a setup left waiting goes', () => {
+  const { clock, accounts, twoFactor } = service();
+  const ada = accounts.create({ username: 'ada', password: 'ada-password' });
+  const req = { headers: {}, socket: { remoteAddress: '203.0.113.9' } };
+  const { secret } = twoFactor.begin(ada);
+  const right = codeAt(secret, clock.now);
+  const wrong = String((Number(right) + 500_000) % 1_000_000).padStart(6, '0');
+  for (let i = 0; i < 5; i++) {
+    assert.throws(() => twoFactor.enable(ada.id, wrong, { req }), { status: 400, code: 'code_invalid' });
+  }
+  assert.throws(() => twoFactor.enable(ada.id, right, { req }), { status: 429, code: 'too_many_attempts' },
+    'an open session can’t try every code until one turns it on');
+  assert.equal(twoFactor.isEnabled(ada.id), false);
+
+  // Half an hour later the setup is gone: it starts again, with the password.
+  clock.now += 31 * 60 * 1000;
+  assert.throws(() => twoFactor.enable(ada.id, codeAt(secret, clock.now), { req }), { status: 409, code: 'two_factor_not_started' });
+  const again = twoFactor.begin(ada);
+  assert.equal(twoFactor.enable(ada.id, codeAt(again.secret, clock.now), { req }).length, 10, 'a new one in time turns it on');
+});

@@ -70,7 +70,7 @@ import { createAlerts } from './alerts.js';
 import { createAdminNotices, registerAdminNoticesApi } from './admin-notices.js';
 import { cloudflareCountry, clientIp, conflict } from './http.js';
 import { createAccountMail } from './account-mail.js';
-import { createAccountDeletion, deletionTicket } from './account-deletion.js';
+import { createAccountDeletion, deletionTicket, ticketSigner } from './account-deletion.js';
 import { createTexts } from './i18n.js';
 import { createOAuthServer } from './oauth.js';
 import { brandedPage } from './oauth-page.js';
@@ -121,6 +121,10 @@ const EXAMPLE_PASSWORDS = new Set([
   // The ones the apps' own .env.example files carried before the suite.
   'cambia-esta-clave', 'cambia-esto',
 ]);
+/** What ADMIN_USER must look like; otherwise the first administrator is "admin". */
+const ADMIN_USERNAME = /^[a-zA-Z0-9._-]{2,32}$/;
+/** The ADMIN_EMAIL the first administrator's account was last checked for (confirmSeededAdminEmail). */
+const SEEDED_ADMIN_EMAIL = 'suite.admin_email_confirmed';
 
 /**
  * @param {object} options
@@ -176,6 +180,8 @@ export function createSuite({
     maxDays: config.sessions.maxDays,
     trustProxy: install.trustProxy,
   });
+  // The tickets that offer back an account waiting to be deleted: signed in memory only (account-deletion.js).
+  const signTicket = ticketSigner();
   const accounts = createAccounts({
     database, sessions, minPasswordLength: config.accounts.minPasswordLength, roles: config.accounts.roles,
     extraColumns: hooks.extraColumns, onCreate: hooks.onUserCreated, onRemove: hooks.onUserRemoved,
@@ -408,7 +414,7 @@ export function createSuite({
     stateCookie: `${config.app.id.replace(/-/g, '_')}_auth`,
     users: workosPeople,
     connections: workosAiClients,
-    pendingDeletion: (user) => deletionTicket(sessions.sign, user.id),
+    pendingDeletion: (user) => deletionTicket(signTicket, user.id),
     // Shared with other apps: this app's name on the person's WorkOS user, so another can see it is theirs.
     mark: config.accounts.sharedIdentity ? identityMark(config.app) : null,
     // Without an MCP, AI clients find no OAuth metadata to follow.
@@ -436,7 +442,7 @@ export function createSuite({
     invited: (email) => accountMail.claimInvitation(email),
     secureCookies: install.secureCookies,
     stateCookie: `${config.app.id.replace(/-/g, '_')}_oidc`,
-    pendingDeletion: (user) => deletionTicket(sessions.sign, user.id),
+    pendingDeletion: (user) => deletionTicket(signTicket, user.id),
     afterSignIn: connectAfterSignIn({ config, sessions }),
     origins,
     terms,
@@ -586,7 +592,7 @@ export function createSuite({
 
   // Someone deleting their own account: disabled now, gone after the install's days (account-deletion.js).
   const deletion = createAccountDeletion({
-    accounts, sign: sessions.sign, days: config.accounts.deletionDays,
+    accounts, sign: signTicket, days: config.accounts.deletionDays,
     endSubscriptions: config.accounts.endSubscriptions, shared: config.accounts.sharedIdentity,
     // With the stores, both instances: a store stops nothing for the person, who cancels there.
     idp, billing: stores ? combinedBilling([billing, stores]) : billing, audit, mailer, texts, appName: config.app.name,
@@ -629,9 +635,14 @@ export function createSuite({
    */
   function ensureAdmin() {
     if (install.authProvider !== 'local') return null;
-    if (database.get('SELECT COUNT(*) AS n FROM users').n > 0) return null;
+    // An install that already has people: only its first administrator's address, if left unconfirmed.
+    if (database.get('SELECT COUNT(*) AS n FROM users').n > 0) {
+      confirmSeededAdminEmail();
+      warnUnconfirmedWithoutMail();
+      return null;
+    }
     let username = install.admin.username;
-    if (!/^[a-zA-Z0-9._-]{2,32}$/.test(username)) {
+    if (!ADMIN_USERNAME.test(username)) {
       log(`${tag} ADMIN_USER "${username}" is not a valid username (letters, digits, . _ -): "admin" is used instead.`);
       username = 'admin';
     }
@@ -646,8 +657,9 @@ export function createSuite({
     const generated = given ? null : randomToken(12);
     const user = accounts.create({
       username, password: given || generated, displayName: install.admin.displayName || username, role: 'admin',
-      // With it, a forgotten password can be recovered by mail.
-      email: install.admin.email || null,
+      // With it, a forgotten password can be recovered by mail: whoever runs the server vouches
+      // for ADMIN_EMAIL, as the admin does for an account they make, so it needs no confirming.
+      email: install.admin.email || null, emailVerified: Boolean(install.admin.email),
     });
     log(`${tag} admin user created: "${username}"`);
     if (generated) {
@@ -664,6 +676,40 @@ export function createSuite({
       log('');
     }
     return user;
+  }
+
+  /**
+   * The first administrator's ADMIN_EMAIL, made before ensureAdmin confirmed it: confirmed now,
+   * or a reset link never reaches it (only confirmed addresses get one). Only that account: an
+   * administrator with ADMIN_USER's username and ADMIN_EMAIL's address still unconfirmed, while
+   * no other account has the address confirmed.
+   */
+  function confirmSeededAdminEmail() {
+    const email = String(install.admin.email || '').trim().toLowerCase();
+    if (!email || database.getMeta(SEEDED_ADMIN_EMAIL) === email) return;
+    const username = ADMIN_USERNAME.test(install.admin.username) ? install.admin.username : 'admin';
+    const seeded = accounts.byUsername(username);
+    if (!seeded || seeded.role !== 'admin' || String(seeded.email || '').toLowerCase() !== email) return;
+    // Once for this address: the account is left as it is from then on.
+    database.setMeta(SEEDED_ADMIN_EMAIL, email);
+    if (seeded.email_verified_at || accounts.confirmedHolder(email, seeded.id)) return;
+    accounts.update(seeded.id, { emailVerified: true });
+    log(`${tag} the administrator's ADMIN_EMAIL is now confirmed, so a forgotten password can be reset by email`);
+  }
+
+  /**
+   * Without a mail server (MAIL_PROVIDER=log) a confirmation link only reaches the server's log, so
+   * addresses typed into profiles stay unconfirmed, and an unconfirmed address gets no reset link
+   * and no offer by email (sharing.js): said at the start, with how many, for the admin to vouch
+   * for them in /admin.
+   */
+  function warnUnconfirmedWithoutMail() {
+    if (mailer.provider !== 'log') return;
+    const { n } = database.get(`SELECT COUNT(*) AS n FROM users
+      WHERE email IS NOT NULL AND email_verified_at IS NULL AND disabled_at IS NULL`);
+    if (!n) return;
+    log(`${tag} ${n} account${n === 1 ? ' has an email' : 's have emails'} nobody confirmed, and MAIL_PROVIDER is log: `
+      + 'they get no password-reset links nor offers by email until confirmed. An administrator can confirm them in /admin');
   }
 
   /**
@@ -1203,6 +1249,7 @@ export function createApp({
   if (portability) {
     registerPortabilityApi(api, {
       portability, audit, limiter, log, confirm: identityCheck({ limiter, twoFactor, localPasswords, providerPassword }),
+      confirmAdmin: workosSecurity?.confirmAdmin ?? null,
     });
   }
 

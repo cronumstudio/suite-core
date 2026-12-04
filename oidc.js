@@ -27,6 +27,16 @@ import { safeEqual } from './crypto.js';
 const TIMEOUT_MS = 8000;
 const DISCOVERY_TTL_MS = 3600 * 1000;
 
+/** What the log says when SIGNUP keeps someone out, by why (accounts.fromIdentity's `reason`). */
+const SIGNUP_CLOSED = {
+  email_not_verified: 'the provider did not say their email is verified (email_verified), so it can\'t be matched to an '
+    + 'account here nor be the admin email. Set the provider to send email_verified=true, or SIGNUP=open',
+  linked_under_another_subject: 'an account here with their verified email is linked to another id at this provider '
+    + '(their account there made again?). It is not moved by itself: the provider may give one address to two people',
+  no_account: 'accounts are made by the administrator in /admin, with the person\'s email, which links them when they '
+    + 'sign in (SIGNUP)',
+};
+
 /** The provider doesn't answer: signing in can't be completed right now. */
 export class OidcUnavailable extends Error {}
 
@@ -270,7 +280,7 @@ export function createOidcAccounts({
         redirect(res, terms ? terms.afterSignIn(user.id, { ticked, req, next }) : next);
       } catch (err) {
         if (err.code === 'signup_closed') {
-          log('[oidc] someone without an account here was not let in: accounts are made by the administrator or by invitation (SIGNUP)');
+          log(`[oidc] someone without an account here was not let in: ${SIGNUP_CLOSED[err.reason] || SIGNUP_CLOSED.no_account}`);
           redirect(res, '/?auth_error=signup_closed');
           return true;
         }

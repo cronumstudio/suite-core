@@ -592,3 +592,22 @@ test('before what can\'t be undone, the password at WorkOS of whoever has one; G
   workos.down = true;
   await assert.rejects(check(ctxOf(ada), ada.user, { confirm: true, password: 'correct horse' }), { status: 503, code: 'provider_unavailable' });
 });
+
+test('turning the second step on at WorkOS: wrong codes count against the same brake', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-workos-enable-'));
+  const database = openDatabase({ dataDir: dir, name: 'brake' });
+  migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });
+  const limiter = createRateLimiter({ database, limits: { code: 3 } });
+  const { person, call, workos } = start({ options: { limiter } });
+  const ada = person({ username: 'ada', password: 'correct horse', method: 'Password' });
+  const setup = await call('POST', '/api/me/sign-in/two-factor/setup', { as: ada, body: { password: 'correct horse' } });
+  const good = () => totp(base32Decode(setup.body.secret), now());
+  const wrong = String((Number(good()) + 1) % 1_000_000).padStart(6, '0');
+  for (let i = 0; i < 3; i++) {
+    const tried = await call('POST', '/api/me/sign-in/two-factor/enable', { as: ada, body: { code: wrong } });
+    assert.deepEqual([tried.status, tried.body.error], [400, 'code_invalid']);
+  }
+  const braked = await call('POST', '/api/me/sign-in/two-factor/enable', { as: ada, body: { code: good() } });
+  assert.deepEqual([braked.status, braked.body.error], [429, 'too_many_attempts']);
+  assert.equal(workos.people.get(ada.workosId).factors.length, 0, 'not turned on by trying every code');
+});

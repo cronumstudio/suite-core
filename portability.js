@@ -2711,7 +2711,7 @@ export function createPortability({
  * empties the same before it brings the copy in).
  */
 export function registerPortabilityApi(router, {
-  portability, audit = null, limiter = null, confirm = null, log = console.log,
+  portability, audit = null, limiter = null, confirm = null, confirmAdmin = null, log = console.log,
 }) {
   const signedIn = (ctx) => {
     if (!ctx.user) throw unauthorized();
@@ -2792,6 +2792,10 @@ export function registerPortabilityApi(router, {
   router.post('/api/admin/import/:id', async (ctx) => {
     const user = admin(ctx);
     const body = await readJson(ctx.req);
+    // An account made new as an administrator asks the admin again, as /api/admin/users does (api.js):
+    // a stolen session would otherwise make an admin of its own through its install's copy.
+    const makesAdmin = Array.isArray(body.accounts) && body.accounts.some((d) => d?.create?.role === 'admin');
+    if (makesAdmin && confirmAdmin) await confirmAdmin(ctx, body, { recent: true });
     sendJson(ctx.res, 200, await portability.apply(ctx.params.id, { mode: 'install', user, decisions: body.accounts, req: ctx.req }));
   });
   router.delete('/api/admin/import/:id', (ctx) => {

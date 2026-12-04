@@ -30,6 +30,8 @@ const STEP_SECONDS = 30;
 const DIGITS = 6;
 const CHALLENGE_MS = 5 * 60 * 1000;
 const RECOVERY_CODES = 10;
+/** How long a setup waits for its first code: after that it is started again, with the password. */
+const SETUP_MS = 30 * 60 * 1000;
 
 export function twoFactorSchema(d) {
   d.exec(`CREATE TABLE IF NOT EXISTS user_two_factor (
@@ -170,23 +172,37 @@ export function createTwoFactor({
     return codes;
   }
 
-  /** Turns it on with a code from the new secret; returns the recovery codes, shown once. */
-  function enable(userId, code) {
-    return database.tx(() => {
+  /**
+   * Turns it on with a code from the new secret; returns the recovery codes, shown once. Wrong
+   * codes count against the same brake as the sign-in's (`req`), and a setup left waiting over
+   * SETUP_MS is gone: an open session must not be able to try codes until one turns it on, with
+   * recovery codes for whoever holds it.
+   */
+  function enable(userId, code, { req = null } = {}) {
+    const allowed = limiter ? limiter.checkCode(req, userId) : { allowed: true };
+    if (!allowed.allowed) throw new HttpError(429, 'too_many_attempts', { retry_after: allowed.retryAfter });
+    const codes = database.tx(() => {
       const found = row(userId);
       if (found?.confirmed_at) throw conflict('two_factor_enabled');
-      // Nothing to confirm, or a secret the key no longer opens (SESSION_SECRET changed).
-      const secret = secretOf(found);
+      // Nothing to confirm, a setup left waiting too long, or a secret the key no longer opens
+      // (SESSION_SECRET changed): started again, with the password.
+      const secret = found && clock() - Date.parse(found.created_at) <= SETUP_MS ? secretOf(found) : null;
       if (!secret) throw conflict('two_factor_not_started');
       const step = matchStep(secret, code, clock());
-      if (step == null) throw badRequest('code_invalid');
+      if (step == null) return null;
       const now = iso(clock());
       database.run('UPDATE user_two_factor SET confirmed_at = ?, last_step = ? WHERE user_id = ?', now, step, userId);
       database.run('UPDATE users SET two_factor_at = ? WHERE id = ?', now, userId);
-      const codes = newRecoveryCodes(userId);
-      onChange(userId);
-      return codes;
+      return newRecoveryCodes(userId);
     });
+    // Counted outside the transaction, as pass() does.
+    if (!codes) {
+      limiter?.codeFailed(req, userId);
+      throw badRequest('code_invalid');
+    }
+    limiter?.codeSucceeded(req, userId);
+    onChange(userId);
+    return codes;
   }
 
   /**

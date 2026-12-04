@@ -34,11 +34,23 @@
  * that would go with the account there (billing.stopOnOrganizationDeleted), and
  * an app its own (createSuite's `onDeletionRequested`, `onDeletionCancelled`).
  */
+import crypto from 'node:crypto';
 import { badRequest, HttpError } from './http.js';
 import { safeEqual } from './crypto.js';
 import { accountMail } from './mail-layout.js';
 
 const TICKET_MS = 15 * 60 * 1000;
+
+/**
+ * What signs the tickets: a key of this process's own, in memory only, as the second step's
+ * challenges (two-factor.js). A ticket signs its holder in with no password, and the session
+ * secret may be kept in the database (sessions.js): a copy of it must not be enough to make one.
+ * A restart only means signing in again for a new ticket.
+ */
+export function ticketSigner() {
+  const key = crypto.randomBytes(32);
+  return (value) => crypto.createHmac('sha256', key).update(`ticket|${value}`).digest('base64url');
+}
 
 /** Proof that whoever signs in is the owner of an account waiting to be deleted: 15 minutes. */
 export function deletionTicket(sign, userId, clock = Date.now) {
@@ -59,7 +71,7 @@ export function readDeletionTicket(sign, token, clock = Date.now) {
 /**
  * @param {object} options
  * @param {object} options.accounts     from createAccounts()
- * @param {Function} options.sign       the sessions' signature (sessions.sign), for the tickets
+ * @param {Function} options.sign       what signs the tickets: ticketSigner(), a key in memory only
  * @param {number} [options.days]       how long an account waits, disabled, before it goes
  * @param {boolean} [options.endSubscriptions]  whether their subscriptions end
  *   (config.accounts.endSubscriptions)

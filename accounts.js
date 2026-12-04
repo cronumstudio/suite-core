@@ -48,14 +48,17 @@ export function usersSchema(d) {
     return;
   }
   ensureColumn(d, 'users', 'email', 'email TEXT');
-  ensureColumn(d, 'users', 'email_verified_at', 'email_verified_at TEXT');
+  // An app's table from before the suite only ever stored an email WorkOS had verified: those are
+  // marked confirmed once, when the column arrives. Never again: a table that already has the
+  // column keeps its values, so an email nobody confirmed stays unconfirmed.
+  if (ensureColumn(d, 'users', 'email_verified_at', 'email_verified_at TEXT')) {
+    d.exec("UPDATE users SET email_verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE email IS NOT NULL AND email_verified_at IS NULL");
+  }
   ensureColumn(d, 'users', 'locale', 'locale TEXT');
   ensureColumn(d, 'users', 'theme', "theme TEXT NOT NULL DEFAULT 'system'");
   ensureColumn(d, 'users', 'prefs', "prefs TEXT NOT NULL DEFAULT '{}'");
   ensureColumn(d, 'users', 'last_login_at', 'last_login_at TEXT');
   ensureColumn(d, 'users', 'disabled_at', 'disabled_at TEXT');
-  // The apps only ever stored an email that WorkOS had verified.
-  d.exec("UPDATE users SET email_verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE email IS NOT NULL AND email_verified_at IS NULL");
   // SQLite's datetime('now') (UTC, without the T) to ISO, like every other date of the suite.
   if (d.columnsOf('users').includes('created_at')) {
     d.exec("UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at) WHERE created_at NOT LIKE '%T%' AND strftime('%s', created_at) IS NOT NULL");
@@ -257,6 +260,8 @@ export function createAccounts({
     if (emailVerified && row.email) row.email_verified_at = row.created_at;
     return database.tx(() => {
       const extra = extraColumns(row) || {};
+      // Confirmed here, so an account that only typed the address in lets go of it.
+      if (row.email_verified_at) releaseEmail(row.email, null);
       const columns = [...Object.keys(row), ...Object.keys(extra)];
       const { lastInsertRowid } = database.run(
         `INSERT INTO users (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
@@ -273,6 +278,27 @@ export function createAccounts({
   /** The oldest account with that email, whatever its case, or null. */
   const byEmail = (email) => database.get('SELECT * FROM users WHERE email = ? COLLATE NOCASE ORDER BY id LIMIT 1',
     String(email || '').trim().toLowerCase()) || null;
+
+  /** The account, other than `exceptId`, that has confirmed that email, or null: its one owner. */
+  const confirmedHolder = (email, exceptId = null) => database.get(`SELECT * FROM users
+    WHERE email = ? COLLATE NOCASE AND email_verified_at IS NOT NULL AND id IS NOT ?
+    ORDER BY id LIMIT 1`, String(email || '').trim().toLowerCase(), exceptId ?? null) || null;
+
+  /**
+   * An address just confirmed by one account (`keepId`, or one being made) is taken from the
+   * others that only typed it into their profile: an address has one confirmed owner, and an
+   * unconfirmed claim never blocks it.
+   */
+  function releaseEmail(email, keepId) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return;
+    const others = database.all(`SELECT id FROM users WHERE email = ? COLLATE NOCASE
+      AND email_verified_at IS NULL AND id IS NOT ?`, clean, keepId ?? null);
+    for (const { id } of others) {
+      database.run('UPDATE users SET email = NULL WHERE id = ?', id);
+      changed(id);
+    }
+  }
 
   /* ----------------------------- identities ----------------------------- */
 
@@ -364,10 +390,16 @@ export function createAccounts({
       (SELECT user_id FROM user_identities WHERE provider = ? AND subject = ?)`, now, provider, String(subject));
   }
 
-  /** An account with that email not linked to the provider yet: someone who had one before it. */
+  /**
+   * An account with that email not linked to the provider yet: someone who had one before it. Only
+   * one whose address is confirmed, or one with no password here, which nobody can sign in to but
+   * through a provider (an account the admin made for that person): an address someone merely
+   * typed into their profile would hand its owner's sign-ins to them.
+   */
   const unlinkedByEmail = (provider, email) => database.get(`SELECT * FROM users u
     WHERE u.email = ? COLLATE NOCASE AND NOT EXISTS
       (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = ?)
+      AND (u.email_verified_at IS NOT NULL OR u.password_hash IS NULL OR u.password_hash = '!')
     ORDER BY u.id LIMIT 1`, String(email || '').trim().toLowerCase(), provider) || null;
 
   /**
@@ -410,6 +442,7 @@ export function createAccounts({
   function setVerifiedEmail(userId, email) {
     const clean = checkEmail(email);
     database.run('UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?', clean, clean ? iso(clock()) : null, userId);
+    if (clean) releaseEmail(clean, userId);
     changed(userId);
   }
 
@@ -432,7 +465,10 @@ export function createAccounts({
    *   · the admin email, verified, with nobody linked yet: the oldest administrator;
    *   · otherwise a new account, an administrator when it is the admin email. Unless `signup` is
    *     'open', only for the admin email or a verified email with an invitation waiting
-   *     (`invited(email)` claims it and gives its role); anyone else gets 403 `signup_closed`.
+   *     (`invited(email)` claims it and gives its role); anyone else gets 403 `signup_closed`,
+   *     with `reason` for the log: `email_not_verified` (the provider didn't vouch for it),
+   *     `linked_under_another_subject` (an account with it is linked to another id there, never
+   *     moved by itself: the provider may give one address to two people) or `no_account`.
    * A disabled account is returned as it is: whoever calls keeps it out.
    */
   function fromIdentity({ provider, subject, email = null, emailVerified = false, displayName = null, username = null },
@@ -456,7 +492,13 @@ export function createAccounts({
         } else {
           const isAdmin = Boolean(verified) && verified === admin;
           const invitation = signup !== 'open' && !isAdmin && verified ? invited?.(verified) ?? null : null;
-          if (signup !== 'open' && !isAdmin && !invitation) throw forbidden('signup_closed');
+          if (signup !== 'open' && !isAdmin && !invitation) {
+            // Why, for the install's log only (oidc.js): the answer says no more.
+            const refused = forbidden('signup_closed');
+            refused.reason = !verified ? 'email_not_verified'
+              : linkedByEmail(provider, verified) ? 'linked_under_another_subject' : 'no_account';
+            throw refused;
+          }
           const name = freeUsername(username || verified || 'user');
           user = create({
             username: name, displayName: String(displayName || name).trim().slice(0, 80) || name,
@@ -473,8 +515,9 @@ export function createAccounts({
   /**
    * Changes what the admin (or the person) may change. `disabled: true` also
    * ends their sessions; `emailVerified` is the admin's alone: it confirms the
-   * email by hand, or takes that back. An email another account has is refused
-   * (409 `email_taken`).
+   * email by hand, or takes that back. An email another account has confirmed is
+   * refused (409 `email_taken`); one others only typed in is not, and confirming
+   * it takes it from them (releaseEmail).
    */
   function update(id, fields = {}) {
     const user = mustExist(id);
@@ -490,10 +533,11 @@ export function createAccounts({
       let verifiedAt = user.email_verified_at ?? null;
       if (fields.email !== undefined) {
         const given = checkEmail(fields.email);
-        // Only another address has to be confirmed again, and one another account has is refused.
+        // Only another address has to be confirmed again, and one another account confirmed is
+        // refused. One that others only typed in is not: refusing it would let anyone keep an
+        // address from its owner, and tell whether an address has an account.
         if (given !== email) {
-          const holder = given ? byEmail(given) : null;
-          if (holder && holder.id !== user.id) throw conflict('email_taken');
+          if (given && confirmedHolder(given, user.id)) throw conflict('email_taken');
           email = given; verifiedAt = null; sets.push('email = ?'); params.push(email);
         }
       }
@@ -503,7 +547,13 @@ export function createAccounts({
         if (fields.emailVerified && !email) throw badRequest('field_required', { field: 'email' });
         verifiedAt = fields.emailVerified ? verifiedAt || iso(clock()) : null;
       }
-      if (verifiedAt !== (user.email_verified_at ?? null)) { sets.push('email_verified_at = ?'); params.push(verifiedAt); }
+      if (verifiedAt !== (user.email_verified_at ?? null)) {
+        if (verifiedAt) {
+          if (confirmedHolder(email, user.id)) throw conflict('email_taken');
+          releaseEmail(email, user.id);
+        }
+        sets.push('email_verified_at = ?'); params.push(verifiedAt);
+      }
       if (fields.locale !== undefined && (fields.locale || null) !== (user.locale ?? null)) {
         sets.push('locale = ?'); params.push(fields.locale || null);
       }
@@ -631,6 +681,7 @@ export function createAccounts({
 
   return {
     create, update, setPassword, checkPassword, checkEmail, checkName, checkRole, verify, signedIn, remove, byId, byUsername, byEmail,
+    confirmedHolder, releaseEmail,
     list, publicUser, activeAdmins,
     requestDeletion, cancelDeletion, dueForDeletion, markedIdentity, unmarkedIdentities,
     byIdentity, linkIdentity, unlinkIdentity, identitiesOf, providersOfMany, usedIdentity, unlinkedByEmail, firstUnlinkedAdmin,

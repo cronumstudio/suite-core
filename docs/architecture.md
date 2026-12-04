@@ -38,7 +38,7 @@ Each shared piece takes the best version the apps already had:
 | Live updates | Tasks + that app | SSE hub of Tasks with the event ids and replay designed in that app |
 | Translations | That app + Next | One `t()` for server and browser, CLDR plurals, parity and lint tools |
 | Push, uploads | Tasks | Web Push without dependencies (RFC 8291/8292); uploads checked by content |
-| Plans | Tasks | `planes.js`: catalog, per-user plan, barriers already placed |
+| Plans | Tasks | `plans.js`: catalog, per-user plan, barriers already placed |
 | Web kit | Tasks, Next, that app | `el()`, API client, theme, service worker, update notice, offline outbox |
 
 ## 3. Repository layout
@@ -794,7 +794,13 @@ turns the person into an account with `accounts.fromIdentity()`: linked by a ver
 admin email taking over the first administrator, or created. A new account follows `accounts.signup`
 (SIGNUP) as local ones do: unless it is `open`, only the admin email or a verified email with an
 invitation waiting gets one, and anyone else returns with `?auth_error=signup_closed`; accounts the
-admin made with an email are linked by it. AI clients keep the app's own OAuth,
+admin made with an email are linked by it. Since v0.357.0 an account is linked by its email only
+when the address is confirmed here or the account has no password here (one the admin made for
+that person): an address someone typed into their profile links nobody. Everything here needs the
+provider to send `email_verified=true`; the log says which it was when someone is kept out (no
+verified email, an account linked to another id there, or no account). Invitations are made with
+local accounts only, so with OIDC `SIGNUP=invite` works as `admin` (said at the start).
+AI clients keep the app's own OAuth,
 whose consent screen sends whoever isn't signed in to the provider and back. The variables are
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (empty for a public client), `OIDC_SCOPES`
 and `OIDC_NAME` (the button: "Sign in with Authentik").
@@ -1054,7 +1060,9 @@ become purchases, and a full `charge.refunded` a refund; everything else is ackn
 ignored. The webhook to set in Stripe's dashboard is `BASE_URL/api/billing/webhook`.
 
 > `paddle.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js), with the price and product ids of the apps it sells (`catalog`).
-> What follows is its design, kept here because billing.js's options were made with it.
+> What follows is its design, kept here because billing.js's options were made with it. The `PADDLE_*` variables and
+> `billing.paddleProductIds` belong to that provider: an install without it has none of them, and suite-core alone
+> refuses `BILLING_PROVIDER=paddle`.
 
 **Paddle** (`paddle.js`, **done**, v0.38.0; the merchant of record chosen on 2026-10-02: it charges
 each country's VAT, invoices and refunds). `BILLING_PROVIDER=paddle`, `PADDLE_API_KEY`
@@ -1087,15 +1095,17 @@ Work, and another app on its own), and every destination of the account gets eve
 people this app knows by the same WorkOS id. Before this version such an event linked the person's
 customer here, waited 400 days in `billing_pending` for someone who never opens the app, and was
 granted when a product of the other one had a key of this catalog's name (`custom_data.product`
-was read for a price this install doesn't know). Four guards, set in `suite.config.js` and all off
-by default:
+was read for a price this install doesn't know). Three guards, set in `suite.config.js` and all off
+by default, plus a fourth that the Paddle provider adds to them (`paddleProductIds`, through its
+`rules.keys`, providers.js); without that provider, config.js stops the start on it as an unknown
+setting:
 
 ```js
 billing: {
   ignoreUnknownProducts: true,  // an event (not a refund) for a product not in `products` is 'foreign'
   app: 'work',                  // custom_data.app on the checkout; an event that names another app is foreign
   strictPrices: true,           // Paddle: the product only from the products' prices, never custom_data.product
-  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // Paddle: whose product each event is
+  paddleProductIds: { sandbox: ['pro_…'], production: ['pro_…'] },   // only with the Paddle provider: whose product each event is
 },
 ```
 
@@ -1118,11 +1128,13 @@ sale: its outcome is `'ignored'`, nothing is granted, and the log names the pric
 before `strictPrices` goes on, every price that subscriptions still renew on goes in `price`,
 `founderPrice` or `oldPrices` (a list, or one per environment). Without `paddleProductIds`, nothing
 tells the two apart, and `strictPrices` with `ignoreUnknownProducts` calls such a renewal foreign:
-an install sets the three together. Paddle's product ids differ between the sandbox and the live
+an install sets `strictPrices`, `ignoreUnknownProducts` and `paddleProductIds` together. Paddle's product ids differ between the sandbox and the live
 account, so `paddleProductIds` is one list per environment; with Paddle on, a single list, or none
 for `PADDLE_ENV`, stops the start.
 
 > `revenuecat.js` is since 0.209.0 outside this repository: the hosted service's closed parts register it (providers.js); `stores.js` and its interface stay.
+> The `REVENUECAT_*` variables and `POST /api/billing/revenuecat/webhook` below are that adapter's: an install without
+> it has neither.
 
 **Several providers and the stores** (v0.78.0; RevenueCat chosen to start easy
 and free, with a move to Apple's and Google's own APIs kept open). People buy for
@@ -1597,7 +1609,12 @@ sends the account again; what changes someone who already exists still asks ever
 (Google, Apple, a company's sign-in) is confirmed by a sign-in made after the server asked instead
 (v0.274.0), which leaves the page: the panel asks for it before the form shows
 (`POST /api/admin/confirm`), so nothing typed in it is lost, and the form's accounts go in for
-those 10 minutes. An email WorkOS already has is someone's
+those 10 minutes. Since v0.357.0 making someone an administrator, made new (here or by the
+install's import, `create.role`) or by changing their role, asks the same where `confirmAdmin`
+exists, and so does a new email for another administrator; and an admin's own email and password
+are not changed here (`use_me_email`, `use_me_password`) but in Settings, which asks for the
+current password. With local accounts nothing of this is asked again yet: another administrator
+can still be made, and change the first one's sign-in, with the session alone. An email WorkOS already has is someone's
 login, perhaps of another app: `409 email_taken_provider`, never made again. A login made for an
 account that then can't be made is deleted. Where the install doesn't own the logins, and with
 OIDC, no password can be given (`password_not_here`): the account waits, as before, for its
@@ -1760,7 +1777,8 @@ kit's), then Notes is built on it whole, then the others as they move to English
   install without a mail server can still pass a link on. `account-mail.js` carries what local
   accounts need: a link to confirm an email (48 h), a new password when the old one is forgotten
   (1 h, once, every other session closed, only to a confirmed email; the answer is the same whether
-  the account exists; since v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
+  the account exists, and since v0.357.0 it comes before the mail server is spoken to; since
+  v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
   admin's invitations (7 days; the link is also returned, to pass on by hand) and open sign-up.
   Every link is a single-use token kept as a hash; the brake limits requests per address and links
   per inbox. The texts are the suite's, in each person's language. Since v0.212.0 each one also goes
@@ -1770,7 +1788,12 @@ kit's), then Notes is built on it whole, then the others as they move to English
   sends its own. Without a mail server nothing pretends otherwise (v0.16.0): `/api/auth/config`
   says `mail: false`, so screens don't promise a link that won't arrive; an invitation comes back
   `sent: false` with its link; and the admin can confirm an email by hand (`email_verified` on
-  `PATCH /api/admin/users/:id`), which is the only way to confirm one there. With a mail server
+  `PATCH /api/admin/users/:id`), which is the only way to confirm one there; the start says how
+  many addresses are left unconfirmed (v0.357.0). An address has one confirmed owner: another
+  account may type it in, which neither blocks nor reveals it, and confirming it takes it from
+  those that only typed it (`accounts.releaseEmail`). `ADMIN_EMAIL` is taken as confirmed for the
+  first administrator (the operator vouches for it), and an install whose admin was made before
+  gets it confirmed once at its next start. With a mail server
   (v0.17.0), the app checks it once at the start —it answers, encrypts, takes the account— and
   says so in the log (`[mail] SMTP ready` or why not); a message that fails later is logged with
   its reason and answered `mail_failed` (502), except a forgotten password, whose answer never
@@ -2614,7 +2637,7 @@ The app on its own never sees any of it: its /sw.js, scope and manifest stay as 
 
 ### 21.6 Windows in one page
 
-Cronum Work's one-document shell (behind `WORK_SHELL`) mounts each module
+Cronum Work's one-document shell mounts each module
 in a window of one page instead of a page or a frame each. The kit's `web/windows.js` and
 `windows.css` place those windows; the shell makes them (`windowOf(module)` → a `.cw-win` with its
 `.cw-win__head` and `.cw-win__body`) and mounts, pauses and unmounts the modules it is told to.
@@ -2679,7 +2702,7 @@ The model and its moves are pure functions exported with it (`applyColumns`, `sl
 Cronum Work's one-document shell opens every module in a window of one page (`mount(root, ctx)`,
 web/mount.js) instead of a page or a frame each. Three options of `createHost` serve what that page
 needs; all are off by default, and a host that doesn't ask for them answers exactly as before
-(§9). Work turns them on with its `WORK_SHELL` flag only.
+(§9). Work turns them on for its shell, the only way it starts.
 
 ```js
 const host = await createHost({

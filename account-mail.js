@@ -9,7 +9,7 @@
  * not, and the brake limits both who asks and how often one inbox receives.
  */
 import { randomToken, sha256 } from './crypto.js';
-import { HttpError, badRequest, forbidden } from './http.js';
+import { HttpError, badRequest, conflict, forbidden } from './http.js';
 import { accountMail } from './mail-layout.js';
 import { iso } from './time.js';
 
@@ -127,8 +127,11 @@ export function createAccountMail({
       const row = open('verify', token);
       const user = accounts.byId(row.user_id);
       if (!user || user.email !== row.email) throw badRequest('link_invalid');
+      // An address has one confirmed owner (accounts.js update): another one's stays theirs.
+      if (accounts.confirmedHolder?.(user.email, user.id)) throw conflict('email_taken');
       used(row.id);
       database.run('UPDATE users SET email_verified_at = ? WHERE id = ?', iso(clock()), user.id);
+      accounts.releaseEmail?.(user.email, user.id);
       audit?.record({ action: 'account.verify', actor: user, req });
       // The tab with Settings open —often not the one the link opened— shows it confirmed.
       accounts.changed?.(user.id);
@@ -152,6 +155,7 @@ export function createAccountMail({
     brake('mail', req);
     const found = database.all(`SELECT * FROM users WHERE (username = ? COLLATE NOCASE OR email = ?)
       AND email IS NOT NULL AND email_verified_at IS NOT NULL AND disabled_at IS NULL`, clean, clean);
+    const sending = [];
     for (const user of found) {
       // A full inbox gets nothing more for a while, and the answer stays the same.
       if (!inboxAllows(user.email)) {
@@ -159,15 +163,18 @@ export function createAccountMail({
         continue;
       }
       const { token } = issue('reset', { userId: user.id, email: user.email });
-      try {
-        await send(user.email, 'reset', {
-          name: user.display_name, username: user.username, link: link('reset', token),
-        }, { req, user });
-        audit?.record({ action: 'account.reset.sent', actor: user, req });
-      } catch {
+      sending.push(send(user.email, 'reset', {
+        name: user.display_name, username: user.username, link: link('reset', token),
+      }, { req, user }).then(
+        () => audit?.record({ action: 'account.reset.sent', actor: user, req }),
         // Logged by send(); the answer stays the same, or it would tell who has an account.
-      }
+        () => {},
+      // Nobody waits for it: the log failing too (a database closed meanwhile) must not reject.
+      ).catch(() => {}));
     }
+    // Not awaited: the answer would come later when the mail server is talked to, and so tell who
+    // has an account. `sent` is for whoever wants to wait for them (the tests).
+    return { sent: Promise.all(sending) };
   }
 
   /**
@@ -192,7 +199,10 @@ export function createAccountMail({
       const user = account(row);
       accounts.setPassword(user.id, password);
       used(row.id);
-      if (!user.email_verified_at) database.run('UPDATE users SET email_verified_at = ? WHERE id = ?', iso(clock()), user.id);
+      if (!user.email_verified_at) {
+        database.run('UPDATE users SET email_verified_at = ? WHERE id = ?', iso(clock()), user.id);
+        accounts.releaseEmail?.(user.email, user.id);
+      }
       audit?.record({ action: 'account.reset', actor: user, req });
       return accounts.byId(user.id);
     });
@@ -254,6 +264,7 @@ export function createAccountMail({
         const row = open('invite', token);
         const created = accounts.create({ username, displayName, password, email: row.email, role: row.role || 'user', locale });
         database.run('UPDATE users SET email_verified_at = ? WHERE id = ?', iso(clock()), created.id);
+        accounts.releaseEmail?.(row.email, created.id);
         used(row.id);
         return accounts.byId(created.id);
       });
