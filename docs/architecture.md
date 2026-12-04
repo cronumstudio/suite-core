@@ -794,7 +794,7 @@ turns the person into an account with `accounts.fromIdentity()`: linked by a ver
 admin email taking over the first administrator, or created. A new account follows `accounts.signup`
 (SIGNUP) as local ones do: unless it is `open`, only the admin email or a verified email with an
 invitation waiting gets one, and anyone else returns with `?auth_error=signup_closed`; accounts the
-admin made with an email are linked by it. Since v0.356.0 an account is linked by its email only
+admin made with an email are linked by it. Since v0.357.0 an account is linked by its email only
 when the address is confirmed here or the account has no password here (one the admin made for
 that person): an address someone typed into their profile links nobody. Everything here needs the
 provider to send `email_verified=true`; the log says which it was when someone is kept out (no
@@ -1609,7 +1609,7 @@ sends the account again; what changes someone who already exists still asks ever
 (Google, Apple, a company's sign-in) is confirmed by a sign-in made after the server asked instead
 (v0.274.0), which leaves the page: the panel asks for it before the form shows
 (`POST /api/admin/confirm`), so nothing typed in it is lost, and the form's accounts go in for
-those 10 minutes. Since v0.356.0 making someone an administrator, made new (here or by the
+those 10 minutes. Since v0.357.0 making someone an administrator, made new (here or by the
 install's import, `create.role`) or by changing their role, asks the same where `confirmAdmin`
 exists, and so does a new email for another administrator; and an admin's own email and password
 are not changed here (`use_me_email`, `use_me_password`) but in Settings, which asks for the
@@ -1777,7 +1777,7 @@ kit's), then Notes is built on it whole, then the others as they move to English
   install without a mail server can still pass a link on. `account-mail.js` carries what local
   accounts need: a link to confirm an email (48 h), a new password when the old one is forgotten
   (1 h, once, every other session closed, only to a confirmed email; the answer is the same whether
-  the account exists, and since v0.356.0 it comes before the mail server is spoken to; since
+  the account exists, and since v0.357.0 it comes before the mail server is spoken to; since
   v0.355.0 a new email in `PATCH /api/me` asks for the current password), the
   admin's invitations (7 days; the link is also returned, to pass on by hand) and open sign-up.
   Every link is a single-use token kept as a hash; the brake limits requests per address and links
@@ -1789,7 +1789,7 @@ kit's), then Notes is built on it whole, then the others as they move to English
   says `mail: false`, so screens don't promise a link that won't arrive; an invitation comes back
   `sent: false` with its link; and the admin can confirm an email by hand (`email_verified` on
   `PATCH /api/admin/users/:id`), which is the only way to confirm one there; the start says how
-  many addresses are left unconfirmed (v0.356.0). An address has one confirmed owner: another
+  many addresses are left unconfirmed (v0.357.0). An address has one confirmed owner: another
   account may type it in, which neither blocks nor reveals it, and confirming it takes it from
   those that only typed it (`accounts.releaseEmail`). `ADMIN_EMAIL` is taken as confirmed for the
   first administrator (the operator vouches for it), and an install whose admin was made before
