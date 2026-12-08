@@ -1,0 +1,26 @@
+# Contributor License Agreement: a pull request is merged only once its authors have signed
+# Cronum Studio's CLA, by commenting on it as the bot asks (the organization's shared check,
+# cronumstudio/.github: CLA.md and .github/workflows/cla.yml). The signatures stay in this
+# repository, on the branch cla-signatures.
+#
+# The token can write to this repository and the check runs on pull requests from anyone, so the
+# shared workflow is pinned by commit (a branch could change under it) and the write permissions
+# go to its job alone; it runs on GitHub's machines and pins its action by commit too.
+name: CLA
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  cla:
+    permissions:
+      contents: write        # writes the signatures
+      pull-requests: write   # comments on the pull request, locks it once closed
+      actions: write         # runs the check again after a signature
+      statuses: write
+    uses: cronumstudio/.github/.github/workflows/cla.yml@21179279b7e23f4a18b0592db18f29c0cedf4222 # main of 2026-12-08, its first public version
