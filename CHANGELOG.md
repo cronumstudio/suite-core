@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.358.1 — 2026-12-14
+
+- **Claude's directory steps name what Claude shows** (`kit.agents.claude.install`, `.signIn`, five
+  catalogs). Claude's connectors are under Plugins, and Cronum Work's listing adds it with Add,
+  then sign-in asks to Allow access: the steps say "open Plugins, search for the app and open it"
+  and "choose Add, sign in and choose Allow access", in place of Customize › Connectors and Connect.
+
 ## 0.358.0 — 2026-12-14
 
 - **Claude through its connectors directory, for the hosted Cronum Work** (`web/agents.js`
