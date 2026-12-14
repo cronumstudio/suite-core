@@ -63,9 +63,9 @@ test('Claude at the address its directory listing serves: the listing, nothing t
   assert.ok(!parts.some((part) => part.code), 'no address to paste');
   assert.deepEqual(parts.filter((part) => part.href).map((part) => [part.link, part.href]),
     [['Open in Claude', 'https://claude.ai/directory/connectors/cronum-work']]);
-  assert.equal(steps[0][0].text, 'In Claude, open Customize › Connectors, search for Cronum Work and open it.');
+  assert.equal(steps[0][0].text, 'In Claude, open Plugins, search for Cronum Work and open it.');
   assert.equal(steps.at(-1).at(-1).text,
-    'Choose Connect and sign in with your Cronum Work account. Then, in a new chat, just ask Claude for what you need.');
+    'Choose Add, sign in with your Cronum Work account and choose Allow access. Then, in a new chat, just ask Claude for what you need.');
   for (const part of parts) assert.doesNotMatch(part.text ?? part.link, /^kit\.agents\./);
   // Claude Code is another client: it keeps its command with the address
   assert.ok(agentGuide('claude-code', { endpoint, app: 'Cronum Work' }).flat().some((part) => part.code?.includes(endpoint)));
