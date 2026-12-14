@@ -10,8 +10,8 @@
  * The agents and their steps are the ones cronumstudio.com/work/ gives under
  * Connect, as they were on
  * 2026-11-11: Claude's Customize › Connectors, ChatGPT's Plugins, Grok and
- * Perplexity; since 2026-12-04, ChatGPT's plugin directory for the hosted
- * Cronum Work (LISTINGS). Nothing checks the two against each other: a change in one is
+ * Perplexity; since 2026-12-04, ChatGPT's plugin directory, and since 2026-12-14, Claude's
+ * connectors directory, for the hosted Cronum Work (LISTINGS). Nothing checks the two against each other: a change in one is
  * made in the other by hand. Gemini isn't offered: its custom
  * connectors are only for adults with a personal account in the US. The marks
  * are each maker's own, in one colour (the text's), drawn from
@@ -73,6 +73,10 @@ export function agentMark(id) {
  * paste. Any other address, such as a host of one's own, keeps the steps that add it by hand.
  */
 export const LISTINGS = Object.freeze({
+  claude: Object.freeze({
+    endpoint: 'https://work.cronumstudio.com/mcp',
+    href: 'https://claude.ai/directory/connectors/cronum-work',
+  }),
   chatgpt: Object.freeze({
     endpoint: 'https://work.cronumstudio.com/mcp',
     href: 'https://chatgpt.com/plugins/plugin_asdk_app_6af771d31e388191a577c4f6ce92fe3b',
@@ -93,7 +97,8 @@ export function connectorName(app) {
 /**
  * An agent's steps to add the connector at `endpoint`, each a list of parts: a text, a line to
  * copy (`code`) or a way there (`link`, its words, and `href`). An agent with a listing for that
- * address (LISTINGS) is sent to it instead.
+ * address (LISTINGS) is sent to it instead, in its words `<id>.install`, `<id>.listing` and
+ * `<id>.signIn`.
  */
 export function agentGuide(id, { endpoint, app }) {
   const name = connectorName(app);
@@ -101,10 +106,10 @@ export function agentGuide(id, { endpoint, app }) {
   const code = (text) => ({ code: text });
   const link = (key, href) => ({ link: t(`kit.agents.${key}`), href });
   const listing = agentListing(id, endpoint);
-  if (listing && id === 'chatgpt') {
+  if (listing) {
     return [
-      [say('chatgpt.install'), link('chatgpt.listing', listing.href)],
-      [say('chatgpt.signIn')],
+      [say(`${id}.install`), link(`${id}.listing`, listing.href)],
+      [say(`${id}.signIn`)],
     ];
   }
   switch (id) {

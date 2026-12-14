@@ -3,6 +3,18 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.358.0 — 2026-12-14
+
+- **Claude through its connectors directory, for the hosted Cronum Work** (`web/agents.js`
+  `LISTINGS.claude`). Where the host's `/mcp` is the address the listing serves
+  (`https://work.cronumstudio.com/mcp`), Claude's steps in Settings › Your AI and on the host's
+  first start are the listing's: open Customize › Connectors, search for the app and open it, with
+  an "Open in Claude" button to the listing; then Connect and sign in. Nothing to paste, no custom
+  connector. Any other address, such as a host of one's own, keeps the steps that add it by hand;
+  so does Claude Code. `agentGuide` now takes any agent's listing, in its words `<id>.install`,
+  `<id>.listing` and `<id>.signIn`. New words in the five catalogs:
+  `kit.agents.claude.install`, `.listing` and `.signIn`.
+
 ## 0.357.0 — 2026-12-04
 
 - **An email nobody confirmed stays unconfirmed** (`accounts.js` usersSchema). The schema marked
