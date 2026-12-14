@@ -55,6 +55,22 @@ test('Claude and ChatGPT as the web gives them today, and the last words of Chat
   assert.equal(steps('perplexity').at(-1).text, 'Add it and sign in with your Cronum Work account.');
 });
 
+test('Claude at the address its directory listing serves: the listing, nothing to paste', () => {
+  const endpoint = LISTINGS.claude.endpoint;
+  const steps = agentGuide('claude', { endpoint, app: 'Cronum Work' });
+  const parts = steps.flat();
+  assert.equal(steps.length, 2);
+  assert.ok(!parts.some((part) => part.code), 'no address to paste');
+  assert.deepEqual(parts.filter((part) => part.href).map((part) => [part.link, part.href]),
+    [['Open in Claude', 'https://claude.ai/directory/connectors/cronum-work']]);
+  assert.equal(steps[0][0].text, 'In Claude, open Customize › Connectors, search for Cronum Work and open it.');
+  assert.equal(steps.at(-1).at(-1).text,
+    'Choose Connect and sign in with your Cronum Work account. Then, in a new chat, just ask Claude for what you need.');
+  for (const part of parts) assert.doesNotMatch(part.text ?? part.link, /^kit\.agents\./);
+  // Claude Code is another client: it keeps its command with the address
+  assert.ok(agentGuide('claude-code', { endpoint, app: 'Cronum Work' }).flat().some((part) => part.code?.includes(endpoint)));
+});
+
 test('ChatGPT at the address its directory listing serves: the listing, nothing to paste', () => {
   const endpoint = LISTINGS.chatgpt.endpoint;
   const steps = agentGuide('chatgpt', { endpoint, app: 'Cronum Work' });
@@ -67,18 +83,20 @@ test('ChatGPT at the address its directory listing serves: the listing, nothing 
   assert.equal(steps.at(-1).at(-1).text,
     'Choose Connect Cronum Work and sign in with your Cronum Work account. Then, in a new chat, type @ and choose Cronum Work.');
   for (const part of parts) assert.doesNotMatch(part.text ?? part.link, /^kit\.agents\./);
-  // The other agents keep their steps with the address there
-  assert.ok(agentGuide('claude', { endpoint, app: 'Cronum Work' }).flat().some((part) => part.code === endpoint));
+  // The agents with no listing keep their steps with the address there
+  assert.ok(agentGuide('grok', { endpoint, app: 'Cronum Work' }).flat().some((part) => part.code === endpoint));
 });
 
-test('ChatGPT anywhere else keeps the steps that add the address by hand', () => {
-  for (const endpoint of ['https://work.example/mcp', 'http://localhost:3000/mcp', 'http://work.cronumstudio.com/mcp',
-    'https://work.cronumstudio.com/mcp/', 'https://work.cronumstudio.com.example/mcp']) {
-    assert.equal(agentListing('chatgpt', endpoint), null, endpoint);
-    const parts = agentGuide('chatgpt', { endpoint, app: 'Cronum Work' }).flat();
-    assert.ok(parts.some((part) => part.code === endpoint), `${endpoint}: the address to paste`);
-    assert.ok(!parts.some((part) => part.href?.startsWith(LISTINGS.chatgpt.href)), `${endpoint}: no listing`);
+test('Claude and ChatGPT anywhere else keep the steps that add the address by hand', () => {
+  for (const id of ['claude', 'chatgpt']) {
+    for (const endpoint of ['https://work.example/mcp', 'http://localhost:3000/mcp', 'http://work.cronumstudio.com/mcp',
+      'https://work.cronumstudio.com/mcp/', 'https://work.cronumstudio.com.example/mcp']) {
+      assert.equal(agentListing(id, endpoint), null, `${id} at ${endpoint}`);
+      const parts = agentGuide(id, { endpoint, app: 'Cronum Work' }).flat();
+      assert.ok(parts.some((part) => part.code === endpoint), `${id} at ${endpoint}: the address to paste`);
+      assert.ok(!parts.some((part) => part.href?.startsWith(LISTINGS[id].href)), `${id} at ${endpoint}: no listing`);
+    }
   }
-  assert.equal(agentListing('claude', LISTINGS.chatgpt.endpoint), null, 'a listing is one agent’s');
+  assert.equal(agentListing('grok', LISTINGS.chatgpt.endpoint), null, 'a listing is one agent’s');
   assert.equal(agentListing('toString', LISTINGS.chatgpt.endpoint), null);
 });
