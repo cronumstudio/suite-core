@@ -138,6 +138,20 @@ test('sides are logical in the kit\'s sheets, physical only where it says why', 
   assert.equal(physicalSides('.a { margin-left: 2px; text-align: right; inset-inline-start: 0; transition: left .2s; }').length, 2);
 });
 
+test('the frame clips what waits past its edges without being a scroll container: no script slides the views sideways', () => {
+  // The back tab's pill waits just past the end edge (shell.js). With `overflow: hidden` the frame was
+  // still scrollable by a script: centring an element (`scrollIntoView({ inline: 'center' })`, a test
+  // driver's click) slid every view by the pill's width, and no finger could slide them back.
+  const main = /^\.kit-shell \{([^}]*)\}/m.exec(rules)[1];
+  const values = [...main.matchAll(/(?:^|[\s;])overflow(?:-[xy])?: ([\w-]+)/g)].map((m) => m[1]);
+  assert.equal(values.at(-1), 'clip', 'the last word on the frame\'s overflow is clip');
+  assert.deepEqual(values.slice(0, -1).filter((v) => v !== 'hidden'), [], 'before it, only hidden, for a browser without clip');
+  // No other rule for the frame (a width, a layout) makes it scrollable again.
+  const others = [...rules.matchAll(/([^{}]*\.kit-shell)\s*\{([^}]*)\}/g)].filter((m) => m[2] !== main);
+  assert.ok(others.length > 3, 'the frame\'s layouts by width are read too');
+  for (const [, selector, body] of others) assert.doesNotMatch(body, /overflow/, selector.trim());
+});
+
 test('scoped to a module\'s windows (Cronum Work), the shared components keep their names', () => {
   const out = scopeCss(kit, 'tasks', '/tasks/suite/kit.css');
   const body = out.slice(out.indexOf('@scope ('));
