@@ -3,6 +3,33 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.362.0 — 2026-12-18
+
+- **A group can be deleted from its routes** (`api.js`, `app.js`, /admin › Groups). Before, only
+  the app could, by calling `organizations.remove()`.
+  - `DELETE /api/orgs/:id`: an owner deletes the group for good, asked as deleting one's account
+    is: `confirm: true`, with their password, and the code of their second step where they have
+    one (`identityCheck`; with WorkOS, the password there). Admins and members get 403
+    `organization_role`; a kind the app manages, 403 `organization_managed`, as its other generic
+    routes answer.
+  - `DELETE /api/admin/organizations/:id`: the admin deletes any group, a kind the app manages
+    too. /admin › Groups has a Delete button on each row, which says first what goes.
+  - Both go through `organizations.remove()`: the app's hook first (`createSuite`'s
+    `onOrganizationDeleted({ organization, reason, by })`, reason `deleted`, inside the same
+    transaction, where the app deletes its own rows of the group), then its plan grants, invitations
+    and memberships; every member's account stays, and the log has `org.delete` with who did it.
+    A table of the app's that still points at the group (a foreign key with no hook to delete its
+    rows) undoes it all and answers 409 `organization_in_use`, instead of a failure.
+  - A group that pays for a subscription that would go on renewing waits for it to end: 409
+    `organization_paying`. One cancelled for its period's end, stopped (`billing.stopOrganization`)
+    or ended goes; with `billing.stopOnOrganizationDeleted` and a provider that can stop one, it
+    goes at once and its renewal stops, as before. `billing.organizationRenews(id)` says which.
+  - New texts: `errors.organization_paying`, `errors.organization_in_use` and the admin's
+    confirmation, in all five catalogs.
+
+  An app that keeps rows of a group in its own tables deletes them in `onOrganizationDeleted`;
+  one that already did for `organizations.remove()` has nothing to change.
+
 ## 0.361.0 — 2026-12-18
 
 - **/admin gives a group a plan with seats** (`web/admin.js`, /admin › Groups, `api.js`). The

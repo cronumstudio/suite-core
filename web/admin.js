@@ -7,7 +7,7 @@
 import { $, el, clear, append } from './dom.js';
 import { api, errorMessage, SessionExpired } from './api.js';
 import { t, loadLanguage, pickLanguage, formatDateTime, formatDate, listFormat, numberFormat, currentLanguage } from './i18n.js';
-import { toast, field, openDialog, formDialog, confirmDialog, slidingDetails, saveState, QUESTION_WIDTH, revealable, segmented, menu, copyText } from './ui.js';
+import { toast, field, openDialog, formDialog, confirmDialog, deleteDialog, slidingDetails, saveState, QUESTION_WIDTH, revealable, segmented, menu, copyText } from './ui.js';
 import { icon } from './icons.js';
 import { usageGroups, meter, percent, peakWhat, levelOf } from './usage-view.js';
 import { dayKey } from './days.js';
@@ -1289,20 +1289,38 @@ async function renderOrganizations(main) {
     el('p', { class: 'kit-lead', text: t('admin.organizations.lead') }),
     plans ? el('p', { class: 'kit-hint', text: seatRoles ? t('admin.organizations.seatRoles', { roles: listFormat({ type: 'conjunction' }).format(seatRoles) }) : t('admin.organizations.seatEveryone') }) : null,
     organizations.length ? table([t('admin.organizations.name'), t('admin.organizations.members'),
-      ...(plans ? [t('admin.organizations.seats'), t('admin.organizations.plan'), ''] : [t('admin.organizations.created')])],
+      ...(plans ? [t('admin.organizations.seats'), t('admin.organizations.plan')] : [t('admin.organizations.created')]), ''],
     organizations.map((o) => el('tr', {},
       el('td', {}, el('strong', { text: o.name }), el('small', { text: o.slug })),
       el('td', {}, el('span', { text: String(o.members) }), el('small', { text: rolesText(o.roles || {}) })),
       ...(plans ? [
         el('td', { text: seatsText(o) }),
         el('td', {}, el('span', { text: groupPlanText(o) }), o.grants.length > 1 ? el('small', { text: t('admin.organizations.grantsCount', { n: o.grants.length }) }) : null),
-        el('td', {}, el('button', {
+      ] : [el('td', { text: formatDate(o.created_at) })]),
+      el('td', {}, el('div', { class: 'kit-row' },
+        plans ? el('button', {
           type: 'button', class: 'kit-btn kit-btn--small', text: t('admin.organizations.planButton'),
           onClick: () => groupPlanDialog(o),
-        })),
-      ] : [el('td', { text: formatDate(o.created_at) })]))))
+        }) : null,
+        el('button', {
+          type: 'button', class: 'kit-btn kit-btn--small kit-btn--danger-quiet', text: t('kit.delete'),
+          onClick: () => deleteGroup(o),
+        }))))))
       : el('p', { class: 'kit-empty', text: t('admin.organizations.none') }),
   );
+}
+
+/**
+ * A group deleted for good, after asking, as an account is: what goes with it said first. One that
+ * still pays for a subscription that renews stays (`organization_paying`), and the error says so.
+ */
+async function deleteGroup(group) {
+  if (!(await deleteDialog(group.name, { text: t('admin.organizations.deleteText', { name: group.name }) }))) return;
+  try {
+    await api.delete(`/api/admin/organizations/${group.id}`);
+    toast(t('admin.organizations.deleted'));
+    show();
+  } catch (err) { fail(err); }
 }
 
 /**

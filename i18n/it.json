@@ -89,7 +89,9 @@
   "errors.not_on_yourself": "Non puoi farlo sul tuo stesso account.",
   "errors.organization_not_found": "Quel gruppo non esiste, oppure non ne fai parte.",
   "errors.organization_role": "Il tuo ruolo in questo gruppo non lo consente.",
+  "errors.organization_in_use": "L’app conserva ancora dati di questo gruppo, quindi non si può ancora eliminare.",
   "errors.organization_managed": "I gruppi di questo tipo si gestiscono dalle schermate dell’app stessa: fallo da lì.",
+  "errors.organization_paying": "Questo gruppo paga ancora un abbonamento che si rinnova: annullalo prima ed elimina il gruppo quando sarà terminato.",
   "errors.organization_limit": "Fai già parte di tutti i gruppi di questo tipo consentiti ({max}).",
   "errors.password_login_disabled": "Gli account sono gestiti dalla pagina di accesso: usa “Accedi”.",
   "errors.passwords_managed_elsewhere": "La password si cambia dalla pagina di accesso, non qui.",
@@ -660,6 +662,8 @@
     "other": "{n} membri occupano già un posto: restano, e nessun altro ne prende uno finché non se ne libera uno."
   },
   "admin.organizations.giveHint": "Senza posti, nessun limite di membri; senza data di fine, per sempre. Una modifica dà subito il nuovo piano al posto del vecchio.",
+  "admin.organizations.deleteText": "{name} sparisce per sempre: i suoi membri ne escono (ognuno tiene il proprio account), i suoi inviti e il suo piano finiscono, e l’app elimina ciò che conserva del gruppo.",
+  "admin.organizations.deleted": "Gruppo eliminato",
   "admin.data.exportTitle": "Una copia dell’intera installazione",
   "admin.data.exportLead": "Uno zip con tutti gli account, i loro dati e i loro allegati: da conservare, o per spostare questa installazione altrove. Non contiene password, secondi passaggi, sessioni, token né iscrizioni alle notifiche.",
   "admin.data.exportButton": "Scarica la copia",

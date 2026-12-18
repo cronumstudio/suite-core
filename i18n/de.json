@@ -89,7 +89,9 @@
   "errors.not_on_yourself": "Das geht nicht mit deinem eigenen Konto.",
   "errors.organization_not_found": "Diese Gruppe gibt es nicht, oder du bist nicht darin.",
   "errors.organization_role": "Deine Rolle in dieser Gruppe erlaubt das nicht.",
+  "errors.organization_in_use": "Die App bewahrt noch Daten dieser Gruppe auf, darum kann sie noch nicht gelöscht werden.",
   "errors.organization_managed": "Gruppen dieser Art werden in den eigenen Ansichten der App verwaltet: Mach es dort.",
+  "errors.organization_paying": "Diese Gruppe zahlt noch ein Abo, das sich verlängert: Kündige es zuerst und lösche die Gruppe, wenn es abgelaufen ist.",
   "errors.organization_limit": "Du bist schon in so vielen Gruppen dieser Art, wie möglich sind ({max}).",
   "errors.password_login_disabled": "Konten werden über die Anmeldeseite verwaltet: Nutze „Anmelden“.",
   "errors.passwords_managed_elsewhere": "Das Passwort wird auf der Anmeldeseite geändert, nicht hier.",
@@ -660,6 +662,8 @@
     "other": "{n} Mitglieder belegen schon einen Platz: Sie bleiben, und niemand sonst bekommt einen, bis einer frei wird."
   },
   "admin.organizations.giveHint": "Ohne Plätze keine Grenze für Mitglieder, ohne Enddatum für immer. Eine Änderung ersetzt den alten Tarif sofort durch den neuen.",
+  "admin.organizations.deleteText": "{name} wird endgültig gelöscht: Die Mitglieder verlassen die Gruppe (jedes behält sein Konto), Einladungen und Tarif enden, und die App löscht, was sie von der Gruppe aufbewahrt.",
+  "admin.organizations.deleted": "Gruppe gelöscht",
   "admin.data.exportTitle": "Kopie der ganzen Installation",
   "admin.data.exportLead": "Ein Zip mit allen Konten, ihren Daten und ihren Anhängen: zum Aufbewahren oder um diese Installation woandershin umzuziehen. Passwörter, Zwei-Schritt-Bestätigung, Sitzungen, Tokens und Benachrichtigungs-Abos sind nicht enthalten.",
   "admin.data.exportButton": "Kopie herunterladen",

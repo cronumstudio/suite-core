@@ -89,7 +89,9 @@
   "errors.not_on_yourself": "You can’t do that to your own account.",
   "errors.organization_not_found": "That group doesn’t exist, or you’re not in it.",
   "errors.organization_role": "Your role in this group doesn’t allow that.",
+  "errors.organization_in_use": "The app still keeps data of this group, so it can’t be deleted yet.",
   "errors.organization_managed": "Groups of this kind are managed in the app’s own screens: do it there.",
+  "errors.organization_paying": "This group still pays for a subscription that renews: cancel it first, and delete the group once it has ended.",
   "errors.organization_limit": "You are already in as many groups of this kind as you can be ({max}).",
   "errors.password_login_disabled": "Accounts are managed by the sign-in page: use “Sign in”.",
   "errors.passwords_managed_elsewhere": "Your password is changed on the sign-in page, not here.",
@@ -660,6 +662,8 @@
     "other": "{n} members take a seat already: they stay, and nobody else joins in one until a seat is free."
   },
   "admin.organizations.giveHint": "With no seats, no limit on members; with no end date, for good. A change gives the new plan in place of the old one at once.",
+  "admin.organizations.deleteText": "{name} goes for good: its members leave it (each keeps their account), its invitations and its plan end, and the app deletes what it keeps of the group.",
+  "admin.organizations.deleted": "Group deleted",
   "admin.data.exportTitle": "A copy of the whole installation",
   "admin.data.exportLead": "A zip with every account, its data and its attachments: to keep, or to move this installation elsewhere. Passwords, second steps, sessions, tokens and notification subscriptions are not in it.",
   "admin.data.exportButton": "Download the copy",
