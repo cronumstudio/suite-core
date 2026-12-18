@@ -3,6 +3,27 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.359.0 — 2026-12-17
+
+- **The analysis of what a person shares, and limits on what an organization owns, in the
+  per-seat catalog** (`plans.js`, `cronum-per-seat`). New keys, with values in all three plans
+  (`free`, `org`, `pro`):
+  - `insights`, a flag for the analysis of what a person shares, learnt from what it recorded:
+    `false`, `false`, `true`. `org` keeps giving each person what Free gives.
+  - `org.links.max`, `org.viewers.max`, `org.track.days` and `org.insights`: what `links.max`,
+    `viewers.max`, `track.days` and `insights` mean, on what an organization owns. Only `org`
+    sets them: no limit on its shared resources, 200 people following each one at once, 90 days
+    kept, the analysis on. Free and Pro, a person's plans, give 0 or `false`.
+
+  A key that starts with `org.` is read by the organization's own plan,
+  `entitlements.ofOrganization(id).features[key]` and `cutoffOrganization(id, 'org.track.days')`,
+  never by a person's (`of()`, `can()`, `limit()`, `require()`), which takes in the grants of every
+  group the person is in. The catalog's test no longer asks those keys to grow from one plan to
+  the next (Pro gives none of them), only that Free gives nothing of them.
+  `links.max`'s comment says what it counts: lasting links, one per shared resource. Every key and
+  value that was there is unchanged, and an app reads only the keys it declares, so apps that
+  declare none of the new ones see no change. docs/architecture.md §8 shows how an app reads them.
+
 ## 0.358.1 — 2026-12-14
 
 - **Claude's directory steps name what Claude shows** (`kit.agents.claude.install`, `.signIn`, five

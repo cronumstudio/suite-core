@@ -136,13 +136,26 @@ const PER_GROUP_PRO = {
  * has; Pro is one person's; `org` is an organization's, and the quantity granted is its seats:
  * only the roles the app names take one (`organizations.seatRoles`), its admins and viewers none.
  * Its keys are the app's own, as above.
+ *
+ * A key that starts with `org.` is read only on what an organization owns, by the organization's
+ * own plan: `ofOrganization(id).features['org.links.max']`, `cutoffOrganization(id,
+ * 'org.track.days')` (entitlements.js). Never by `of(person)`, `can()`, `limit()` or `require()`:
+ * a person's answer takes in the grants of every group they are in, so it would give a member
+ * what their organization owns. Only `org` sets them; Free and Pro, a person's plans, give nothing
+ * there. The keys without the prefix are read on what a person owns.
  */
 const PER_SEAT_FREE = {
   mcp: false,               // the assistant's connector: off in every plan of this catalog
   'capture.native': false,
-  'links.max': 0,
-  'track.days': 1,
-  'viewers.max': 0,
+  'links.max': 0,           // lasting links a person owns, one per shared resource
+  'track.days': 1,          // days what a person recorded is kept
+  'viewers.max': 0,         // people following one shared resource at once
+  insights: false,          // the analysis of what a person shares, learnt from what it recorded
+  // The same, on what an organization owns (above): none of it in a person's plans.
+  'org.links.max': 0,
+  'org.viewers.max': 0,
+  'org.track.days': 0,
+  'org.insights': false,
 };
 
 const PER_SEAT_PRO = {
@@ -151,6 +164,16 @@ const PER_SEAT_PRO = {
   'links.max': 1,
   'track.days': 30,
   'viewers.max': 30,
+  insights: true,
+};
+
+/** `org`: what Free gives for each person, and what the organization pays for on what it owns. */
+const PER_SEAT_ORG = {
+  ...PER_SEAT_FREE,
+  'org.links.max': null,    // as many shared resources as the organization wants
+  'org.viewers.max': 200,
+  'org.track.days': 90,
+  'org.insights': true,
 };
 
 /** Catalogs an install can name in PLANS, each from the least to the most a plan includes. */
@@ -170,9 +193,9 @@ export const PLAN_CATALOGS = Object.freeze({
     free: Object.freeze({ name: 'Free', features: Object.freeze(PER_SEAT_FREE) }),
     // An organization's plan reaches every member, admins and viewers too, so `org` gives each
     // person what Free gives: what the organization pays for sits on what it owns, which the app
-    // checks against the organization's grant. Hence its place before Pro: someone with both is
-    // shown Pro, which gives them more.
-    org: Object.freeze({ name: 'Team', features: Object.freeze({ ...PER_SEAT_FREE }) }),
+    // checks against the organization's grant (the `org.` keys, by ofOrganization()). Hence its
+    // place before Pro: someone with both is shown Pro, which gives them more.
+    org: Object.freeze({ name: 'Team', features: Object.freeze(PER_SEAT_ORG) }),
     pro: Object.freeze({ name: 'Pro', features: Object.freeze(PER_SEAT_PRO) }),
   }),
 });

@@ -226,6 +226,63 @@ test('PLANS=cronum-per-seat: Free, Team for an organization paid per seat, and P
   assert.ok(lists.errors.some((m) => /plan "pro" says nothing of "lists.max"/.test(m)));
 });
 
+test('PLANS=cronum-per-seat: what an organization owns is read by its own plan, what a person owns by theirs', (t) => {
+  const database = setup(t);
+  const now = Date.parse('2026-12-01T09:00:00Z');
+  // Organization 7: Eve, with Pro of her own, and Bo, with none.
+  const eve = { id: 3, role: 'user' };
+  const bo = { id: 4, role: 'user' };
+  const e = createEntitlements({
+    database, appId: 'demo', clock: () => now, plansJson: 'cronum-per-seat',
+    features: {
+      ...PER_SEAT_FEATURES,
+      insights: { type: 'flag', default: false },
+      'org.links.max': { type: 'limit', default: 0 },
+      'org.viewers.max': { type: 'limit', default: 0 },
+      'org.track.days': { type: 'limit', default: 0 },
+      'org.insights': { type: 'flag', default: false },
+    },
+    organizationsOf: (user) => ([eve.id, bo.id].includes(user.id) ? [7] : []),
+    organizationExists: (id) => id === 7,
+  });
+  assert.deepEqual(e.errors, []);
+  const nothingOwned = { 'org.links.max': 0, 'org.viewers.max': 0, 'org.track.days': 0, 'org.insights': false };
+  const free = { mcp: false, 'capture.native': false, 'links.max': 0, 'track.days': 1, 'viewers.max': 0, insights: false, ...nothingOwned };
+  const pro = { ...free, 'capture.native': true, 'links.max': 1, 'track.days': 30, 'viewers.max': 30, insights: true };
+  const team = { ...free, 'org.links.max': null, 'org.viewers.max': 200, 'org.track.days': 90, 'org.insights': true };
+  assert.deepEqual(PLAN_CATALOGS['cronum-per-seat'].free.features, free, 'every key of the catalog, and no other');
+  assert.deepEqual(PLAN_CATALOGS['cronum-per-seat'].pro.features, pro, 'Pro, one person’s, gives nothing an organization owns');
+  assert.deepEqual(PLAN_CATALOGS['cronum-per-seat'].org.features, team);
+
+  assert.deepEqual(e.of(ada).features, free);
+  assert.deepEqual(e.ofOrganization(7).features, free, 'with no grant of its own, an organization has Free: nothing of its own to share');
+
+  // A member's Pro is theirs: the analysis of what they share, and nothing for the organization.
+  e.grant({ subjectId: eve.id, plan: 'pro', source: 'stores', externalRef: 'store_1' });
+  assert.deepEqual(e.of(eve).features, pro);
+  assert.equal(e.can(eve, 'insights'), true);
+  assert.deepEqual(e.ofOrganization(7), { plan: { id: 'free', name: 'Free' }, ends: null, features: free, unlimited: false });
+
+  // The organization's plan: what it owns, read by its own grant, with no limit on how many,
+  // 200 people following each at once, 90 days kept and the analysis.
+  e.grant({ subjectType: 'organization', subjectId: 7, plan: 'org', quantity: 4, source: 'paddle', externalRef: 'sub_team' });
+  assert.deepEqual(e.ofOrganization(7), { plan: { id: 'org', name: 'Team' }, ends: null, features: team, unlimited: false });
+  assert.equal(e.cutoffOrganization(7, 'org.track.days'), new Date(now - 90 * DAY).toISOString());
+  assert.equal(e.seatsOf(7), 4);
+
+  // What a member owns stays at their own plan's: Free's for Bo, with no analysis, Pro's for Eve.
+  for (const key of Object.keys(free).filter((k) => !k.startsWith('org.'))) {
+    assert.equal(e.of(bo).features[key], free[key], `Bo: ${key}`);
+    assert.equal(e.of(eve).features[key], pro[key], `Eve: ${key}`);
+  }
+  assert.equal(e.can(bo, 'insights'), false);
+  assert.deepEqual([e.of(bo).plan.name, e.of(eve).plan.name], ['Team', 'Pro']);
+
+  // An organization that isn't there, or was archived, owns nothing to share, whatever grant it kept.
+  e.grant({ subjectType: 'organization', subjectId: 8, plan: 'org', quantity: 2, source: 'paddle', externalRef: 'sub_gone' });
+  assert.deepEqual(e.ofOrganization(8).features, free);
+});
+
 test('the suite’s catalog: every plan sets every feature, and each one gives at least what the one before it', () => {
   // Cronum Work's apps share every common feature; another catalog sets the ones its app declares.
   for (const key of Object.keys(COMMON_FEATURES)) assert.ok(key in PLAN_CATALOGS['cronum-work'].free.features, `cronum-work: ${key}`);
@@ -239,14 +296,20 @@ test('the suite’s catalog: every plan sets every feature, and each one gives a
           `${name}/${id}: ${key} is a ${COMMON_FEATURES[key].type}`);
       }
     }
+    // A key read only on what an organization owns (`org.`) is no step up from one plan to the
+    // next: a person's plan gives nothing there, whatever its place. Free, the first, never does.
+    const owned = (key) => key.startsWith('org.');
     for (let i = 1; i < ids.length; i++) {
       const [before, after] = [plans[ids[i - 1]].features, plans[ids[i]].features];
       assert.deepEqual(Object.keys(after).sort(), [...keys].sort(), `${name}/${ids[i]} sets the same features`);
-      for (const key of keys) {
+      for (const key of keys.filter((k) => !owned(k))) {
         const more = typeof before[key] === 'boolean' ? (!before[key] || after[key])
           : after[key] === null || (before[key] !== null && after[key] >= before[key]);
         assert.ok(more, `${name}: ${ids[i]} gives no less ${key} than ${ids[i - 1]}`);
       }
+    }
+    for (const key of keys.filter(owned)) {
+      assert.ok([0, false].includes(plans[ids[0]].features[key]), `${name}/${ids[0]}: ${key} gives nothing`);
     }
   }
   assert.throws(() => pick(COMMON_FEATURES, ['nope']), /not a common feature/);

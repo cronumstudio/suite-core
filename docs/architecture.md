@@ -900,12 +900,30 @@ a note keeps its earlier versions: a key means what the catalog an install names
 install names one.
 
 `PLANS=cronum-per-seat` is for an app whose organization pays per seat, with `free`, `org` (shown
-as Team) and `pro`, and the keys `mcp` (off in all three), `capture.native`, `links.max`,
-`track.days` and `viewers.max`. Pro is one person's; `org` is an organization's, and the quantity
-granted is its seats: only the roles the app names take one (`organizations.seatRoles`), its
-admins and viewers none. An organization's plan reaches every member, its admins and viewers too,
-so `org` gives each person what Free gives and sits before Pro: what the organization pays for sits
-on what it owns, and the app checks it against the organization's grant and its seats.
+as Team) and `pro`, and the keys `mcp` (off in all three), `capture.native`, `links.max` (lasting
+links, one per shared resource), `track.days`, `viewers.max` (people following one shared resource
+at once) and `insights` (the analysis of what a person shares: Pro's only). Pro is one person's;
+`org` is an organization's, and the quantity granted is its seats: only the roles the app names
+take one (`organizations.seatRoles`), its admins and viewers none. An organization's plan reaches
+every member, its admins and viewers too, so `org` gives each person what Free gives and sits
+before Pro: what the organization pays for sits on what it owns, and the app checks it against the
+organization's grant and its seats.
+
+That is what the keys that start with `org.` are for: `org.links.max`, `org.viewers.max`,
+`org.track.days` and `org.insights` mean what the keys without the prefix mean, on what an
+organization owns. Only `org` sets them (no limit on how many shared resources, 200 people
+following each, 90 days, the analysis on); Free and Pro, a person's plans, give 0 or `false`. They
+are read by the organization's own plan, never by a person's, whose answer takes in the grants of
+every group the person is in:
+
+```js
+const { features } = entitlements.ofOrganization(organization.id);
+const max = features['org.links.max'];                      // null: no limit
+if (max !== null && owned >= max) throw new HttpError(402, 'plan_limit', { feature: 'org.links.max', limit: max, current: owned });
+if (!features['org.insights']) { /* no analysis on what the organization owns */ }
+entitlements.cutoffOrganization(organization.id, 'org.track.days')   // → before when its records go
+entitlements.seatsOf(organization.id)                                // → the seats it pays for
+```
 
 **Barriers.** REST handlers call `require()`. MCP tools declare the feature they need and the
 transport checks it, so the assistant reads a sentence it can pass on instead of a failure. The
