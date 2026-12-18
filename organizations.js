@@ -505,6 +505,17 @@ export function createOrganizations({
   const list = () => database.all(`SELECT o.*, (SELECT COUNT(*) FROM memberships m WHERE m.organization_id = o.id) AS members
     FROM organizations o WHERE o.archived_at IS NULL ORDER BY o.name`);
 
+  /** How many members of each role every group has, in one query: Map organizationId → { role: n }. */
+  function roleCounts() {
+    const counts = new Map();
+    for (const row of database.all(`SELECT organization_id, role, COUNT(*) AS n FROM memberships
+      GROUP BY organization_id, role ORDER BY organization_id, role`)) {
+      if (!counts.has(row.organization_id)) counts.set(row.organization_id, {});
+      counts.get(row.organization_id)[row.role] = Number(row.n);
+    }
+    return counts;
+  }
+
   /** A person's groups of a kind deleted when empty (`onEmpty: 'delete'`), archived ones too. */
   const deletableOf = (userId) => database.all(`SELECT o.id, o.kind FROM memberships m
     JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = ? ORDER BY o.id`, userId)
@@ -542,8 +553,11 @@ export function createOrganizations({
     create, get, list, update, archive, remove, roleOf, requireRole, addMember, setRole, removeMember,
     invite, accept, revokeInvitation, invitationsOf, invitationKind, membersOf, ofUser, organizationsOf, organizationsOfMany, forgetUser,
     seatsTaken, takesSeat, purge, isManaged, rulesFor, deletableOf, leaving, wasDeleted, handOver, heirOf, checkLimit,
+    roleCounts,
     /** Every role, the app's own included: what a copy's memberships may bring (portability.js). */
     roles: [...roles],
+    /** The roles that take a seat, or null when every member does (the admin panel says which). */
+    seatRoles: seatRoles === null ? null : [...seatRoles],
     /** Whether a group is here, archived or not (billing asks, for one deleted). */
     exists: (organizationId) => Boolean(rowOf(organizationId)),
     /**

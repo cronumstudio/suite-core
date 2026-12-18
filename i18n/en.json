@@ -619,6 +619,47 @@
   "admin.organizations.members": "Members",
   "admin.organizations.created": "Created",
   "admin.organizations.none": "No groups yet.",
+  "admin.organizations.roles.owner": {
+    "one": "1 owner",
+    "other": "{n} owners"
+  },
+  "admin.organizations.roles.admin": {
+    "one": "1 admin",
+    "other": "{n} admins"
+  },
+  "admin.organizations.roles.member": {
+    "one": "1 member",
+    "other": "{n} members"
+  },
+  "admin.organizations.roles.other": "{role}: {n}",
+  "admin.organizations.seats": "Seats",
+  "admin.organizations.plan": "Plan",
+  "admin.organizations.seatsOf": "{used} of {seats}",
+  "admin.organizations.seatsNoLimit": "{used}, no limit",
+  "admin.organizations.byDefault": "{plan} (the default one)",
+  "admin.organizations.grantsCount": {
+    "one": "1 plan in force",
+    "other": "{n} plans in force"
+  },
+  "admin.organizations.planButton": "Plan and seats",
+  "admin.organizations.seatRoles": "Members with these roles take a seat: {roles}. The others don’t.",
+  "admin.organizations.seatEveryone": "Every member takes a seat.",
+  "admin.organizations.inForce": "In force",
+  "admin.organizations.noGrant": "No plan given: the group has the default one.",
+  "admin.organizations.byAdmin": "Admin",
+  "admin.organizations.giveTitle": "Give a plan",
+  "admin.organizations.changeTitle": "Change this plan",
+  "admin.organizations.give": "Give",
+  "admin.organizations.saveChange": "Save the change",
+  "admin.organizations.cancelChange": "Don’t change it",
+  "admin.organizations.change": "Change",
+  "admin.organizations.end": "End",
+  "admin.organizations.endConfirm": "{name} loses this plan and its seats right now.",
+  "admin.organizations.seatsBelow": {
+    "one": "1 member takes a seat already: they stay, and nobody else joins in one until a seat is free.",
+    "other": "{n} members take a seat already: they stay, and nobody else joins in one until a seat is free."
+  },
+  "admin.organizations.giveHint": "With no seats, no limit on members; with no end date, for good. A change gives the new plan in place of the old one at once.",
   "admin.data.exportTitle": "A copy of the whole installation",
   "admin.data.exportLead": "A zip with every account, its data and its attachments: to keep, or to move this installation elsewhere. Passwords, second steps, sessions, tokens and notification subscriptions are not in it.",
   "admin.data.exportButton": "Download the copy",

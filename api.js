@@ -1150,6 +1150,12 @@ export function registerAdminApi(router, {
       sendJson(ctx.res, 200, { grants: entitlements.grantsOf('user', idOf(ctx.params.id)) });
     });
 
+    /**
+     * A grant from the admin: a plan or one feature, to an account or a group (`subject_type:
+     * 'organization'`, where `quantity` is its seats). `replaces`: the id of an admin grant of the
+     * same account or group still in force, withdrawn in the same transaction, so changing a group's
+     * seats or end never leaves it a moment without its plan, nor with both.
+     */
     router.post('/api/admin/grants', async (ctx) => {
       requireAdmin(ctx);
       const body = await readJson(ctx.req);
@@ -1159,12 +1165,23 @@ export function registerAdminApi(router, {
       if (subjectType === 'organization' && !organizations?.get(subjectId)) throw notFound('organization_not_found');
       // A plan or a single feature, never both.
       if (!body.plan === !body.feature) throw badRequest('field_invalid', { field: body.plan ? 'feature' : 'plan' });
-      const id = entitlements.grant({
+      const replaces = body.replaces == null ? null : idOf(body.replaces, 'replaces');
+      const fields = {
         subjectType, subjectId, plan: body.plan || null, feature: body.feature || null, value: body.value,
         quantity: countOrNull(body.quantity, 'quantity'), source: 'admin',
         startsAt: body.starts_at ?? null, endsAt: body.ends_at ?? null, note: body.note ?? null,
+      };
+      if (replaces != null) {
+        const at = new Date().toISOString();
+        const old = entitlements.grantsOf(subjectType, subjectId).find((g) => g.id === replaces);
+        // Only the admin's own, in force: a subscription's grant is the payment's to end.
+        if (!old || old.source !== 'admin' || old.revoked_at || (old.ends_at && old.ends_at <= at)) throw notFound('grant_not_found');
+      }
+      const id = replaces != null ? entitlements.replaceGrant(replaces, fields) : entitlements.grant(fields);
+      record(ctx, 'admin.grant.add', subjectType, subjectId, {
+        grant: id, plan: body.plan || null, feature: body.feature || null,
+        ...(body.quantity != null ? { quantity: countOrNull(body.quantity, 'quantity') } : {}), ...(replaces != null ? { replaces } : {}),
       });
-      record(ctx, 'admin.grant.add', subjectType, subjectId, { grant: id, plan: body.plan || null, feature: body.feature || null });
       sendJson(ctx.res, 201, { id });
     });
 
@@ -1178,10 +1195,43 @@ export function registerAdminApi(router, {
   }
 
   if (organizations) {
+    /** A group's plan grants in force (not withdrawn, begun, not ended), oldest first. */
+    const plansInForce = (id) => {
+      const at = new Date().toISOString();
+      return entitlements.grantsOf('organization', id).filter((g) => g.plan && !g.revoked_at && g.starts_at <= at
+        && (!g.ends_at || g.ends_at > at)).reverse()
+        .map((g) => ({ id: g.id, plan: g.plan, quantity: g.quantity, source: g.source, ends_at: g.ends_at, note: g.note }));
+    };
+    /**
+     * Every group, with what giving it a plan needs: its members by role (`roles`), how many take a
+     * seat (`seats_taken`) and, with plans, the plan it has now (`plan`, `plan_ends`), its seats (the
+     * largest quantity among its grants in force, null for no limit) and its plan grants in force.
+     * `seat_roles`: the roles that take a seat, null when every member does.
+     */
     router.get('/api/admin/organizations', (ctx) => {
       requireAdmin(ctx);
-      sendJson(ctx.res, 200, { organizations: organizations.list() });
+      const roles = organizations.roleCounts();
+      sendJson(ctx.res, 200, {
+        organizations: organizations.list().map((o) => {
+          const own = entitlements ? entitlements.ofOrganization(o.id) : null;
+          return {
+            ...o, roles: roles.get(o.id) || {}, seats_taken: organizations.seatsTaken(o.id),
+            ...(own ? { plan: own.plan, plan_ends: own.ends, seats: entitlements.seatsOf(o.id), grants: plansInForce(o.id) } : {}),
+          };
+        }),
+        seat_roles: organizations.seatRoles ?? null,
+      });
     });
+
+    if (entitlements) {
+      /** Every grant of a group, newest first, the ended and withdrawn too: its history. */
+      router.get('/api/admin/organizations/:id/grants', (ctx) => {
+        requireAdmin(ctx);
+        const id = idOf(ctx.params.id);
+        if (!organizations.exists(id)) throw notFound('organization_not_found');
+        sendJson(ctx.res, 200, { grants: entitlements.grantsOf('organization', id) });
+      });
+    }
   }
 
   if (audit) {

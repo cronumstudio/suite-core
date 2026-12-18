@@ -941,6 +941,12 @@ tomorrow (`stripe`); from a license key for self-hosters who pay for support (`l
 central service for the hosted suite (`remote`). Enforcement always reads the local table, so an app
 never depends on another service being up to answer `can()`.
 
+**A group's plan from the admin panel** (v0.361.0). /admin › Groups lists every group with its
+members by role, the seats taken of the seats its plan gives, and that plan with its end; "Plan and
+seats" gives one (`POST /api/admin/grants` with `subject_type: 'organization'` and `quantity`),
+changes the admin's own in one step (`replaces`: the old grant is withdrawn and the new one given in
+the same transaction) or ends it. A subscription's grant is listed but never changed there.
+
 ## 9. Billing (skeleton, off by default)
 
 `billing.js` (**done**, v0.10.0) turns payments into grants, and nothing runs until the app hands
