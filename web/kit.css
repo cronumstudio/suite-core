@@ -902,8 +902,13 @@ h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
   /* The sidebar's width beside the views; an app laying out its own columns uses it too. */
   --kit-side-width: 260px;
 }
+/* The frame clips what waits past its edges (the drawer, the tabs that show while something is
+   carried, a detail going back) and is no scroll container: `hidden` alone still let a script that
+   centres an element (`scrollIntoView({ inline: 'center' })`, a test driver's click) slide every
+   view sideways by the width of the pill past the end edge, and no finger could slide them back.
+   `hidden` stays first for a browser without `clip`. */
 .kit-shell {
-  position: absolute; inset: 0; display: grid; overflow: hidden;
+  position: absolute; inset: 0; display: grid; overflow: hidden; overflow: clip;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "bar" "banners" "main";

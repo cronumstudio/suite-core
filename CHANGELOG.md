@@ -3,6 +3,17 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.359.1 — 2026-12-18
+
+- **Nothing slides a module's views sideways any more** (`kit.css`, `.kit-shell`). The frame clipped
+  what waits past its edges with `overflow: hidden`, which a script can still scroll: centring an
+  element (`scrollIntoView({ inline: 'center' })` or `'start'`, or a test driver's click, which
+  centres what it clicks) slid every view by the 42 px of the back tab's pill waiting past the end
+  edge (to the other side in a right-to-left language), at any phone width, and no finger could
+  slide them back. The frame now uses `overflow: clip`, which clips the same and can't be scrolled;
+  `hidden` stays before it for a browser without `clip`. Nothing a person does by touch, wheel or
+  keyboard moved it, and nothing on screen changes.
+
 ## 0.359.0 — 2026-12-17
 
 - **The analysis of what a person shares, and limits on what an organization owns, in the
