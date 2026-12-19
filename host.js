@@ -1014,9 +1014,10 @@ export async function createHost({
     }));
     if (ownHooks.onUserCreated) suite.accounts.whenCreated(ownHooks.onUserCreated);
     if (ownHooks.onUserRemoved) suite.accounts.whenRemoved(ownHooks.onUserRemoved);
-    // A member who goes and a group deleted, as createSuite hands them to an app on its own.
+    // A member who goes or changes role and a group deleted, as createSuite hands them to an app on its own.
     if (resolved.modules.organizations && suite.organizations) {
       if (ownHooks.onMemberRemoved) suite.organizations.whenMemberRemoved(ownHooks.onMemberRemoved);
+      if (ownHooks.onMemberRoleChanged) suite.organizations.whenMemberRoleChanged(ownHooks.onMemberRoleChanged);
       if (ownHooks.onOrganizationDeleted) suite.organizations.whenDeleted(ownHooks.onOrganizationDeleted);
     }
     // Someone asking to delete their account, or taking it back: the host's one deletion, for every module.

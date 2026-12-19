@@ -162,7 +162,7 @@ const PER_SEAT_PRO = {
   ...PER_SEAT_FREE,
   'capture.native': true,
   'links.max': 1,
-  'track.days': 30,
+  'track.days': 90,         // as many as an organization's (`org.track.days`)
   'viewers.max': 30,
   insights: true,
 };

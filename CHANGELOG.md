@@ -3,6 +3,26 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.363.0 — 2026-12-19
+
+- **An app hears when a member's role changes** (`organizations.js`, `app.js`, `host.js`). Before,
+  only someone joining or going was told, so an app whose roles give access to something could not
+  take it back at once when the role went.
+  - `organizations.whenMemberRoleChanged(hook)`, and `createSuite({ hooks: { onMemberRoleChanged } })`
+    for an app on its own or a module of a host: `hook({ organization, userId, role, previous, by })`,
+    once the role is the new one and inside the change's transaction; a hook that throws undoes it.
+    `by` is who changed it, null for the app.
+  - It hears the heir who becomes owner when the last one's account goes or hands the group over
+    too. The same role set again, a change refused and what an import brings tell nothing.
+  - `organizations.setRole(id, userId, role, { by })`: `by` is new and optional. The generic route
+    passes who asked.
+- **`PLANS=cronum-per-seat`: Pro keeps 90 days** (`track.days`, it was 30), as many as an
+  organization's plan keeps of what the organization owns (`org.track.days`).
+
+  Nothing to change in an app without its own hook. One on `cronum-per-seat` keeps what its Pro
+  accounts recorded 90 days from this version on: what it says about it (its privacy notice) moves
+  with it.
+
 ## 0.362.0 — 2026-12-18
 
 - **A group can be deleted from its routes** (`api.js`, `app.js`, /admin › Groups). Before, only

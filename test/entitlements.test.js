@@ -199,7 +199,7 @@ test('PLANS=cronum-per-seat: Free, Team for an organization paid per seat, and P
   assert.deepEqual(e.describe().plans.map((p) => [p.id, p.name]), [['free', 'Free'], ['org', 'Team'], ['pro', 'Pro']]);
   assert.equal(e.describe().defaultPlan, 'free');
   const free = { mcp: false, 'capture.native': false, 'links.max': 0, 'track.days': 1, 'viewers.max': 0 };
-  const pro = { mcp: false, 'capture.native': true, 'links.max': 1, 'track.days': 30, 'viewers.max': 30 };
+  const pro = { mcp: false, 'capture.native': true, 'links.max': 1, 'track.days': 90, 'viewers.max': 30 };
   assert.deepEqual(e.of(ada).features, free);
   assert.equal(e.can(ada, 'capture.native'), false, 'Pro’s only');
   assert.equal(e.can(root, 'capture.native'), true, 'the admin is never limited');
@@ -248,7 +248,7 @@ test('PLANS=cronum-per-seat: what an organization owns is read by its own plan, 
   assert.deepEqual(e.errors, []);
   const nothingOwned = { 'org.links.max': 0, 'org.viewers.max': 0, 'org.track.days': 0, 'org.insights': false };
   const free = { mcp: false, 'capture.native': false, 'links.max': 0, 'track.days': 1, 'viewers.max': 0, insights: false, ...nothingOwned };
-  const pro = { ...free, 'capture.native': true, 'links.max': 1, 'track.days': 30, 'viewers.max': 30, insights: true };
+  const pro = { ...free, 'capture.native': true, 'links.max': 1, 'track.days': 90, 'viewers.max': 30, insights: true };
   const team = { ...free, 'org.links.max': null, 'org.viewers.max': 200, 'org.track.days': 90, 'org.insights': true };
   assert.deepEqual(PLAN_CATALOGS['cronum-per-seat'].free.features, free, 'every key of the catalog, and no other');
   assert.deepEqual(PLAN_CATALOGS['cronum-per-seat'].pro.features, pro, 'Pro, one person’s, gives nothing an organization owns');

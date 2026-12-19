@@ -135,7 +135,8 @@ const SEEDED_ADMIN_EMAIL = 'suite.admin_email_confirmed';
  *   onUserCreated(user), onUserRemoved(userId);
  *   onDeletionRequested(user), onDeletionCancelled(user): its owner asked to delete an account, or
  *     took it back (account-deletion.js), awaited after the change; one that fails is only logged;
- *   with modules.organizations, onMemberRemoved({ organization, userId, role, reason, by }) and
+ *   with modules.organizations, onMemberRemoved({ organization, userId, role, reason, by }),
+ *     onMemberRoleChanged({ organization, userId, role, previous, by }) and
  *     onOrganizationDeleted({ organization, reason, by }), inside the change's transaction
  *     (organizations.js: the app deletes its own rows with them; one that throws undoes it all);
  *   texts(req, user) → { lang, t } for the OAuth consent screen (oauth-page.js, with app.color
@@ -246,6 +247,7 @@ export function createSuite({
     accounts.whenRemoved((userId) => organizations.forgetUser(userId));
     // The app deletes its own rows of a member who goes and of a group deleted, in the same transaction.
     if (hooks.onMemberRemoved) organizations.whenMemberRemoved(hooks.onMemberRemoved);
+    if (hooks.onMemberRoleChanged) organizations.whenMemberRoleChanged(hooks.onMemberRoleChanged);
     if (hooks.onOrganizationDeleted) organizations.whenDeleted(hooks.onOrganizationDeleted);
   }
 

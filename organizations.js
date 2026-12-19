@@ -25,7 +25,9 @@
  * default of a managed kind) is deleted when its last member goes, instead of
  * archived. The app hears, inside the same transaction, of each member who
  * goes (`whenMemberRemoved`) and of each group deleted (`whenDeleted`), so it
- * deletes its own rows with them; a hook that throws undoes the whole change.
+ * deletes its own rows with them, and of each member whose role changes
+ * (`whenMemberRoleChanged`), so what the role gave them ends with it; a hook
+ * that throws undoes the whole change.
  * Each membership that goes is told once: by `whenMemberRemoved`, except the
  * memberships a group still has when it is deleted whole (`remove`), which
  * `whenDeleted` tells. Without kinds everything behaves as before.
@@ -172,6 +174,7 @@ export function createOrganizations({
   /** Who hears of a member who goes, and of a group deleted: inside the change's transaction. */
   const memberHooks = [];
   const addedHooks = [];
+  const roleHooks = [];
   const deletedHooks = [];
   /** Billing's: after every app's, whenever each joined (a host's modules join after the suite). */
   const lastDeletedHooks = [];
@@ -266,15 +269,32 @@ export function createOrganizations({
     });
   }
 
-  function setRole(organizationId, userId, role) {
-    checkRole(role);
-    const current = roleOf(organizationId, userId);
-    if (!current) throw notFound('member_not_found');
-    if (current === 'owner' && role !== 'owner' && owners(organizationId) <= 1) throw conflict('last_owner');
-    // A member moved into a seat role takes a seat, as one who joins in it does. With every member
-    // in a seat (no seatRoles) a role change takes none: the person already had theirs.
-    if (!takesSeat(current) && takesSeat(role)) checkSeat(organizationId);
+  /**
+   * Writes a member's role and tells the app's hooks, once it is the new one and inside the change's
+   * transaction: every path that changes the role of someone already in a group goes through here
+   * (`setRole`, and the heir who becomes owner in `forgetUser` and `handOver`). The same role again
+   * tells nothing.
+   */
+  const changeRole = (organizationId, userId, role, by = null) => {
+    const previous = roleOf(organizationId, userId);
+    if (previous === role) return;
     database.run('UPDATE memberships SET role = ? WHERE organization_id = ? AND user_id = ?', role, organizationId, userId);
+    if (!roleHooks.length) return;
+    const organization = rowOf(organizationId);
+    for (const hook of roleHooks) hook({ organization, userId, role, previous, by });
+  };
+
+  function setRole(organizationId, userId, role, { by = null } = {}) {
+    return database.tx(() => {
+      checkRole(role);
+      const current = roleOf(organizationId, userId);
+      if (!current) throw notFound('member_not_found');
+      if (current === 'owner' && role !== 'owner' && owners(organizationId) <= 1) throw conflict('last_owner');
+      // A member moved into a seat role takes a seat, as one who joins in it does. With every member
+      // in a seat (no seatRoles) a role change takes none: the person already had theirs.
+      if (!takesSeat(current) && takesSeat(role)) checkSeat(organizationId);
+      changeRole(organizationId, userId, role, by);
+    });
   }
 
   /**
@@ -448,8 +468,8 @@ export function createOrganizations({
    * group it was the last owner of passes to its oldest admin, or else its
    * oldest member, those in a seat role last; a group left with nobody is
    * archived, or deleted when its kind says so (`onEmpty: 'delete'`). The app's
-   * hooks hear of each membership that goes (reason `account_deleted`) and of
-   * each group deleted, inside the removal's transaction.
+   * hooks hear of each heir's new role, of each membership that goes (reason
+   * `account_deleted`) and of each group deleted, inside the removal's transaction.
    */
   function forgetUser(userId) {
     return database.tx(() => {
@@ -463,7 +483,7 @@ export function createOrganizations({
         } else if (role === 'owner' && owners(id) <= 1) {
           const heir = heirOf(id, userId);
           if (heir != null) {
-            database.run("UPDATE memberships SET role = 'owner' WHERE organization_id = ? AND user_id = ?", id, heir);
+            changeRole(id, heir, 'owner');
           } else if (archive(id)) {
             // Nobody left in it: what it pays would renew with nobody to cancel it (billing hooks this).
             // Noted in the log, as a deletion is.
@@ -495,7 +515,7 @@ export function createOrganizations({
       const heir = heirOf(organizationId, userId);
       if (!role || heir == null) return null;
       const inherits = role === 'owner' && owners(organizationId) <= 1;
-      if (inherits) database.run("UPDATE memberships SET role = 'owner' WHERE organization_id = ? AND user_id = ?", organizationId, heir);
+      if (inherits) changeRole(organizationId, heir, 'owner');
       memberGoes(rowOf(organizationId), userId, role, 'handed_over', null);
       database.run('DELETE FROM memberships WHERE organization_id = ? AND user_id = ?', organizationId, userId);
       return inherits ? heir : null;
@@ -568,6 +588,12 @@ export function createOrganizations({
     whenMemberRemoved: (hook) => { memberHooks.push(hook); },
     /** `hook({ organization, userId, role, invitedBy })`, after a membership is made, in its transaction. */
     whenMemberAdded: (hook) => { addedHooks.push(hook); },
+    /**
+     * `hook({ organization, userId, role, previous, by })`, after someone already in a group changes
+     * role, in the change's transaction: `role` is the new one, `previous` the one they had, and `by`
+     * who changed it (null for the app, and for the heir of an owner who goes).
+     */
+    whenMemberRoleChanged: (hook) => { roleHooks.push(hook); },
     /**
      * `hook({ organization, reason, by })`, before a group is deleted: reason `empty`, or the
      * caller's. `{ last: true }`: after every other's, whenever they were added (billing's).

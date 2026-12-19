@@ -186,6 +186,60 @@ test('the app hears of each member who goes and each group deleted, inside the t
   assert.deepEqual(profiles(home.id), [people.ada]);
 });
 
+test('the app hears of each member whose role changes, inside the transaction, the heir of a last owner included', async (t) => {
+  const { accounts, organizations, people } = setup(t, { roles: ['owner', 'admin', 'agent', 'member'], kinds: { team: { onEmpty: 'delete' } } });
+  const heard = [];
+  let fail = false;
+  organizations.whenMemberRoleChanged(({ organization, userId, role, previous, by }) => {
+    heard.push([organization.name, userId, previous, role, by]);
+    // Told once the role is the new one: what the app asks by role answers as from now on.
+    assert.equal(organizations.roleOf(organization.id, userId), role);
+    if (fail) throw new Error('the app says no');
+  });
+  const desk = organizations.create({ name: 'Desk', kind: 'team', ownerId: people.ada });
+  organizations.addMember(desk.id, people.bob, 'agent');
+  assert.deepEqual(heard, [], 'joining is whenMemberAdded’s');
+
+  organizations.setRole(desk.id, people.bob, 'member', { by: people.ada });
+  organizations.setRole(desk.id, people.bob, 'agent');
+  organizations.setRole(desk.id, people.bob, 'agent', { by: people.ada });
+  assert.deepEqual(heard, [['Desk', people.bob, 'agent', 'member', people.ada], ['Desk', people.bob, 'member', 'agent', null]],
+    'the same role again tells nothing');
+  heard.length = 0;
+  assert.equal(code(() => organizations.setRole(desk.id, people.ada, 'member')), '409 last_owner');
+  assert.equal(code(() => organizations.setRole(desk.id, people.eve, 'member')), '404 member_not_found');
+  assert.deepEqual(heard, [], 'a change refused tells nothing');
+
+  // A hook that throws undoes the change, and an account's deletion with it.
+  fail = true;
+  assert.throws(() => organizations.setRole(desk.id, people.bob, 'member'), /the app says no/);
+  assert.equal(organizations.roleOf(desk.id, people.bob), 'agent');
+  assert.throws(() => accounts.remove(people.ada), /the app says no/);
+  assert.equal(organizations.roleOf(desk.id, people.ada), 'owner');
+  fail = false;
+  heard.length = 0;
+
+  // The last owner's account goes: whoever inherits leaves the role they had.
+  accounts.remove(people.ada);
+  assert.deepEqual(heard, [['Desk', people.bob, 'agent', 'owner', null]]);
+  // And the same when a hand-over makes someone the owner.
+  heard.length = 0;
+  organizations.addMember(desk.id, people.eve, 'agent');
+  assert.equal(organizations.handOver(desk.id, people.bob), people.eve);
+  assert.deepEqual(heard, [['Desk', people.eve, 'agent', 'owner', null]]);
+
+  // Through the generic route, by whoever asked; createSuite registers the app's hook.
+  const told = [];
+  const { suite, as } = await serve(t, { hooks: { onMemberRoleChanged: ({ userId, role, previous, by }) => told.push([userId, previous, role, by]) } });
+  const ada = suite.accounts.create({ username: 'ada', password: 'ada-password' });
+  const bob = suite.accounts.create({ username: 'bob', password: 'bob-password' });
+  const club = suite.organizations.create({ name: 'Club', ownerId: ada.id });
+  suite.organizations.addMember(club.id, bob.id, 'member');
+  const adaWeb = await as('ada');
+  assert.equal((await adaWeb('PATCH', `/api/orgs/${club.id}/members/${bob.id}`, { role: 'admin' })).status, 200);
+  assert.deepEqual(told, [[bob.id, 'member', 'admin', ada.id]]);
+});
+
 test('the last member out deletes a group of a kind that says so, whole; other kinds are archived as before', (t) => {
   const { database, accounts, audit, organizations, people, profile } = setup(t, {
     kinds: { ...FAMILY, team: { onEmpty: 'delete' } },

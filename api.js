@@ -1413,7 +1413,7 @@ export function registerOrganizationsApi(router, { organizations, audit = null, 
     const theirs = organizations.roleOf(id, target);
     // Only owners make or unmake owners; an admin can't touch an owner.
     if ((body.role === 'owner' || theirs === 'owner') && myRole !== 'owner') throw forbidden('organization_role');
-    organizations.setRole(id, target, body.role);
+    organizations.setRole(id, target, body.role, { by: user.id });
     record(ctx, 'org.member.role', id, 'user', target, { role: body.role });
     sendJson(ctx.res, 200, { members: organizations.membersOf(id) });
   });
