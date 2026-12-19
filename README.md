@@ -499,6 +499,26 @@ export const DATA = {
   (`organizations: [{ id, name }]`), and nothing changes. The administrator's plan says, for each
   account here, which groups "replace" would take it out of (`targets[].hand_over`), and the admin
   panel names them under the choice and in its confirmation.
+- **Groups only in the whole install's copy** (`copyKinds: []`, v0.360.0): someone's own copy takes
+  no group, no membership and no row of a group, and erasing their data or "replace" never empties
+  or hands over one; the whole install's copy carries them all, as above.
+- **A row of an account or of a group** (`owner`, v0.360.0): a table whose rows are each a person's
+  or a group's, never both, names the two references that say whose:
+
+  ```js
+  boards: { refs: { owner_user_id: 'users', organization_id: 'organizations' },
+            owner: { user: 'owner_user_id', organization: 'organization_id' } },
+  ```
+
+  A row is the account's when its user column names one; when it names none (NULL, or 0 in a
+  column that can't be NULL, as no id is 0) it is the group's its organization column names, which
+  must allow NULL. Copies and erasing treat it as that account's row or that group's, and the tables
+  that point at it follow it: a group's board comes back with 0 and the group's id here, its cards
+  and who works on it with it; a row that names nobody never comes in.
+- **A table keyed by its group** (`organization_id INTEGER PRIMARY KEY REFERENCES organizations`,
+  v0.360.0): a group's one row (its profile, say), declared with `refs: { organization_id:
+  'organizations' }`. When the group already has its row here, the copy's isn't written again and
+  counts under `merged`, as `onePerOrganization` does.
 - With neither `organizations` nor a table that points at them, nothing of organizations travels
   and a copy that has them is refused (`unknown_table`), as a core before 0.84.0 does.
 

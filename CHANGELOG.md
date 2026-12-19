@@ -3,6 +3,33 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.360.0 — 2026-12-18
+
+- **The whole install's copy carries the rows an app keeps for an organization in a table it
+  shares with accounts** (`portability.js`). A table whose rows are each a person's or a group's
+  (a board of one's own, or a team's) couldn't be declared: every table needed one NOT NULL
+  reference that says whose, so such an app kept 0 in its account column for a group's row, which
+  the whole install's copy wrote out and its import dropped as the row of no account it brought.
+  Moving an install that way lost every group's rows. Now:
+  - **`owner: { user, organization }`** on a table names its two references that say whose a row
+    is. The account's its user column names; when that column names none (NULL, or 0 in a column
+    that can't be NULL), the group's its organization column names, which must allow NULL. Copies,
+    erasing and "replace" treat each row as that account's or that group's, and the tables that
+    point at it follow it: a group's row comes back with 0 and the group's id here, with its
+    members, waiting invitations, plans and seats, which the whole install's copy already carried.
+    A row that names nobody never comes in.
+  - **`organizations.copyKinds: []`**: someone's own copy takes no group (no organization, no
+    membership, no row of a group), and erasing their data or "replace" never empties or hands one
+    over; only the whole install's copy carries groups. Left out, every kind travels, as before.
+  - **A table keyed by its group** (`organization_id INTEGER PRIMARY KEY REFERENCES
+    organizations`) can be declared (`refs: { organization_id: 'organizations' }`): its key counts
+    as the NOT NULL reference it is, and when the group already has its row here the copy's isn't
+    written again (`merged`), as `onePerOrganization` does.
+
+  An app that declares none of these sees no change. The start refuses an `owner` that isn't two of
+  the table's references, one to users and one to organizations, or whose organization column
+  can't be NULL.
+
 ## 0.359.1 — 2026-12-18
 
 - **Nothing slides a module's views sideways any more** (`kit.css`, `.kit-shell`). The frame clipped

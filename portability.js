@@ -245,6 +245,25 @@ export function dataImportsSchema(d) {
  * `organizations: {}` alone carries the groups, their memberships, plans and
  * payments in the whole install's copy of an app without tables of its own
  * for them. Without either, nothing of organizations travels, as before.
+ * `copyKinds: []` carries no group in someone's own copy, nor empties one with
+ * their data: the groups and their rows travel only in the whole install's.
+ *
+ * **A row of an account or of a group** (`owner`): a table whose rows are each
+ * a person's or a group's, never both (a board of one's own, or a team's), says
+ * which two of its references tell whose:
+ *
+ *   boards: { refs: { owner_user_id: 'users', organization_id: 'organizations' },
+ *             owner: { user: 'owner_user_id', organization: 'organization_id' } },
+ *
+ * A row is the account's its user column names; when that column names none
+ * (NULL, or 0 in a column that can't be NULL: no id is 0) it is the group's its
+ * organization column names, which must allow NULL. Each copy and erase treats
+ * it as that account's row or that group's, and what points at it follows: a
+ * group's 0 comes back as 0, and a row that names nobody never comes in.
+ *
+ * **A table keyed by its group** (`organization_id INTEGER PRIMARY KEY
+ * REFERENCES organizations`): a group's one row by its key, found again on
+ * import as `onePerOrganization` finds it.
  *
  * **One row per group** (`onePerOrganization: true`, on a table whose NOT NULL
  * reference to organizations is UNIQUE, such as one row per family): when the
@@ -298,12 +317,15 @@ export function describeData(database, declaration = {}, { organizationRoles } =
       const at = outer ? -1 : names.indexOf(target);
       if (!outer && at < 0) { errors.push(`${name}.${column}: "${target}" is not one of the tables declared`); continue; }
       const deferred = at >= index;
-      const required = Number(col.notnull) === 1;
+      // An INTEGER PRIMARY KEY is the row's id and never NULL: a table keyed by its group is a group's.
+      const rowid = key.length === 1 && key[0].name === column && /^integer$/i.test(col.type);
+      const required = Number(col.notnull) === 1 || rowid;
       if (deferred && required) errors.push(`${name}.${column} points at ${target}, declared at or after ${name}: the column must allow NULL`);
       if (deferred && !keyed) errors.push(`${name}.${column}: a table without an integer id can only point at earlier tables`);
       refs.push({ column, target, required, deferred });
     }
-    if (!refs.some((r) => r.required)) {
+    const owner = ownerOf(spec.owner, refs, name, errors);
+    if (!owner && !refs.some((r) => r.required)) {
       errors.push(`${name}: it needs a NOT NULL reference to users, to organizations or to an earlier table, or whose rows they are can't be told`);
     }
     let file = null;
@@ -334,6 +356,9 @@ export function describeData(database, declaration = {}, { organizationRoles } =
         errors.push(`${name}.onePerOrganization: a table with an integer id and one NOT NULL reference to organizations`);
       } else onePer = toGroups[0].column;
     }
+    // A table keyed by its group (`organization_id INTEGER PRIMARY KEY`) has one row per group by its key.
+    const keyedByGroup = key.length === 1 && refs.find((r) => r.column === key[0].name && r.target === 'organizations');
+    if (keyedByGroup) onePer = keyedByGroup.column;
     // Columns gone since copies were made: still in old copies, read past.
     const dropped = new Set();
     if (spec.dropped != null) {
@@ -347,7 +372,7 @@ export function describeData(database, declaration = {}, { organizationRoles } =
       }
     }
     tables.push({
-      name, keyed, key: key.map((c) => c.name), columns: new Set(columns.keys()), refs, file, was, onePer, dropped,
+      name, keyed, key: key.map((c) => c.name), columns: new Set(columns.keys()), refs, file, was, onePer, dropped, owner,
       types: new Map(info.map((c) => [c.name, affinityOf(c.type)])),
       clean: typeof spec.clean === 'function' ? spec.clean : null,
       limits: limitsOf(spec.limits, columns, name, errors),
@@ -510,16 +535,17 @@ function organizationsOf(spec, pointedAt, errors, installRoles) {
       errors.push("organizations.leave is now the suite's whenMemberRemoved hook (createSuite's onMemberRemoved), which hears a hand-over with reason 'handed_over'");
     } else if (!ORGANIZATION_OPTIONS.includes(option)) errors.push(`organizations.${option} is not an option (${ORGANIZATION_OPTIONS.join(', ')})`);
   }
-  const names = (option, pattern) => {
+  const names = (option, pattern, { none = false } = {}) => {
     const value = given[option];
     if (value == null) return null;
-    if (!Array.isArray(value) || !value.length || !value.every((v) => typeof v === 'string' && pattern.test(v))) {
-      errors.push(`organizations.${option}: a list of kinds, such as ['family'], or left out for every one`);
+    if (!Array.isArray(value) || (!none && !value.length) || !value.every((v) => typeof v === 'string' && pattern.test(v))) {
+      errors.push(`organizations.${option}: a list of kinds, such as ['family'],${none ? ' [] for none,' : ''} or left out for every one`);
       return null;
     }
     return new Set(value);
   };
-  const copyKinds = names('copyKinds', KIND_NAME);
+  // `[]`: someone's own copy takes no group; only the whole install's carries them.
+  const copyKinds = names('copyKinds', KIND_NAME, { none: true });
   // A misspelt role would carry the group in nobody's copy, without a word.
   let copyRoles = null;
   if (given.copyRoles != null) {
@@ -538,6 +564,43 @@ function organizationsOf(spec, pointedAt, errors, installRoles) {
     }
   }
   return { copyKinds, copyRoles, mapOntoOwn };
+}
+
+/**
+ * A table's `owner`, checked: its rows are each an account's or a group's, never both →
+ * { user, organization }, the two columns of `refs` that say whose, or null. A row is the
+ * account's its user column names; when that column names none (NULL, or 0 where it can't be
+ * NULL: no id is 0), it is the group's its organization column names, which must allow NULL.
+ * Marks both references `owner`: whose a row is is decided by the pair, not by each of them.
+ */
+function ownerOf(spec, refs, name, errors) {
+  if (spec == null) return null;
+  const shape = `${name}.owner: { user: a column of refs that points at users, organization: one that points at organizations }`;
+  if (!isObject(spec) || Object.keys(spec).sort().join(',') !== 'organization,user') {
+    errors.push(shape);
+    return null;
+  }
+  const user = refs.find((r) => r.column === spec.user && r.target === 'users');
+  const group = refs.find((r) => r.column === spec.organization && r.target === 'organizations');
+  if (!user || !group) {
+    errors.push(shape);
+    return null;
+  }
+  if (group.required) {
+    errors.push(`${name}.owner.organization: ${group.column} must allow NULL, as an account's row has no group`);
+    return null;
+  }
+  user.owner = true;
+  group.owner = true;
+  return { user: user.column, organization: group.column };
+}
+
+/** Whose a row of a table with `owner` is: { user } or { organization }, or null when it names nobody. */
+function ownerOfRow(table, row) {
+  const user = row[table.owner.user];
+  if (user != null && user !== 0) return { user };
+  const organization = row[table.owner.organization];
+  return organization != null ? { organization } : null;
 }
 
 /**
@@ -673,14 +736,27 @@ export function* selectingRows(model, rowsOf, inside, { account = null, organiza
       let concerns = false;
       for (const ref of table.refs) {
         const value = row[ref.column];
-        // A reference to a later table is settled below, once that table is decided.
-        if (value == null || ref.deferred) continue;
+        // A reference to a later table is settled below, once that table is decided; whose a row
+        // of an account or a group is, by the pair (`owner`) after this.
+        if (value == null || ref.deferred || ref.owner) continue;
         const isIn = ref.target === 'users' ? inside(value)
           : ref.target === 'organizations' ? organizations(value) : ids.get(ref.target).has(value);
         if (account != null && (ref.target === 'users' ? value === account : isIn && ref.required)) concerns = true;
         if (isIn) continue;
         if (ref.required) belongs = false;
         else row[ref.column] = null;
+      }
+      if (table.owner) {
+        const whose = ownerOfRow(table, row);
+        if (whose?.user != null) {
+          if (account != null && whose.user === account) concerns = true;
+          if (!inside(whose.user)) belongs = false;
+          // An account's row that also names a group keeps it only when the group is in the copy.
+          else if (row[table.owner.organization] != null && !organizations(row[table.owner.organization])) {
+            row[table.owner.organization] = null;
+          }
+        } else if (whose?.organization == null || !organizations(whose.organization)) belongs = false;
+        else if (account != null) concerns = true;
       }
       if (belongs) {
         rows.push(row);
@@ -716,8 +792,14 @@ export function ownership(model, rowsOf, { soleMember = () => null } = {}) {
     const byId = new Map();
     for (const row of rowsOf(table.name)) {
       let set = null;
+      if (table.owner) {
+        // A row of an account is theirs; a group's, its one member's when it has only one.
+        const whose = ownerOfRow(table, row);
+        const sole = whose?.organization != null ? soleMember(whose.organization) : null;
+        set = new Set(whose?.user != null ? [whose.user] : sole == null ? [] : [sole]);
+      }
       for (const ref of table.refs) {
-        if (!ref.required) continue;
+        if (!ref.required || ref.owner) continue;
         const value = row[ref.column];
         const sole = ref.target === 'organizations' ? soleMember(value) : null;
         const of = ref.target === 'users' ? new Set([value])
@@ -981,7 +1063,7 @@ export function createPortability({
       for (const row of rows) {
         for (const ref of table.refs) {
           const value = row[ref.column];
-          if (value == null) continue;
+          if (value == null || (ref.owner && value === 0)) continue;
           if (ref.target === 'users') people.add(Number(value));
           else if (ref.target !== 'organizations') {
             if (!above.has(ref.target)) above.set(ref.target, new Set());
@@ -1419,7 +1501,10 @@ export function createPortability({
         seen.add(row.id);
       }
       for (const ref of table.refs) {
-        if (row[ref.column] != null && !isId(row[ref.column])) throw invalidData(table.name, { column: ref.column });
+        const value = row[ref.column];
+        if (value != null && !isId(value) && !(ref.owner && ref.target === 'users' && value === 0)) {
+          throw invalidData(table.name, { column: ref.column });
+        }
       }
       if (table.file && (typeof row[table.file.path] !== 'string' || !row[table.file.path])) {
         throw invalidData(table.name, { column: table.file.path });
@@ -2239,16 +2324,17 @@ export function createPortability({
             if (table.keyed) delete values.id;
             for (const ref of table.refs) {
               const old = row[ref.column];
-              if (old == null) continue;
+              // An owner's user column holding 0 names nobody: the row is its group's, and so it stays.
+              if (old == null || (ref.owner && old === 0)) continue;
               values[ref.column] = ref.target === 'users' ? userMap.get(old) ?? null
                 : ref.target === 'organizations' ? orgMap.get(old) ?? null
                   : ref.deferred ? null : newIds.get(ref.target).get(old) ?? null;
             }
             if (table.onePer && values[table.onePer] != null) {
-              const existing = database.get(`SELECT id FROM ${quote(table.name)} WHERE ${quote(table.onePer)} = ?
-                ORDER BY id LIMIT 1`, values[table.onePer]);
+              const existing = database.get(`SELECT ${table.keyed ? 'id' : '1 AS here'} FROM ${quote(table.name)}
+                WHERE ${quote(table.onePer)} = ? ${table.keyed ? 'ORDER BY id ' : ''}LIMIT 1`, values[table.onePer]);
               if (existing) {
-                newIds.get(table.name).set(row.id, Number(existing.id));
+                if (table.keyed) newIds.get(table.name).set(row.id, Number(existing.id));
                 merged[table.name] = (merged[table.name] || 0) + 1;
                 continue;
               }
