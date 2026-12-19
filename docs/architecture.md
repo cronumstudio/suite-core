@@ -1378,6 +1378,14 @@ group a copy carries:
 - `organizations.remove(id, { reason, by })` deletes a group whatever it holds: its plan grants
   (which name it by id), invitations, memberships and the row, in one transaction, with an
   `org.delete` audit entry (its other entries keep their target, without the reference).
+- Its routes (v0.362.0): an owner deletes a group with `DELETE /api/orgs/:id`, asked as deleting
+  one's account is (`confirm: true`, the password and the second step's code, `identityCheck`), a
+  managed kind refused as above; the admin deletes any group with
+  `DELETE /api/admin/organizations/:id`, from /admin › Groups. Both call `remove` with the reason
+  `deleted` and who did it. A group that pays for a subscription that would go on renewing waits
+  for it to end (409 `organization_paying`, `billing.organizationRenews`), unless its deletion
+  stops that renewal (`billing.stopOnOrganizationDeleted`); a table of the app's that still points
+  at the group, with no hook to delete its rows, undoes the deletion (409 `organization_in_use`).
 
 The app hears, inside the change's transaction, of each member who goes
 (`whenMemberRemoved({ organization, userId, role, reason, by })`, reason `left`, `removed`,

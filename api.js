@@ -791,6 +791,7 @@ export function registerAdminApi(router, {
   accounts, entitlements = null, organizations = null, sessions = null, audit = null, twoFactor = null,
   devices = null, revokeEverything, sharedLogin = null,
   confirmAdmin = null, localPasswords = true, logins = null, deletion = null, overview = null,
+  organizationPays = null,
 }) {
   // The identity provider, where its login is shared with other apps (config.accounts.sharedIdentity) and it can say who else uses it.
   const sharedIdentity = Boolean(sharedLogin?.otherApps && sharedLogin?.deleteIdentity && sharedLogin?.unmark);
@@ -1232,6 +1233,21 @@ export function registerAdminApi(router, {
         sendJson(ctx.res, 200, { grants: entitlements.grantsOf('organization', id) });
       });
     }
+
+    /**
+     * A group deleted by the admin, for good, as its owner would (`DELETE /api/orgs/:id`), a kind
+     * the app manages too: the app's own rows of it, its plan grants, invitations and memberships.
+     * The panel asks first, as it does before deleting an account. A group whose subscription still
+     * renews waits for it to end (`organizationPays`, 409 `organization_paying`).
+     */
+    router.delete('/api/admin/organizations/:id', (ctx) => {
+      requireAdmin(ctx);
+      const id = idOf(ctx.params.id);
+      if (!organizations.exists(id)) throw notFound('organization_not_found');
+      if (organizationPays?.(id)) throw conflict('organization_paying');
+      deleteGroup(organizations, id, ctx.user.id);
+      sendJson(ctx.res, 200, { ok: true });
+    });
   }
 
   if (audit) {
@@ -1261,10 +1277,28 @@ export function registerAdminApi(router, {
 }
 
 /**
+ * A group deleted for good from a route (organizations.remove): the app's own rows of it first, in
+ * the same transaction (createSuite's onOrganizationDeleted). A table of the app's that still points
+ * at the group, with no hook to delete its rows, undoes it all: 409 `organization_in_use` instead of
+ * a failure, and nothing is gone.
+ */
+function deleteGroup(organizations, id, by) {
+  try {
+    organizations.remove(id, { by });
+  } catch (err) {
+    if (/FOREIGN KEY constraint failed/.test(String(err?.message))) throw conflict('organization_in_use');
+    throw err;
+  }
+}
+
+/**
  * People's own groups. `baseUrl` builds invitation links:
  * `${baseUrl}/?invitation=<token>`, which the web kit accepts after sign-in.
+ * `confirm(ctx, user, body)`: who deletes a group is asked as before deleting their account
+ * (identityCheck); without it, `confirm: true` alone. `organizationPays(id)`: whether the group pays
+ * for a subscription that would go on renewing after it is deleted, which keeps it until that ends.
  */
-export function registerOrganizationsApi(router, { organizations, audit = null, baseUrl = '' }) {
+export function registerOrganizationsApi(router, { organizations, audit = null, baseUrl = '', confirm = null, organizationPays = null }) {
   const record = (ctx, action, organizationId, targetType, targetId, meta) =>
     audit?.record({ action, actor: ctx.user, req: ctx.req, organizationId, targetType, targetId, meta });
   /**
@@ -1305,6 +1339,27 @@ export function registerOrganizationsApi(router, { organizations, audit = null, 
     // The fields it can change, by their names: never the request's own keys, which anyone writes.
     record(ctx, 'org.update', id, 'organization', id, { fields: ORG_FIELDS.filter((key) => body[key] !== undefined) });
     sendJson(ctx.res, 200, organization);
+  });
+
+  /**
+   * A group deleted by an owner, for good, with everything in it: the app's own rows of it first,
+   * then its plan grants, invitations and memberships (deleteGroup), each member's account staying.
+   * Asked as deleting one's account is: `confirm: true`, with the owner's password and code where
+   * the account has them here. A kind the app manages goes through the app's own routes; a group that
+   * still pays for a subscription that renews waits until it ends (409 `organization_paying`). The
+   * log has it as `org.delete`.
+   */
+  router.delete('/api/orgs/:id', async (ctx) => {
+    const user = requireUser(ctx);
+    const id = idOf(ctx.params.id);
+    organizations.requireRole(id, user.id, 'owner');
+    refuseManaged(organizations.get(id)?.kind);
+    if (organizationPays?.(id)) throw conflict('organization_paying');
+    const body = await readJson(ctx.req);
+    if (confirm) await confirm(ctx, user, body);
+    else if (body.confirm !== true) throw badRequest('confirm_required');
+    deleteGroup(organizations, id, user.id);
+    sendJson(ctx.res, 200, { ok: true });
   });
 
   // Its token and link let whoever has them join: shown once, kept as a hash.

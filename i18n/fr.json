@@ -89,7 +89,9 @@
   "errors.not_on_yourself": "Vous ne pouvez pas faire cela sur votre propre compte.",
   "errors.organization_not_found": "Ce groupe n’existe pas, ou vous n’en faites pas partie.",
   "errors.organization_role": "Votre rôle dans ce groupe ne le permet pas.",
+  "errors.organization_in_use": "L’app garde encore des données de ce groupe : il ne peut pas encore être supprimé.",
   "errors.organization_managed": "Les groupes de ce type se gèrent dans les écrans propres à l’app : faites-le là-bas.",
+  "errors.organization_paying": "Ce groupe paie encore un abonnement qui se renouvelle : annulez-le d’abord, puis supprimez le groupe une fois qu’il a pris fin.",
   "errors.organization_limit": "Vous êtes déjà dans autant de groupes de ce type que possible ({max}).",
   "errors.password_login_disabled": "Les comptes sont gérés par la page de connexion : utilisez « Se connecter ».",
   "errors.passwords_managed_elsewhere": "Le mot de passe se change sur la page de connexion, pas ici.",
@@ -660,6 +662,8 @@
     "other": "{n} membres occupent déjà une place : ils restent, et personne d’autre n’en prend une avant qu’une se libère."
   },
   "admin.organizations.giveHint": "Sans places, pas de limite de membres ; sans date de fin, pour toujours. Une modification donne la nouvelle formule à la place de l’ancienne, aussitôt.",
+  "admin.organizations.deleteText": "{name} disparaît pour de bon : ses membres le quittent (chacun garde son compte), ses invitations et sa formule prennent fin, et l’app supprime ce qu’elle garde du groupe.",
+  "admin.organizations.deleted": "Groupe supprimé",
   "admin.data.exportTitle": "Copie de toute l’installation",
   "admin.data.exportLead": "Un zip avec tous les comptes, leurs données et leurs pièces jointes : à garder, ou pour déplacer cette installation ailleurs. Il ne contient ni mots de passe, ni validation en deux étapes, ni sessions, ni jetons, ni abonnements aux notifications.",
   "admin.data.exportButton": "Télécharger la copie",

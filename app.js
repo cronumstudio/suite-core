@@ -1106,9 +1106,15 @@ export function createApp({
       mark: config.accounts.sharedIdentity ? identityMark(config.app) : null,
     });
   }
+  // Deleting a group (its owner, or the admin) waits while it pays for a subscription that would go
+  // on renewing: one its deletion doesn't stop (billing.stopOnOrganizationDeleted, with a provider
+  // that can stop one; a store's never can).
+  const organizationPays = organizations ? (id) => [billing, suite.stores].some((instance) => instance?.enabled
+    && instance.organizationRenews?.(id) === true
+    && !(config.billing?.stopOnOrganizationDeleted === true && instance.cancels === true)) : null;
   if (config.modules.admin) {
     registerAdminApi(api, {
-      accounts, entitlements, organizations, sessions, audit, twoFactor, revokeEverything: suite.revokeEverything,
+      accounts, entitlements, organizations, sessions, audit, twoFactor, revokeEverything: suite.revokeEverything, organizationPays,
       devices: suite.devices, sharedLogin: config.accounts.sharedIdentity ? suite.idp : null,
       confirmAdmin: workosSecurity?.confirmAdmin ?? null,
       // New accounts with a password: here, or a login at WorkOS where this install owns them (adminIdentity).
@@ -1192,7 +1198,13 @@ export function createApp({
       known: metricsKnown ?? ((name) => name === config.app.id),
     });
   }
-  if (organizations) registerOrganizationsApi(api, { organizations, audit, baseUrl: install.baseUrl });
+  if (organizations) {
+    registerOrganizationsApi(api, {
+      organizations, audit, baseUrl: install.baseUrl, organizationPays,
+      // Deleting a group is asked as deleting one's account is: the password and code again.
+      confirm: identityCheck({ limiter, twoFactor, localPasswords, providerPassword }),
+    });
+  }
   if (push) {
     registerPushApi(api, {
       push, texts, appName: config.app.name, sessionKeyOf: (ctx) => sessions.keyFor(ctx.sessionToken),

@@ -1136,6 +1136,20 @@ export function createBilling({
   }
 
   /**
+   * Whether a group pays here for a subscription that still renews, as far as this install knows:
+   * live, not cancelled for its period's end, and not stopped already (asked of the provider, or
+   * cancelled there first). Deleting the group waits on it where a deletion stops nothing
+   * (api.js, `billing.stopOnOrganizationDeleted`).
+   */
+  function organizationRenews(organizationId) {
+    const id = Number(organizationId);
+    return database.all(`SELECT ref FROM billing_subscriptions WHERE provider = ? AND subject_type = 'organization'
+      AND subject_id = ? AND status IN ('active', 'trialing', 'past_due') AND COALESCE(ending, 0) = 0`, source, id)
+      .some(({ ref }) => !['requested', 'already'].includes(database.get(`SELECT outcome FROM billing_events
+        WHERE provider = ? AND event_id = ?`, source, stopId(id, ref))?.outcome));
+  }
+
+  /**
    * An account that goes for good (account-deletion.js, and the admin's deletion in api.js): each
    * subscription the person pays for themselves ends now, every one asked even when another fails.
    * One the provider won't end but that renews no more (renewingNoMore) lapses on its day instead,
@@ -1546,7 +1560,7 @@ export function createBilling({
 
   return {
     enabled, errors, provider: source, offer, onSale, opensAt, founderOffer, apply, claim, founder, checkoutUrl, portalUrl, dashboardUrl, handleWebhook,
-    customerOf, linkCustomer, subscriptionsOf, stopRenewals, keepRenewals, endSubscriptions, stillRenews, forget,
+    customerOf, linkCustomer, subscriptionsOf, stopRenewals, keepRenewals, endSubscriptions, stillRenews, organizationRenews, forget,
     markOrganizationStop, sendStops, sendRefundStops, stopOrganization, keepOrganization, stopOriginsOf, organizationDeleted,
     organizationArchived,
     /** `hook({ outcome, event, subject, product, provider })` after each payment applied. */

@@ -251,7 +251,7 @@ export function createStoreBilling({
 
   return {
     enabled, errors, provider: source, kind: 'store', customerFor, salesFor, sync, handleWebhook, apply: billing.apply,
-    offer: billing.offer, customerOf: billing.customerOf, subscriptionsOf: billing.subscriptionsOf, forget: billing.forget,
+    offer: billing.offer, customerOf: billing.customerOf, subscriptionsOf: billing.subscriptionsOf, organizationRenews: billing.organizationRenews, forget: billing.forget,
     stopRenewals: billing.stopRenewals, keepRenewals: billing.keepRenewals, endSubscriptions: billing.endSubscriptions,
     manage: (ref) => provider?.manage?.(ref) ?? null, dashboardUrl: billing.dashboardUrl,
     whenApplied: billing.whenApplied,
