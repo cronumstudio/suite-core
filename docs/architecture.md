@@ -1963,6 +1963,13 @@ kit's), then Notes is built on it whole, then the others as they move to English
   out of every copy, the column's default (or the app's) on import. A whole install's copy also
   keeps `delete_after`, so an account waiting to be deleted still goes on that day after the move
   (only a disabled one: a date alone never sends an active account to the sweep).
+  Since v0.360.0 a table's rows can each be an account's or a group's (`owner: { user,
+  organization }`: the account its user column names, or when that names none —NULL, or 0 where
+  the column can't be NULL— the group its organization column names), so an app keeps a person's
+  boards and a team's in one table and both travel; `copyKinds: []` keeps every group out of
+  someone's own copy (and out of what erasing and "replace" empty), so groups travel only in the
+  whole install's; and a table keyed by its group (`organization_id INTEGER PRIMARY KEY`) is that
+  group's one row, found again on import as `onePerOrganization` finds it.
 - **Deleting one's own account** (**done**, v0.61.0, `account-deletion.js`; the GDPR's right to
   erasure). `POST /api/me/deletion` (`confirm: true`, and with a password here the password and
   the second step's code, as erasing one's data asks) disables the account at once —sessions and
