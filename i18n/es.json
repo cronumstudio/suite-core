@@ -619,6 +619,47 @@
   "admin.organizations.members": "Miembros",
   "admin.organizations.created": "Creado",
   "admin.organizations.none": "Todavía no hay grupos.",
+  "admin.organizations.roles.owner": {
+    "one": "1 propietario",
+    "other": "{n} propietarios"
+  },
+  "admin.organizations.roles.admin": {
+    "one": "1 administrador",
+    "other": "{n} administradores"
+  },
+  "admin.organizations.roles.member": {
+    "one": "1 miembro",
+    "other": "{n} miembros"
+  },
+  "admin.organizations.roles.other": "{role}: {n}",
+  "admin.organizations.seats": "Plazas",
+  "admin.organizations.plan": "Plan",
+  "admin.organizations.seatsOf": "{used} de {seats}",
+  "admin.organizations.seatsNoLimit": "{used}, sin límite",
+  "admin.organizations.byDefault": "{plan} (el de por defecto)",
+  "admin.organizations.grantsCount": {
+    "one": "1 plan en vigor",
+    "other": "{n} planes en vigor"
+  },
+  "admin.organizations.planButton": "Plan y plazas",
+  "admin.organizations.seatRoles": "Ocupan plaza los miembros con estos roles: {roles}. Los demás no.",
+  "admin.organizations.seatEveryone": "Cada miembro ocupa una plaza.",
+  "admin.organizations.inForce": "En vigor",
+  "admin.organizations.noGrant": "Sin plan dado: el grupo tiene el de por defecto.",
+  "admin.organizations.byAdmin": "Administración",
+  "admin.organizations.giveTitle": "Dar un plan",
+  "admin.organizations.changeTitle": "Cambiar este plan",
+  "admin.organizations.give": "Dar",
+  "admin.organizations.saveChange": "Guardar el cambio",
+  "admin.organizations.cancelChange": "No cambiarlo",
+  "admin.organizations.change": "Cambiar",
+  "admin.organizations.end": "Terminar",
+  "admin.organizations.endConfirm": "{name} pierde este plan y sus plazas ahora mismo.",
+  "admin.organizations.seatsBelow": {
+    "one": "1 miembro ya ocupa plaza: se queda, y nadie más entra en una hasta que quede una libre.",
+    "other": "{n} miembros ya ocupan plaza: se quedan, y nadie más entra en una hasta que quede una libre."
+  },
+  "admin.organizations.giveHint": "Sin plazas, sin límite de miembros; sin fecha de fin, para siempre. Un cambio da el plan nuevo en lugar del anterior al instante.",
   "admin.data.exportTitle": "Copia de toda la instalación",
   "admin.data.exportLead": "Un zip con todas las cuentas, sus datos y sus adjuntos: para guardarlo, o para llevar esta instalación a otro sitio. No lleva contraseñas, verificación en dos pasos, sesiones, tokens ni suscripciones de avisos.",
   "admin.data.exportButton": "Descargar la copia",

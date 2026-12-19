@@ -697,6 +697,15 @@ export function createEntitlements({
     when(startsAt, 'starts_at') || now, when(endsAt, 'ends_at'), now, note).lastInsertRowid;
   }
 
+  /**
+   * One grant in place of another, in one transaction: `oldId` is withdrawn and `fields` given
+   * (grant()'s), so whoever holds it is never a moment without it, nor with both. → the new id
+   */
+  const replaceGrant = (oldId, fields) => database.tx(() => {
+    revoke({ id: oldId });
+    return grant(fields);
+  });
+
   /** Revokes grants by id, or by where they came from (a cancelled subscription). */
   function revoke({ id = null, source = null, externalRef = null } = {}) {
     const now = iso(clock());
@@ -801,7 +810,7 @@ export function createEntitlements({
 
   return {
     errors, ignored, knows, of, ofMany, plansOfMany, ofOrganization, sourceOf, can, limit, require, allows, cutoff, cutoffOrganization, better, countDaily, countWeekly, dailyUsage, usedToday, usedThisWeek,
-    grant, revoke, setPlan, earlyAccessState, keepEarlyAccess, seatsOf, grantsOf, describe, forgetUsage,
+    grant, replaceGrant, revoke, setPlan, earlyAccessState, keepEarlyAccess, seatsOf, grantsOf, describe, forgetUsage,
     whenLimit: (hook) => { limitHooks.push(hook); }, limitReached,
   };
 }

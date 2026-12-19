@@ -619,6 +619,47 @@
   "admin.organizations.members": "Membres",
   "admin.organizations.created": "Créé",
   "admin.organizations.none": "Pas encore de groupe.",
+  "admin.organizations.roles.owner": {
+    "one": "1 propriétaire",
+    "other": "{n} propriétaires"
+  },
+  "admin.organizations.roles.admin": {
+    "one": "1 administrateur",
+    "other": "{n} administrateurs"
+  },
+  "admin.organizations.roles.member": {
+    "one": "1 membre",
+    "other": "{n} membres"
+  },
+  "admin.organizations.roles.other": "{role} : {n}",
+  "admin.organizations.seats": "Places",
+  "admin.organizations.plan": "Formule",
+  "admin.organizations.seatsOf": "{used} sur {seats}",
+  "admin.organizations.seatsNoLimit": "{used}, sans limite",
+  "admin.organizations.byDefault": "{plan} (celle par défaut)",
+  "admin.organizations.grantsCount": {
+    "one": "1 formule en vigueur",
+    "other": "{n} formules en vigueur"
+  },
+  "admin.organizations.planButton": "Formule et places",
+  "admin.organizations.seatRoles": "Les membres qui ont ces rôles occupent une place : {roles}. Les autres non.",
+  "admin.organizations.seatEveryone": "Chaque membre occupe une place.",
+  "admin.organizations.inForce": "En vigueur",
+  "admin.organizations.noGrant": "Aucune formule donnée : le groupe a celle par défaut.",
+  "admin.organizations.byAdmin": "Administration",
+  "admin.organizations.giveTitle": "Donner une formule",
+  "admin.organizations.changeTitle": "Modifier cette formule",
+  "admin.organizations.give": "Donner",
+  "admin.organizations.saveChange": "Enregistrer la modification",
+  "admin.organizations.cancelChange": "Ne pas la modifier",
+  "admin.organizations.change": "Modifier",
+  "admin.organizations.end": "Arrêter",
+  "admin.organizations.endConfirm": "{name} perd cette formule et ses places dès maintenant.",
+  "admin.organizations.seatsBelow": {
+    "one": "1 membre occupe déjà une place : il reste, et personne d’autre n’en prend une avant qu’une se libère.",
+    "other": "{n} membres occupent déjà une place : ils restent, et personne d’autre n’en prend une avant qu’une se libère."
+  },
+  "admin.organizations.giveHint": "Sans places, pas de limite de membres ; sans date de fin, pour toujours. Une modification donne la nouvelle formule à la place de l’ancienne, aussitôt.",
   "admin.data.exportTitle": "Copie de toute l’installation",
   "admin.data.exportLead": "Un zip avec tous les comptes, leurs données et leurs pièces jointes : à garder, ou pour déplacer cette installation ailleurs. Il ne contient ni mots de passe, ni validation en deux étapes, ni sessions, ni jetons, ni abonnements aux notifications.",
   "admin.data.exportButton": "Télécharger la copie",

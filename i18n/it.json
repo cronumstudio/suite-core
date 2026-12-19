@@ -619,6 +619,47 @@
   "admin.organizations.members": "Membri",
   "admin.organizations.created": "Creato",
   "admin.organizations.none": "Ancora nessun gruppo.",
+  "admin.organizations.roles.owner": {
+    "one": "1 proprietario",
+    "other": "{n} proprietari"
+  },
+  "admin.organizations.roles.admin": {
+    "one": "1 amministratore",
+    "other": "{n} amministratori"
+  },
+  "admin.organizations.roles.member": {
+    "one": "1 membro",
+    "other": "{n} membri"
+  },
+  "admin.organizations.roles.other": "{role}: {n}",
+  "admin.organizations.seats": "Posti",
+  "admin.organizations.plan": "Piano",
+  "admin.organizations.seatsOf": "{used} su {seats}",
+  "admin.organizations.seatsNoLimit": "{used}, senza limite",
+  "admin.organizations.byDefault": "{plan} (quello predefinito)",
+  "admin.organizations.grantsCount": {
+    "one": "1 piano in vigore",
+    "other": "{n} piani in vigore"
+  },
+  "admin.organizations.planButton": "Piano e posti",
+  "admin.organizations.seatRoles": "Occupano un posto i membri con questi ruoli: {roles}. Gli altri no.",
+  "admin.organizations.seatEveryone": "Ogni membro occupa un posto.",
+  "admin.organizations.inForce": "In vigore",
+  "admin.organizations.noGrant": "Nessun piano dato: il gruppo ha quello predefinito.",
+  "admin.organizations.byAdmin": "Amministrazione",
+  "admin.organizations.giveTitle": "Dare un piano",
+  "admin.organizations.changeTitle": "Cambiare questo piano",
+  "admin.organizations.give": "Dai",
+  "admin.organizations.saveChange": "Salva la modifica",
+  "admin.organizations.cancelChange": "Non cambiarlo",
+  "admin.organizations.change": "Cambia",
+  "admin.organizations.end": "Termina",
+  "admin.organizations.endConfirm": "{name} perde questo piano e i suoi posti subito.",
+  "admin.organizations.seatsBelow": {
+    "one": "1 membro occupa già un posto: resta, e nessun altro ne prende uno finché non se ne libera uno.",
+    "other": "{n} membri occupano già un posto: restano, e nessun altro ne prende uno finché non se ne libera uno."
+  },
+  "admin.organizations.giveHint": "Senza posti, nessun limite di membri; senza data di fine, per sempre. Una modifica dà subito il nuovo piano al posto del vecchio.",
   "admin.data.exportTitle": "Una copia dell’intera installazione",
   "admin.data.exportLead": "Uno zip con tutti gli account, i loro dati e i loro allegati: da conservare, o per spostare questa installazione altrove. Non contiene password, secondi passaggi, sessioni, token né iscrizioni alle notifiche.",
   "admin.data.exportButton": "Scarica la copia",

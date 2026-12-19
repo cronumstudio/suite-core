@@ -319,6 +319,84 @@ test('people’s own groups: create, invite, join, roles, leave', async (t) => {
   assert.equal(audit.list({ action: 'org.join' })[0].organization_id, home.id);
 });
 
+test('the admin gives a group a plan with seats and an end, changes it in one step and ends it, from /admin › Groups', async (t) => {
+  const { call, root, accounts, entitlements, organizations, audit } = await start(t);
+  const [ada, bob, eve] = ['ada', 'bob', 'eve'].map((name) => accounts.create({ username: name }).id);
+  const desk = organizations.create({ name: 'Desk', ownerId: ada });
+  organizations.addMember(desk.id, bob, 'admin');
+  organizations.addMember(desk.id, eve, 'member');
+
+  // What the list says before any plan: members by role, everyone in a seat, the default plan, no limit.
+  const before = (await call('GET', '/api/admin/organizations', { as: root })).body;
+  assert.equal(before.seat_roles, null, 'every member takes a seat');
+  assert.deepEqual(before.organizations.map((o) => [o.name, o.members, o.roles, o.seats_taken, o.plan.id, o.seats, o.grants]),
+    [['Desk', 3, { admin: 1, member: 1, owner: 1 }, 3, 'free', null, []]]);
+  assert.equal((await call('GET', '/api/admin/organizations', { as: bob })).status, 403);
+
+  // Given: Pro for five seats until a date, with a reason.
+  const given = await call('POST', '/api/admin/grants', {
+    as: root, body: { subject_type: 'organization', subject_id: desk.id, plan: 'pro', quantity: 5, ends_at: '2099-01-01T00:00:00Z', note: 'pilot' },
+  });
+  assert.equal(given.status, 201);
+  let row = (await call('GET', '/api/admin/organizations', { as: root })).body.organizations[0];
+  assert.deepEqual([row.plan.id, row.plan_ends, row.seats], ['pro', '2099-01-01T00:00:00.000Z', 5]);
+  assert.deepEqual(row.grants, [{ id: given.body.id, plan: 'pro', quantity: 5, source: 'admin', ends_at: '2099-01-01T00:00:00.000Z', note: 'pilot' }]);
+  assert.deepEqual(audit.list({ action: 'admin.grant.add' })[0].meta, { grant: given.body.id, plan: 'pro', feature: null, quantity: 5 });
+
+  // Changed: eight seats, no end, in place of the five; the group never has both, nor neither.
+  const changed = await call('POST', '/api/admin/grants', {
+    as: root, body: { subject_type: 'organization', subject_id: desk.id, plan: 'pro', quantity: 8, ends_at: null, note: 'signed', replaces: given.body.id },
+  });
+  assert.equal(changed.status, 201);
+  row = (await call('GET', '/api/admin/organizations', { as: root })).body.organizations[0];
+  assert.deepEqual([row.plan.id, row.plan_ends, row.seats, row.grants.map((g) => g.id)], ['pro', null, 8, [changed.body.id]]);
+  assert.equal(organizations.seatsTaken(desk.id), 3);
+  assert.deepEqual(audit.list({ action: 'admin.grant.add' })[0].meta,
+    { grant: changed.body.id, plan: 'pro', feature: null, quantity: 8, replaces: given.body.id });
+  const history = (await call('GET', `/api/admin/organizations/${desk.id}/grants`, { as: root })).body.grants;
+  assert.deepEqual(history.map((g) => [g.id, g.quantity, Boolean(g.revoked_at)]), [[changed.body.id, 8, false], [given.body.id, 5, true]]);
+
+  // Only an admin grant of that group still in force can be replaced: else nothing changes.
+  const other = organizations.create({ name: 'Other', ownerId: eve });
+  const paid = entitlements.grant({ subjectType: 'organization', subjectId: desk.id, plan: 'pro', quantity: 2, source: 'paddle', externalRef: 'sub_desk' });
+  const refused = async (replaces, subjectId = desk.id) => (await call('POST', '/api/admin/grants', {
+    as: root, body: { subject_type: 'organization', subject_id: subjectId, plan: 'pro', quantity: 1, replaces },
+  })).body;
+  assert.deepEqual(await refused(given.body.id), { error: 'grant_not_found' }, 'one already withdrawn');
+  assert.deepEqual(await refused(paid), { error: 'grant_not_found' }, 'a subscription’s');
+  assert.deepEqual(await refused(changed.body.id, other.id), { error: 'grant_not_found' }, 'another group’s');
+  assert.equal((await refused('x')).error, 'field_invalid');
+  assert.equal(entitlements.grantsOf('organization', desk.id).filter((g) => !g.revoked_at).length, 2, 'nothing given by a refusal');
+  assert.equal(entitlements.grantsOf('organization', other.id).length, 0);
+  assert.equal((await call('GET', '/api/admin/organizations/999/grants', { as: root })).body.error, 'organization_not_found');
+
+  // Ended: the admin's grant withdrawn; the subscription's two seats are what is left.
+  assert.deepEqual((await call('DELETE', `/api/admin/grants/${changed.body.id}`, { as: root })).body, { ok: true });
+  row = (await call('GET', '/api/admin/organizations', { as: root })).body.organizations.find((o) => o.id === desk.id);
+  assert.deepEqual([row.plan.id, row.seats, row.grants.map((g) => g.source)], ['pro', 2, ['paddle']]);
+});
+
+test('the admin’s list of groups says which roles take a seat, when the app names them', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-api-seats-'));
+  const database = openDatabase({ dataDir: dir, name: 'test' });
+  t.after(() => { database.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  migrate(database, SUITE_MIGRATIONS, { scope: 'suite', log: () => {} });
+  const accounts = createAccounts({ database, sessions: createSessions({ database, secret: 's3cret', cookieName: 'sid' }) });
+  const organizations = createOrganizations({ database, roles: ['owner', 'admin', 'member', 'agent'], seatRoles: ['agent'] });
+  const router = createRouter();
+  registerAdminApi(router, { accounts, organizations, revokeEverything: () => ({}) });
+  const root = accounts.create({ username: 'root', role: 'admin' });
+  const ada = accounts.create({ username: 'ada' });
+  const desk = organizations.create({ name: 'Desk', ownerId: ada.id });
+  organizations.addMember(desk.id, root.id, 'agent');
+  const match = router.match('GET', '/api/admin/organizations');
+  let answer = null;
+  await match.handler({ req: {}, res: { writeHead() {}, setHeader() {}, end(text) { answer = JSON.parse(text); } }, params: {}, user: root });
+  assert.equal(answer.seat_roles.join(), 'agent');
+  // Without plans, the list says no plan and no seats: only the members.
+  assert.deepEqual(answer.organizations.map((o) => [o.roles, o.seats_taken, 'plan' in o, 'seats' in o]), [[{ agent: 1, owner: 1 }, 1, false, false]]);
+});
+
 test('each person’s own: sessions, plan, tokens, connected apps and password', async (t) => {
   const { call, accounts, sessions, tokens, grants, audit } = await start(t);
   const ada = accounts.create({ username: 'ada', password: 'correct horse' }).id;

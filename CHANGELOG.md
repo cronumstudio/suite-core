@@ -3,6 +3,30 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.361.0 — 2026-12-18
+
+- **/admin gives a group a plan with seats** (`web/admin.js`, /admin › Groups, `api.js`). The
+  list of groups says, for each, its members by role, how many take a seat of how many its plan
+  gives (or that there is no limit), and the plan it has now with its end. "Plan and seats" opens a
+  dialog with the group's plan grants in force and a form to give one: the plan, its seats, until
+  when and a note. The admin's own grants can be changed (the same form, filled in) or ended with
+  a confirmation; a subscription's grant is shown but stays the payment's to end. Fewer seats than
+  the members who take one says so before saving: those members stay, and nobody else comes in
+  until one is free. The list says which roles take a seat when the app names them.
+  - `POST /api/admin/grants` takes `replaces`, the id of an admin grant of the same account or
+    group still in force: it is withdrawn and the new one given in one transaction
+    (`entitlements.replaceGrant(oldId, fields)`), so a change never leaves the group without its
+    plan, nor with both. Any other grant answers 404 `grant_not_found`. The audit entry
+    `admin.grant.add` now notes `quantity` and `replaces`.
+  - `GET /api/admin/organizations` adds to each group `roles` (members by role), `seats_taken`
+    and, with plans, `plan`, `plan_ends`, `seats` and `grants` (its plan grants in force);
+    and `seat_roles` to the answer (null when every member takes a seat).
+  - `GET /api/admin/organizations/:id/grants`: every grant of a group, ended and withdrawn too.
+  - `organizations.roleCounts()` (members by role for every group, in one query) and
+    `organizations.seatRoles`.
+
+  Nothing changes for an app without organizations; one without plans keeps the list as it was.
+
 ## 0.360.0 — 2026-12-18
 
 - **The whole install's copy carries the rows an app keeps for an organization in a table it

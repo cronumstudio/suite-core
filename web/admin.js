@@ -1261,18 +1261,135 @@ async function renderPlans(main) {
 
 /* ------------------------------ organizations ------------------------------ */
 
+/** A group's members by role, in words: the suite's three roles counted, the app's own by name. */
+function rolesText(roles) {
+  const order = ['owner', 'admin', 'member'];
+  const named = Object.keys(roles).sort((a, b) => (order.includes(a) ? order.indexOf(a) : 9) - (order.includes(b) ? order.indexOf(b) : 9) || a.localeCompare(b));
+  return named.map((role) => (order.includes(role)
+    ? t(`admin.organizations.roles.${role}`, { n: roles[role] })
+    : t('admin.organizations.roles.other', { role, n: roles[role] }))).join(' · ');
+}
+
+/** A group's seats in words: how many take one, of how many its plan gives, or with no limit. */
+const seatsText = (o) => (o.seats == null
+  ? t('admin.organizations.seatsNoLimit', { used: o.seats_taken })
+  : t('admin.organizations.seatsOf', { used: o.seats_taken, seats: o.seats }));
+
+/** The plan a group has now: its name and until when, or the default one, said as such. */
+const groupPlanText = (o) => (!o.grants?.length
+  ? t('admin.organizations.byDefault', { plan: planName(o.plan.id) })
+  : [planName(o.plan.id), o.plan_ends ? t('admin.users.until', { date: formatDate(o.plan_ends) }) : t('admin.users.forever')].join(' · '));
+
 async function renderOrganizations(main) {
-  const { organizations } = await api.get('/api/admin/organizations');
+  const { organizations, seat_roles: seatRoles } = await api.get('/api/admin/organizations');
+  // Plans, with the catalog: the seats and the plan, and a way to give one.
+  const plans = Boolean(state.catalog) && organizations.every((o) => 'plan' in o);
   main.append(
     el('h2', { text: t('admin.organizations.title') }),
     el('p', { class: 'kit-lead', text: t('admin.organizations.lead') }),
-    organizations.length ? table([t('admin.organizations.name'), t('admin.organizations.members'), t('admin.organizations.created')],
-      organizations.map((o) => el('tr', {},
-        el('td', {}, el('strong', { text: o.name }), el('small', { text: o.slug })),
-        el('td', { text: String(o.members) }),
-        el('td', { text: formatDate(o.created_at) }))))
+    plans ? el('p', { class: 'kit-hint', text: seatRoles ? t('admin.organizations.seatRoles', { roles: listFormat({ type: 'conjunction' }).format(seatRoles) }) : t('admin.organizations.seatEveryone') }) : null,
+    organizations.length ? table([t('admin.organizations.name'), t('admin.organizations.members'),
+      ...(plans ? [t('admin.organizations.seats'), t('admin.organizations.plan'), ''] : [t('admin.organizations.created')])],
+    organizations.map((o) => el('tr', {},
+      el('td', {}, el('strong', { text: o.name }), el('small', { text: o.slug })),
+      el('td', {}, el('span', { text: String(o.members) }), el('small', { text: rolesText(o.roles || {}) })),
+      ...(plans ? [
+        el('td', { text: seatsText(o) }),
+        el('td', {}, el('span', { text: groupPlanText(o) }), o.grants.length > 1 ? el('small', { text: t('admin.organizations.grantsCount', { n: o.grants.length }) }) : null),
+        el('td', {}, el('button', {
+          type: 'button', class: 'kit-btn kit-btn--small', text: t('admin.organizations.planButton'),
+          onClick: () => groupPlanDialog(o),
+        })),
+      ] : [el('td', { text: formatDate(o.created_at) })]))))
       : el('p', { class: 'kit-empty', text: t('admin.organizations.none') }),
   );
+}
+
+/**
+ * A group's plan and seats: the plan grants in force, the admin's to change or end (a payment's
+ * ends with the payment), and a form that gives one, or changes the one chosen in a single step
+ * (`replaces`). Over /api/admin/grants, as an account's extras are.
+ */
+function groupPlanDialog(group) {
+  let changing = null;
+  const plan = el('select', {}, state.catalog.plans.map((p) => el('option', { value: p.id, text: t(p.name) })));
+  const seats = el('input', { type: 'number', min: '1', step: '1', inputmode: 'numeric', placeholder: t('admin.plans.noLimit') });
+  const until = el('input', { type: 'date' });
+  const note = el('input', { maxlength: '200', placeholder: t('admin.users.optional') });
+  const formTitle = el('h3', {});
+  const below = el('p', { class: 'kit-hint', hidden: true });
+  const cancelChange = el('button', { type: 'button', class: 'kit-link', text: t('admin.organizations.cancelChange'), hidden: true });
+  const save = el('button', { type: 'button', class: 'kit-btn kit-btn--small kit-btn--primary' });
+  // Fewer seats than the members who take one already: they stay, and nobody else joins in one.
+  const warnBelow = () => {
+    const wanted = seats.value === '' ? null : Number(seats.value);
+    below.hidden = wanted == null || wanted >= group.seats_taken;
+    below.textContent = below.hidden ? '' : t('admin.organizations.seatsBelow', { n: group.seats_taken });
+  };
+  seats.addEventListener('input', warnBelow);
+  const paintForm = () => {
+    formTitle.textContent = changing ? t('admin.organizations.changeTitle') : t('admin.organizations.giveTitle');
+    save.textContent = changing ? t('admin.organizations.saveChange') : t('admin.organizations.give');
+    cancelChange.hidden = !changing;
+    plan.value = changing?.plan ?? state.catalog.plans.find((p) => p.id !== state.catalog.defaultPlan)?.id ?? plan.value;
+    seats.value = changing?.quantity ?? '';
+    until.value = changing?.ends_at ? changing.ends_at.slice(0, 10) : '';
+    note.value = changing?.note ?? '';
+    warnBelow();
+  };
+  cancelChange.addEventListener('click', () => { changing = null; paintForm(); });
+
+  const grantRow = (g) => el('tr', {},
+    el('td', {}, el('span', { text: planName(g.plan) }), g.note ? el('small', { text: g.note }) : null),
+    el('td', { text: g.quantity == null ? t('admin.plans.noLimit') : String(g.quantity) }),
+    el('td', { text: g.ends_at ? formatDate(g.ends_at) : t('admin.grants.forever') }),
+    el('td', { text: g.source === 'admin' ? t('admin.organizations.byAdmin') : g.source }),
+    el('td', {}, g.source === 'admin' ? el('div', { class: 'kit-row' },
+      el('button', { type: 'button', class: 'kit-link', text: t('admin.organizations.change'), onClick: () => { changing = g; paintForm(); seats.focus(); } }),
+      el('button', {
+        type: 'button', class: 'kit-link kit-link--danger', text: t('admin.organizations.end'),
+        onClick: async () => {
+          if (!(await confirmDialog(t('admin.organizations.endConfirm', { name: group.name }), { confirm: t('admin.organizations.end') }))) return;
+          try {
+            await api.delete(`/api/admin/grants/${g.id}`);
+            toast(t('admin.saved'));
+            close();
+            show();
+          } catch (err) { fail(err); }
+        },
+      })) : null));
+
+  save.addEventListener('click', async () => {
+    try {
+      await api.post('/api/admin/grants', {
+        subject_type: 'organization', subject_id: group.id, plan: plan.value,
+        quantity: seats.value === '' ? null : Number(seats.value), ends_at: endOfDay(until.value), note: note.value.trim() || null,
+        ...(changing ? { replaces: changing.id } : {}),
+      });
+      toast(t('admin.saved'));
+      close();
+      show();
+    } catch (err) { fail(err); }
+  });
+  paintForm();
+
+  const { close } = openDialog({
+    title: group.name,
+    wide: true,
+    content: [
+      el('p', { class: 'kit-hint', text: [`${t('admin.organizations.seats')}: ${seatsText(group)}`, groupPlanText(group)].join(' · ') }),
+      el('h3', { text: t('admin.organizations.inForce') }),
+      group.grants.length ? table([t('admin.organizations.plan'), t('admin.organizations.seats'), t('admin.grants.until'), t('admin.grants.source'), ''],
+        group.grants.map(grantRow)) : el('p', { class: 'kit-empty', text: t('admin.organizations.noGrant') }),
+      formTitle,
+      el('div', { class: 'kit-grid kit-grid--4' },
+        field(t('admin.organizations.plan'), plan), field(t('admin.organizations.seats'), seats),
+        field(t('admin.grants.untilField'), until), field(t('admin.grants.note'), note)),
+      below,
+      el('p', { class: 'kit-hint', text: t('admin.organizations.giveHint') }),
+      el('div', { class: 'kit-row' }, save, cancelChange),
+    ],
+  });
 }
 
 /* ----------------------------------- data ---------------------------------- */
