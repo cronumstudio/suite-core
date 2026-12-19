@@ -1390,11 +1390,15 @@ group a copy carries:
 The app hears, inside the change's transaction, of each member who goes
 (`whenMemberRemoved({ organization, userId, role, reason, by })`, reason `left`, `removed`,
 `account_deleted` or `handed_over`, `MEMBER_REASONS`; told before the membership's row goes, so it
-can still read it), of each member who joins (`whenMemberAdded`) and of each group deleted
-(`whenDeleted({ organization, reason, by })`, before its rows go), and deletes its own rows there; a
-hook that throws undoes the whole change. Each membership that goes is told exactly once: by
+can still read it), of each member who joins (`whenMemberAdded`), of each member whose role changes
+(`whenMemberRoleChanged({ organization, userId, role, previous, by })`, once the role is the new
+one: an app whose roles give access to something takes it back there, at once) and of each group
+deleted (`whenDeleted({ organization, reason, by })`, before its rows go), and deletes its own rows
+there; a hook that throws undoes the whole change. Each membership that goes is told exactly once: by
 `whenMemberRemoved`, except those a group still has when it is deleted whole (`remove`), which
-`whenDeleted` tells. `createSuite({ hooks: { onMemberRemoved, onOrganizationDeleted } })` registers
+`whenDeleted` tells. The heir who becomes owner when the last one goes is a role change too, with
+no `by`; the same role set again tells nothing. `createSuite({ hooks: { onMemberRemoved,
+onMemberRoleChanged, onOrganizationDeleted } })` registers
 them, and so does a module of a host; in a host the kinds are the host's, and a module that
 declares one the host doesn't declare the same way stops the start. Billing's own deletion hook
 runs after every app's, a host's modules' included, whenever they joined (`whenDeleted(hook,

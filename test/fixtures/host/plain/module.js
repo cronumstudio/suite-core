@@ -21,6 +21,7 @@ export const suite = joinHost({
   },
   hooks: kinds.length ? {
     onMemberRemoved: ({ organization, userId, reason }) => heard.push(['member', organization.kind, userId, reason]),
+    onMemberRoleChanged: ({ organization, userId, role, previous }) => heard.push(['role', organization.kind, userId, previous, role]),
     onOrganizationDeleted: ({ organization, reason }) => heard.push(['deleted', organization.kind, reason]),
     onDeletionRequested: (user) => heard.push(['deletion requested', user.id]),
     onDeletionCancelled: (user) => heard.push(['deletion cancelled', user.id]),
