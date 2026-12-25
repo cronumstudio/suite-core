@@ -1122,6 +1122,12 @@ suiteWorker({
 The kit's own files join the shell by themselves. Every file the app adds to `public/js/` goes in
 `shell`.
 
+A version is installed a few files at a time (12), and whole or not at all (v0.364.0; a host's worker
+since v0.237.2). A file the network didn't bring —no signal, a 408, a 429, a 5xx— is asked once more
+two seconds later; if it still doesn't come, the install fails: the worker before stays with its copy,
+and the browser tries again at its next check. A file the server hasn't (a 404) is left out and the rest
+stays, and so is one of `optional` that doesn't come.
+
 To run also as a module of a host (architecture §21), the app writes its paths relative to the
 worker (`importScripts('suite/sw-core.js')`, `shell: ['./', 'index.html', 'css/app.css', …]`) and
 registers it with `registerWorker()` (`worker.js`), which registers `at('/sw.js')`. On its own

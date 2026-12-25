@@ -48,11 +48,16 @@
  * paths as the module's own worker did (`/tasks/api/…` never cached, `/tasks/js/…`
  * network first, a page of /tasks/ offline is /tasks/index.html), adds the kit at
  * each module's path to its copy, clears the copies of the modules' old workers
- * when it takes over, and a notice tapped opens the module it came from. Its
- * shell is installed file by file: one missing file mustn't leave every module
- * without its copy. And a few at a time (SUITE_AT_ONCE): a new device asked for
- * Work's 200-odd files at once, while its page loaded its modules, and some got a
- * 429 on the way; a module whose code was one of them didn't open.
+ * when it takes over, and a notice tapped opens the module it came from.
+ *
+ * Every worker, a host's or an app's own, installs its shell file by file and a few
+ * at a time (SUITE_AT_ONCE): asked for all at once, while the page loads its modules,
+ * some get a 429 from a proxy on the way. And the copy is whole or it isn't installed:
+ * a file the network didn't bring (no signal, a 408, a 429, a 5xx) is asked once more,
+ * and if it still doesn't come the install fails, so the worker before stays with its
+ * copy and the browser tries again at its next check. Taking over with what there was
+ * left an app without its offline start until its next version, for one refused file.
+ * A file the server hasn't (a 404) is left out, and the rest stays.
  *
  * A host's worker also says, with `codeFirst`, that its version is the fingerprint of every
  * file it serves (host-worker.js): then code is the copy first, without asking the network,
@@ -66,11 +71,8 @@
  * start waited four seconds for the network before the page it already had, and after a deploy
  * the network's page came with the copy's code. `serverQueries` (`{ '/': ['modules'] }`) names
  * the addresses where the server answers another page at the same path (host.js
- * `pages[].root.except`): those stay network first. And a host's copy is whole or it isn't
- * installed: a file the network didn't bring (no signal, a 408, a 429, a 5xx) is asked once
- * more, and if it still doesn't come the install fails, so the worker before stays with its
- * copy and the browser tries again at its next check. A file the server hasn't (a 404) is left
- * out, as before, and a page of the shell that a navigation brings fills the hole.
+ * `pages[].root.except`): those stay network first. A page of the shell the server hadn't when
+ * the copy was made is kept once a navigation brings it.
  */
 
 var SUITE_KIT_FILES = [
@@ -104,11 +106,11 @@ var SUITE_HASHES = '.suite-hashes';
  */
 var SUITE_ALONE = '/.suite-alone';
 var SUITE_ALONE_DAYS = 30;
-/** How many files a host's worker installs at once: as fast as all at once, measured on Work (3/11). */
+/** How many files a worker installs at once: as fast as all at once, measured on Work's shell. */
 var SUITE_AT_ONCE = 12;
 /**
- * How long a host's worker waits before asking again for the files the network didn't bring: a
- * signal that comes and goes, or the burst of a page loading its modules meanwhile (the 429s of 3/11).
+ * How long a worker waits before asking again for the files the network didn't bring: a signal
+ * that comes and goes, or the burst of a page loading its own files meanwhile (a proxy's 429s).
  */
 var SUITE_RETRY_MS = 2000;
 
@@ -341,7 +343,7 @@ function suiteWorker(options) {
   };
 
   /**
-   * A host's shell into its copy, file by file and a few at a time; what the network didn't bring
+   * The shell into its copy, file by file and a few at a time; what the network didn't bring
    * is asked once more, a moment later. Rejects with `suiteShort` when something still didn't
    * come: the install fails then. → the files left out (a 404), when it doesn't.
    */
@@ -373,41 +375,34 @@ function suiteWorker(options) {
   self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(version)
       .then(function (cache) {
-        var load = function (url) { return new Request(url, { cache: 'reload' }); };
-        // A host's: file by file, a missing one is left out rather than every module's copy, and a
-        // few at a time, so the page loading its modules meanwhile isn't refused on the way.
-        // Nice to have offline, never a reason for the install to fail.
-        var add = function (url) { return cache.add(new Request(url, { cache: 'reload' })).catch(function () {}); };
-        var first = modules.length
-          ? previous().then(function (old) {
-            return bringAll(cache, old).then(function (left) {
-              // What is only nice to have comes the same way, from the old copy while its hash is the
-              // same: the catalogs and notice icons travelled whole with every release.
-              // One that doesn't come is left out, and the note below doesn't name it.
-              return suiteInTurns(optional, function (url) {
-                return bring(cache, old, url).then(function (verdict) { if (verdict !== 'kept') left.push(url); },
-                  function () { left.push(url); });
-              }, SUITE_AT_ONCE).then(function () { return left; });
-            });
-          }).then(function (left) {
-            // What this copy holds, for the next one; written last, and only once the copy is whole,
-            // so a copy cut short notes nothing and a file left out isn't taken for one it holds.
-            if (!hashes) return undefined;
-            var held = {};
-            Object.keys(hashes).forEach(function (url) { if (left.indexOf(url) < 0) held[url] = hashes[url]; });
-            return cache.put(suiteAt('/' + SUITE_HASHES, scope), new Response(JSON.stringify(held), {
-              headers: { 'Content-Type': 'application/json' },
-            }));
-          })
-          : cache.addAll(shell.map(load)).then(function () { return Promise.all(optional.map(add)); });
-        return first;
+        return previous().then(function (old) {
+          return bringAll(cache, old).then(function (left) {
+            // What is only nice to have comes the same way, from the old copy while its hash is the
+            // same: the catalogs and notice icons travelled whole with every release. One that
+            // doesn't come is never a reason for the install to fail: it is left out, and the note
+            // below doesn't name it.
+            return suiteInTurns(optional, function (url) {
+              return bring(cache, old, url).then(function (verdict) { if (verdict !== 'kept') left.push(url); },
+                function () { left.push(url); });
+            }, SUITE_AT_ONCE).then(function () { return left; });
+          });
+        }).then(function (left) {
+          // What this copy holds, for the next one; written last, and only once the copy is whole,
+          // so a copy cut short notes nothing and a file left out isn't taken for one it holds.
+          if (!hashes) return undefined;
+          var held = {};
+          Object.keys(hashes).forEach(function (url) { if (left.indexOf(url) < 0) held[url] = hashes[url]; });
+          return cache.put(suiteAt('/' + SUITE_HASHES, scope), new Response(JSON.stringify(held), {
+            headers: { 'Content-Type': 'application/json' },
+          }));
+        });
       })
       .then(function () { return self.skipWaiting(); })
       .catch(function (err) {
-        // A host's copy the network left short: the install fails, so the worker before stays,
-        // with the whole copy it has, and the browser tries this one again at its next check (a
+        // A copy the network left short: the install fails, so the worker before stays, with the
+        // whole copy it has, and the browser tries this one again at its next check (a
         // navigation, the update notice's button). Taking over anyway erased the offline start
-        // until the next release. Anything else, as it always was.
+        // until the next version. Anything else, as it always was.
         if (err && err.suiteShort) throw err;
         return self.skipWaiting();
       }));
