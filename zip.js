@@ -9,7 +9,8 @@
  * · **Writing** goes to any Writable (a file, an HTTP response) and waits for
  *   it to drain, one entry at a time, so a big export never sits whole in
  *   memory. Photos and PDFs are stored as they are: they are compressed
- *   already, and deflating them again costs time and gains nothing. Past
+ *   already, and deflating them again costs time and gains nothing. An entry
+ *   too big to hold whole is deflated a slice at a time (deflatedEntry). Past
  *   4 GB, or 65,535 entries, it writes the ZIP64 records.
  * · **Reading** takes a file on disk (an upload is streamed there first) and
  *   reads entries when asked, through the central directory. It refuses what
@@ -56,6 +57,43 @@ function dosDateTime(value) {
 
 /* --------------------------------- writing --------------------------------- */
 
+/** How a slice ends: on a whole byte and with nothing pending, so another one can follow it. */
+const SLICE = { finishFlush: zlib.constants.Z_SYNC_FLUSH };
+/** The last block of a deflate stream, empty: what closes an entry made of slices. */
+const LAST_BLOCK = Buffer.from([0x03, 0x00]);
+
+/** A slice of an entry's bytes, deflated for deflatedEntry(): off the main thread, or at once. */
+export const deflateSlice = (data) => deflateRaw(data, SLICE);
+export const deflateSliceSync = (data) => zlib.deflateRawSync(data, SLICE);
+
+/**
+ * An entry whose content never sits whole in memory: given a slice at a time, already deflated,
+ * it keeps only the deflated bytes, their size and their CRC.
+ *
+ *   const entry = deflatedEntry();
+ *   for (const slice of slices) entry.push(slice, await deflateSlice(slice));   // or deflateSliceSync
+ *   await zip.add('data/points.json', entry);
+ *
+ * Each slice is deflated on its own and they follow one another as the blocks of one deflate
+ * stream, which is what any zip reader expects: the entry is like any other.
+ */
+export function deflatedEntry() {
+  const parts = [];
+  let size = 0;
+  let crc = 0;
+  return {
+    push(data, deflated) {
+      size += data.length;
+      if (size >= MAX32) throw new Error('zip: too much for one entry');
+      crc = zlib.crc32(data, crc);
+      parts.push(deflated);
+    },
+    get size() { return size; },
+    get crc() { return crc; },
+    get parts() { return [...parts, LAST_BLOCK]; },
+  };
+}
+
 /**
  * A zip written into `output` as entries are added:
  *
@@ -64,7 +102,8 @@ function dosDateTime(value) {
  *   await zip.add('files/7/photo.jpg', buffer, { compress: false });
  *   await zip.finish();          // the directory, then output.end()
  *
- * An entry is held in memory while it is written, never the archive.
+ * An entry is held in memory while it is written, never the archive; one made of slices
+ * (deflatedEntry), only deflated.
  */
 export function createZipWriter(output, { now = () => new Date() } = {}) {
   let offset = 0;
@@ -92,8 +131,20 @@ export function createZipWriter(output, { now = () => new Date() } = {}) {
     }
   }
 
+  /** Content held whole, as it goes into the archive: deflated when that makes it smaller. */
+  async function whole(name, content, compress) {
+    const data = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+    if (data.length >= MAX32) throw new Error(`zip: "${name}" is too big for one entry`);
+    const entry = { size: data.length, crc: zlib.crc32(data), method: 0, parts: [data] };
+    if (compress && data.length > 64) {
+      const deflated = await deflateRaw(data);
+      if (deflated.length < data.length) return { ...entry, method: 8, parts: [deflated] };
+    }
+    return entry;
+  }
+
   /**
-   * Adds an entry. `content` is a Buffer or a string (UTF-8). Text is
+   * Adds an entry. `content` is a Buffer or a string (UTF-8), or a deflatedEntry(). Text is
    * deflated when that makes it smaller; `compress: false` stores it as it is.
    */
   async function add(name, content, { compress = true, date = now() } = {}) {
@@ -102,18 +153,9 @@ export function createZipWriter(output, { now = () => new Date() } = {}) {
     if (!clean || clean.startsWith('/') || clean.split('/').includes('..')) throw new Error(`zip: "${clean}" is not a name for an entry`);
     if (names.has(clean)) throw new Error(`zip: "${clean}" twice`);
     names.add(clean);
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
-    if (data.length >= MAX32) throw new Error(`zip: "${clean}" is too big for one entry`);
-    const crc = zlib.crc32(data);
-    let body = data;
-    let method = 0;
-    if (compress && data.length > 64) {
-      const deflated = await deflateRaw(data);
-      if (deflated.length < data.length) {
-        body = deflated;
-        method = 8;
-      }
-    }
+    const { size, crc, method, parts } = Array.isArray(content?.parts)
+      ? { size: content.size, crc: content.crc, method: 8, parts: content.parts } : await whole(clean, content, compress);
+    const compressed = parts.reduce((sum, part) => sum + part.length, 0);
     const nameBytes = Buffer.from(clean, 'utf8');
     const { time, date: day } = dosDateTime(date);
     const start = offset;
@@ -126,13 +168,13 @@ export function createZipWriter(output, { now = () => new Date() } = {}) {
     header.writeUInt16LE(time, 10);
     header.writeUInt16LE(day, 12);
     header.writeUInt32LE(crc, 14);
-    header.writeUInt32LE(body.length, 18);
-    header.writeUInt32LE(data.length, 22);
+    header.writeUInt32LE(compressed, 18);
+    header.writeUInt32LE(size, 22);
     header.writeUInt16LE(nameBytes.length, 26);
     header.writeUInt16LE(0, 28);
     await put(Buffer.concat([header, nameBytes]));
-    await put(body);
-    directory.push({ nameBytes, method, time, day, crc, compressed: body.length, size: data.length, offset: start });
+    for (const part of parts) await put(part);
+    directory.push({ nameBytes, method, time, day, crc, compressed, size, offset: start });
   }
 
   /** Writes the central directory and ends the output. Resolves when everything is out. */

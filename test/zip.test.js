@@ -1,6 +1,6 @@
 /**
  * Zip archives (zip.js): what is written reads back byte for byte, deflated
- * or stored; ZIP64 past 65,535 entries; and what reading refuses — not a zip,
+ * —whole or a slice at a time— or stored; ZIP64 past 65,535 entries; and what reading refuses — not a zip,
  * a damaged entry, an entry bigger than it promised (a zip bomb), entries
  * that share their bytes (the overlapping bomb), encryption.
  *
@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { createZipWriter, openZip } from '../zip.js';
+import zlib from 'node:zlib';
+import { createZipWriter, openZip, deflatedEntry, deflateSlice, deflateSliceSync } from '../zip.js';
 
 const tmp = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suite-core-zip-'));
@@ -58,6 +59,33 @@ test('what is written reads back byte for byte: text deflated, photos stored, na
   assert.equal(await zip.read('nothing/here'), null);
   assert.equal(zip.has('manifest.json'), true);
   assert.equal(zip.sizeOf('files/7/abc-Café.jpg'), PHOTO.length);
+});
+
+test('an entry given a slice at a time, already deflated, is an entry like any other', async (t) => {
+  const dir = tmp(t);
+  const slices = [
+    Buffer.from('[\n'), Buffer.from(Array.from({ length: 5000 }, (_, i) => `{"id":${i},"title":"Pan nº ${i} ✓"}`).join(',\n')),
+    Buffer.alloc(0), PHOTO, Buffer.alloc(300_000, 'a'), Buffer.from('\n]'),
+  ];
+  const whole = Buffer.concat(slices);
+  const [apart, atOnce, empty] = [deflatedEntry(), deflatedEntry(), deflatedEntry()];
+  for (const slice of slices) {
+    apart.push(slice, await deflateSlice(slice));
+    atOnce.push(slice, deflateSliceSync(slice));
+  }
+  assert.deepEqual([apart.size, apart.crc], [whole.length, zlib.crc32(whole)]);
+  // One deflate stream, for whoever opens the file with something else.
+  assert.deepEqual(zlib.inflateRawSync(Buffer.concat(apart.parts)), whole);
+  const file = await zipFile(dir, [['before.txt', 'before'], ['data/apart.json', apart], ['data/at-once.json', atOnce], ['data/empty.json', empty], ['after.txt', 'after']]);
+  const zip = await openZip(file);
+  t.after(() => zip.close());
+  for (const name of ['data/apart.json', 'data/at-once.json']) {
+    assert.deepEqual(await zip.read(name), whole, name);
+    assert.equal(zip.sizeOf(name), whole.length);
+    assert.ok(zip.entries.find((e) => e.name === name).compressed < whole.length / 5, 'and it is deflated');
+  }
+  assert.equal((await zip.read('data/empty.json')).length, 0);
+  assert.equal((await zip.read('after.txt')).toString(), 'after');
 });
 
 test('an entry is refused twice, or with a name that climbs out', async (t) => {

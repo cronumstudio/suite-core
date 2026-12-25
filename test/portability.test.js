@@ -203,16 +203,18 @@ test('the declaration is checked against the database: a mistake stops the start
   database.close();
 });
 
-test('a table’s JSON written a slice at a time is JSON.stringify’s, byte for byte', async () => {
+test('a table’s JSON written a slice at a time says what JSON.stringify’s does, compact and a row a line', async () => {
   const rows = Array.from({ length: 4321 }, (_, i) => ({
     id: i + 1, title: i % 7 ? `Task ${i}` : 'two\nlines, "quoted" \\ and ✓ ünïcode', done: i % 3 === 0 ? 1 : 0, at: i % 5 ? null : '2026-11-13T10:00:00Z',
     ...(i % 11 === 0 ? { blob: { $blob: 'AAEC' } } : {}), score: i / 3,
   }));
   rows.push({});
   const map = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'done'));
-  assert.equal(await jsonOfRows(rows, map), JSON.stringify(rows.map(map), null, 1));
-  assert.equal(await jsonOfRows(rows.slice(0, 3)), JSON.stringify(rows.slice(0, 3), null, 1));
-  assert.equal(await jsonOfRows([]), JSON.stringify([], null, 1));
+  const lines = (await jsonOfRows(rows, map)).split('\n');
+  assert.deepEqual([lines[0], lines.at(-1), lines.length], ['[', ']', rows.length + 2]);
+  assert.equal(lines.join(''), JSON.stringify(rows.map(map)), 'nothing but the line ends is added');
+  assert.equal(await jsonOfRows(rows.slice(0, 2)), `[\n${JSON.stringify(rows[0])},\n${JSON.stringify(rows[1])}\n]`);
+  assert.equal(await jsonOfRows([]), '[]');
   // Others are answered while a big one is written.
   let answered = false;
   setImmediate(() => { answered = true; });
@@ -260,6 +262,38 @@ test('an export read on its own connection lets others in, writes the same copy,
     box.db.run("DELETE FROM tasks WHERE title = 'written meanwhile'");
     box.db.run("UPDATE lists SET name = 'Shopping' WHERE id = ?", s.l1);
   }
+});
+
+test('a copy’s tables are a row a line, with the references to what stays out emptied, and one made indented still comes in', async (t) => {
+  const source = install(t);
+  const s = seedSource(source);
+  // A step of hers under a task in Ben's list, and a branch forked from an entry of his: neither is hers to take.
+  const theirs = source.db.get('SELECT id FROM tasks WHERE list_id = ?', s.l2).id;
+  const step = Number(source.db.run("INSERT INTO tasks (list_id, parent_id, title, created_at) VALUES (?, ?, 'Under his', '2026-02-01T00:00:00Z')", s.l1, theirs).lastInsertRowid);
+  const now = path.join(source.dir, 'now.zip');
+  await exportTo(source, now, { scope: 'install' });
+  const own = path.join(source.dir, 'own.zip');
+  await exportTo(source, own, { scope: 'account', userId: s.ana.id });
+  const { zip, json } = await readZip(t, own);
+  assert.equal((await json('data/tasks.json')).find((row) => row.id === step).parent_id, null);
+  for (const { name } of zip.entries.filter((e) => e.name.startsWith('data/'))) {
+    const lines = (await zip.read(name)).toString('utf8').split('\n');
+    assert.equal(lines.length, JSON.parse(lines.join('')).length + 2, name);
+    for (const line of lines.slice(1, -1)) assert.doesNotThrow(() => JSON.parse(line.replace(/,$/, '')), `${name}: ${line}`);
+  }
+
+  // As copies were written before: every value on a line of its own.
+  const before = await tamper(now, path.join(source.dir, 'before.zip'), (name, bytes) => (name.endsWith('.json')
+    ? JSON.stringify(JSON.parse(bytes.toString('utf8')), null, 1) : bytes));
+  const everything = (box) => Object.fromEntries(Object.keys(DATA.tables).map((table) => [table, box.db.all(`SELECT * FROM ${table}`).map((row) => ({ ...row, path: undefined }))]));
+  const targets = [];
+  for (const file of [now, before]) {
+    const target = install(t);
+    await target.portability.applyFile(file, { mode: 'install' });
+    targets.push(everything(target));
+  }
+  assert.ok(targets[0].tasks.length && targets[0].entries.length);
+  assert.deepEqual(targets[1], targets[0]);
 });
 
 test('a copy made before a table was renamed comes in under its new name', async (t) => {

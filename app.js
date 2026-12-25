@@ -86,7 +86,7 @@ import { createNativePush, registerNativePushApi } from './native-push.js';
 import { createUploads } from './uploads.js';
 import { createStorage } from './storage.js';
 import { createUploadLinks, registerUploadLinksApi } from './mcp-files.js';
-import { createPortability, registerPortabilityApi, withImportCeiling } from './portability.js';
+import { createPortability, registerPortabilityApi } from './portability.js';
 import { createMcpServer, dailyLimitText, weeklyLimitText } from './mcp.js';
 import {
   registerAuthApi, registerAccountMailApi, registerProfileApi, registerAdminApi, registerOrganizationsApi, registerPushApi,
@@ -757,7 +757,7 @@ export function createSuite({
     app: { id: config.app.id, name: config.app.name, version }, roles: config.accounts.roles,
     baseUrl: install.baseUrl, authProvider: install.authProvider, dataDir: install.dataDir, declaration, log, onErased,
     // What stands before the server may take less than the app would (IMPORT_MAX_MB, config.js).
-    limits: withImportCeiling(limits, install.importMaxMb),
+    limits, importMaxMb: install.importMaxMb,
     // For a declaration whose copies carry organizations (portability.js); null with the module off.
     organizations,
   });

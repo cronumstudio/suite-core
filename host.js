@@ -83,7 +83,7 @@ import { describeErrorWith } from './mcp-kit.js';
 import { createTexts } from './i18n.js';
 import { createShareMail } from './share-mail.js';
 import { createOwnership } from './ownership.js';
-import { createPortability, withImportCeiling } from './portability.js';
+import { createPortability } from './portability.js';
 import {
   sendJson, sendText, securityHeaders, readJson, badRequest, unauthorized, forbidden, notFound, int, serveStatic, staticFile,
 } from './http.js';
@@ -1036,7 +1036,7 @@ export async function createHost({
       storage: () => entry.view?.storage,
       app: { id: app.id, name: app.name, version: v }, roles: config.accounts.roles,
       baseUrl: moduleInstall.baseUrl, authProvider: install.authProvider, dataDir: install.dataDir, declaration, log,
-      limits: withImportCeiling(limits, install.importMaxMb),
+      limits, importMaxMb: install.importMaxMb,
       // A copy says how many of the module's own migrations it had: in a host they are under its id.
       migrationScope: app.id,
       // What was erased leaves nothing in the links either (links.js prune).

@@ -3,6 +3,39 @@
 Versions follow [semantic versioning](https://semver.org/); while in `0.x`, a minor version may
 change an interface and a patch never does. Apps pin a version through the submodule pointer.
 
+## 0.364.0 — 2026-12-25
+
+- **An app says how big a copy of its data can come back in** (`portability.js`). An import takes, per
+  account, 32 MB of JSON per table, 64 MB in all and 2 million values, and an export has no limit: a
+  person with some 149,000 rows of 225 bytes could download their data and not bring it back (413
+  `zip_too_large`), and no app could say otherwise.
+  - The declaration carries `limits`: `upload`, `data`, `entry`, `values`, `files` and
+    `organizations`, each `{ account, install }` or one of the two. It reaches the routes, a host's
+    module and the command line. What it leaves out stays as it was; the install's is never under
+    the account's; `IMPORT_MAX_MB` still caps the upload. A name that isn't one, a number that
+    isn't, or a table's limit above the whole copy's stops the start.
+  - README.md and `describeData` have what an import costs by its size, to choose them with: a copy
+    coming in is in memory whole, and its rows go in with the server answering nobody else.
+  - A copy's rows are compact JSON, one a line, instead of a value a line: a fifth less in the
+    rows measured, so more fits under the same limits. Copies already made still come in, and
+    versions before this one read the new ones.
+- **An export no longer holds the database in memory** (`portability.js`, `zip.js`). It kept every row
+  of every table and then each table's text: a million rows took 2.5 GB, and ended a process with
+  1 GB for its JavaScript. Each table is now read and deflated 2,000 rows at a time, in one read
+  transaction as before, and only the ids other tables need stay: the same million peaks at some
+  160 MB, 64 MB for JavaScript are enough, and the server's longest pause goes from 0.8 s to
+  0.04 s. Same files, same rows. `zip.js` has `deflatedEntry()`, `deflateSlice()` and
+  `deflateSliceSync()`: an entry given in slices.
+- **One refused file no longer leaves an app on its own without its offline copy** (`web/sw-core.js`).
+  Its worker asked for the whole shell at once (`addAll`, some 100 files); a proxy's 429 for one of
+  them stored none, and the new worker took over anyway. It installs now as a host's does since
+  0.237.2: 12 files at a time, what the network refused asked once more, and if it still doesn't come
+  the install fails, so the worker before stays with its whole copy until the browser tries again. A
+  file the server hasn't is left out.
+
+  Nothing to change in an app whose accounts fit in the limits there were. An app's own test of its
+  worker with a pretend cache needs `put` and `match` in it: `addAll` is no longer called.
+
 ## 0.363.0 — 2026-12-19
 
 - **An app hears when a member's role changes** (`organizations.js`, `app.js`, `host.js`). Before,
