@@ -129,8 +129,8 @@ Each file at the repository's root is one module, next to the tools in `tools/` 
 | `notice-groups.js` | Notices grouped for a few seconds before they go (`createNoticeGroups`): changes added under a key (a list and who changed it, a person and a project…) merged into one notice once the key has been quiet for the delay (25 s unless the module says), each change starting the wait again; `flushAll()` sends what waits, for the module's stop |
 | `uploads.js` | Files people attach: the type by the first bytes (images, PDF, never SVG), streamed to `DATA_DIR/uploads` without ever leaving half a file, served with headers that keep them from running on the app's domain, and an orphan sweep that refuses when the database looks wrong; `fromUrl()` downloads one from a link as the same kind of stream, never from an address inside a network |
 | `mcp-files.js` | Files an assistant attaches through the MCP: `receiveFile()`, the whole of an app's tool for a file (a link the server downloads, or a one-time upload link for an assistant that can run curl), `suite.uploadLinks` and their route `POST /api/mcp-uploads/:token` |
-| `zip.js` | Zip archives with no dependencies (`node:zlib`): written to any stream an entry at a time, ZIP64 past 4 GB or 65,535 entries; read through the central directory with every entry capped at the size it declares and checked against its CRC |
-| `portability.js` | Copies of the data: someone's own ("Download my data" / "Import data") and the whole install's for the admin, as a zip anyone can open, imported into another install with new ids, every reference translated, accounts mapped by email, created or left out, shares, numbers, dates and attachments kept, and a copy that isn't trusted; with `organizations`, a group's tables in the copy of every member and every group, role, waiting invitation, plan and payment in the install's; `omit` for columns that never travel |
+| `zip.js` | Zip archives with no dependencies (`node:zlib`): written to any stream an entry at a time, one too big to hold whole deflated a slice at a time (`deflatedEntry()`), ZIP64 past 4 GB or 65,535 entries; read through the central directory with every entry capped at the size it declares and checked against its CRC |
+| `portability.js` | Copies of the data: someone's own ("Download my data" / "Import data") and the whole install's for the admin, as a zip anyone can open, imported into another install with new ids, every reference translated, accounts mapped by email, created or left out, shares, numbers, dates and attachments kept, and a copy that isn't trusted; with `organizations`, a group's tables in the copy of every member and every group, role, waiting invitation, plan and payment in the install's; `omit` for columns that never travel, `limits` for how big a copy comes back in; tables of a million rows exported a slice at a time |
 | `tools/conformance.js` | What every app inherits, checked against a running copy over plain HTTP: security headers, `/health` and `/version`, JSON 404s on discovery paths, the MCP `401` challenge and its metadata (with `--no-mcp`, that there are none), every language saying what English says, sign-in and sign-out, the session cookie, CSRF and the brute-force brake. `node tools/conformance.js <url>` (with `CONFORMANCE_USER`/`CONFORMANCE_PASSWORD` for the sign-in checks), or `checkConformance()` from a smoke test |
 | `tools/data-cli.js` | The same copies from the command line (each app's `scripts/data.js`): the whole install out, and in with emails, accounts left out and "replace" given as options |
 | `live.js` | Notices for the open tabs over Server-Sent Events (`GET /api/events` with `modules.live`): `publish({ audience, data })` to the people it concerns, heartbeats, and ids so a tab that reconnects gets what it missed, or `resync` |
@@ -371,6 +371,7 @@ export const DATA = {
            remap: (prefs, { ids, current }) => ({ … }) },   // the ids its own keys hold, translated
   planLimit: { feature: 'lists.max', count: ownLists },    // the plan's limit, for someone's own import
   check({ user, counts, replaced }) { … },   // the app's other limits, for someone's own import
+  limits: { entry: { account: 64 * MB }, data: { account: 96 * MB }, values: { account: 4_000_000 } },   // how big a copy comes in, when the defaults fall short
 };
 ```
 
@@ -400,9 +401,21 @@ export const DATA = {
   32 MB per file, 2 million values counted before parsing, 64 kB of preferences, 20,000
   attachments, 100 organizations, and no more bytes of them on disk than about twice the upload.
   It can be opened or applied 10 times every 15 minutes (`rateLimits.importTo`). The admin and the
-  command line have higher ceilings. `createApp` passes none of them, so these defaults hold. Zips
-  whose entries share their bytes are refused.
-- `limits` keep what a copy brings within what the app's screens accept. A number is the most
+  command line have higher ceilings: 512 MB of data, 256 MB per file, 50 million values. Zips whose
+  entries share their bytes are refused.
+- **The declaration's `limits`** raise those ceilings (v0.364.0), for an app whose accounts can hold
+  more: an export has none, so a person's download past them can't come back in (413
+  `zip_too_large`). Each of `upload`, `data`, `entry` (a table's JSON), `values`, `files` and
+  `organizations` is `{ account, install }`, or one of the two; what is left out stays as it was, and
+  the install's is never under the account's. A row takes its compact JSON, and as many values as it
+  has columns and one more. Set them to the most an account can hold and no higher: a copy coming in
+  is in memory whole, and its rows go in with the server answering nobody else (about 0.3 GB and
+  1.6 s for 150,000 rows of 11 columns, 1.3 GB and 12 s for a million; the table is in
+  `describeData`). A mistake in them stops the start. `IMPORT_MAX_MB` still caps what an upload takes.
+- An export holds neither a table's rows nor its JSON: each is read and deflated 2,000 rows at a time
+  (v0.364.0), and only the ids other tables need are kept. A million rows go out in a process with
+  64 MB for its JavaScript. The rows are compact JSON, one a line.
+- A table's `limits`, and those of `users`, keep what a copy brings within what the app's screens accept. A number is the most
   characters, and longer text is cut there. A pattern is the shape, and a value without it is left
   out (the column's default, or what the profile had). Text without a limit is cut at 100,000
   characters.

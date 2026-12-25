@@ -1370,7 +1370,7 @@ async function serviceWorker(scope, cacheKeys = []) {
   const caches = {
     keys: async () => cacheKeys,
     delete: async (key) => { deleted.push(key); return true; },
-    open: async () => ({ addAll: async (requests) => { installed.push(...requests.map((r) => r.url)); }, add: async () => {}, put: async () => {} }),
+    open: async () => ({ match: async () => undefined, put: async (request) => { installed.push(request.url ?? request); } }),
     match: async () => undefined,
   };
   const context = vm.createContext({
@@ -1451,7 +1451,7 @@ test('a host’s one worker serves every module’s paths as the module did, and
   });
   // File by file: one missing file must not leave every module without its copy.
   await host.fire('install', {});
-  assert.deepEqual(host.installed, [], 'not all at once (addAll)');
+  assert.ok(host.installed.includes('/tasks/js/main.js') && host.installed.includes('/tasks/suite/kit.css'), 'each module’s, its kit too');
   await host.fire('activate', {});
   assert.deepEqual(host.deleted.sort(), ['/notes/notes-v5', '/tasks/tasks-v31', 'work-old'], 'its old copy and the modules’ workers’');
   assert.equal(host.answers('https://work.example/tasks/api/lists'), false, 'a module’s API always reaches the server');
@@ -1924,6 +1924,69 @@ test('a host’s release that loses the signal half way isn’t installed: the w
   assert.equal(store.get('work-b').get('/').body, 'shell v2');
   assert.equal(store.get('work-b').get('/tasks/js/main.js').body, 'main v1');
   assert.ok(store.get('work-b').has('/.suite-hashes'));
+});
+
+test('an app on its own installs its shell a few files at a time, whole, and what the network refused once comes the second time', async () => {
+  const code = Array.from({ length: 60 }, (_, i) => `/js/file-${i}.js`);
+  const server = { quick: true, slow: true, '/': 'page v1', '/index.html': 'page v1', '/i18n/es.json': 'es v1', ...Object.fromEntries(code.map((p) => [p, `${p} v1`])) };
+  const shell = ['/', '/index.html', ...code, '/js/gone.js'];
+  const { worker, fetched, store, flight } = await deployedWorkers('https://notes.example/', server);
+  const one = await worker({ version: 'notes-v1', kit: false, shell, optional: ['/i18n/es.json', '/i18n/fr.json'] });
+  assert.equal(one.tookOver, true);
+  assert.ok(flight.most > 1 && flight.most <= 12, `${flight.most} asked at once`);
+  const copy = store.get('notes-v1');
+  for (const path of ['/', '/index.html', '/i18n/es.json', ...code]) assert.equal(copy.get(path)?.body, server[path], path);
+  assert.equal(copy.has('/js/gone.js'), false, 'what the server hasn’t is left out, and the rest stays');
+  assert.equal(fetched.filter((p) => p === '/js/gone.js').length, 1, 'a 404 isn’t asked again');
+  assert.equal(copy.has('/.suite-hashes'), false, 'without hashes there is nothing to note');
+
+  // The next version, with a proxy that refuses some for going too fast, once each.
+  for (const path of ['/', '/index.html', ...code]) server[path] = server[path].replace('v1', 'v2');
+  const once = { '/js/file-3.js': 429, '/js/file-40.js': 429, '/index.html': 503, '/': 'offline' };
+  server.down = (path) => { const verdict = once[path]; delete once[path]; return verdict; };
+  fetched.length = 0;
+  const two = await worker({ version: 'notes-v2', kit: false, shell });
+  assert.equal(two.installed, true);
+  assert.equal(two.tookOver, true);
+  assert.equal(fetched.filter((p) => p === '/js/file-3.js').length, 2);
+  assert.equal(fetched.filter((p) => p === '/js/file-4.js').length, 1, 'only what didn’t come is asked again');
+  assert.deepEqual([...store.keys()], ['notes-v2'], 'the old copy goes once the new one is whole');
+  for (const path of ['/', '/index.html', ...code]) assert.equal(store.get('notes-v2').get(path)?.body, server[path], path);
+});
+
+test('one file refused for good leaves an app on its own with the worker before and its whole copy', async () => {
+  const server = { quick: true, '/': 'page v1', '/index.html': 'page v1', '/js/main.js': 'main v1', '/js/list.js': 'list v1' };
+  const shell = ['/', '/index.html', '/js/main.js', '/js/list.js'];
+  const { worker, fetched, store } = await deployedWorkers('https://notes.example/', server);
+  const one = await worker({ version: 'notes-v1', kit: false, shell });
+  assert.equal(one.installed, true);
+
+  for (const path of shell) server[path] = server[path].replace('v1', 'v2');
+  server.down = (path) => (path === '/js/list.js' ? 429 : null);
+  fetched.length = 0;
+  const two = await worker({ version: 'notes-v2', kit: false, shell });
+  assert.equal(two.installed, false, 'the install fails');
+  assert.equal(two.tookOver, false, 'and never takes over');
+  assert.equal(fetched.filter((p) => p === '/js/list.js').length, 2, 'asked twice');
+  assert.deepEqual([...store.get('notes-v1').keys()].sort(), [...shell].sort(), 'the worker before keeps its whole copy');
+  // Without a signal, the worker before opens as it did, with its own code.
+  server.offline = true;
+  assert.equal((await one.get('https://notes.example/list/7', 'navigate')).body, 'page v1');
+  assert.equal((await one.get('https://notes.example/js/list.js')).body, 'list v1');
+
+  // The proxy lets it through again: the browser's next check installs it whole.
+  server.offline = false;
+  delete server.down;
+  const again = await worker({ version: 'notes-v2', kit: false, shell });
+  assert.equal(again.tookOver, true);
+  assert.deepEqual([...store.keys()], ['notes-v2']);
+  assert.equal(store.get('notes-v2').get('/js/list.js').body, 'list v2');
+
+  // Something only nice to have is never a reason to fail.
+  server.down = (path) => (path === '/i18n/es.json' ? 429 : null);
+  const three = await worker({ version: 'notes-v3', kit: false, shell, optional: ['/i18n/es.json'] });
+  assert.equal(three.tookOver, true);
+  assert.deepEqual([...store.get('notes-v3').keys()].sort(), [...shell].sort());
 });
 
 test('a host’s install asks once more for what the network refused, leaves out only what the server hasn’t, and a navigation fills the hole', async () => {

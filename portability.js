@@ -9,7 +9,7 @@
  *   data/users.json          the accounts in it and their profile —never a password—
  *   data/organizations.json  (with organizations) the groups in it: name, kind, settings
  *   data/memberships.json    who is in each and with what role: in someone's copy, only them
- *   data/<table>.json        the rows of every table the app declares, as they are
+ *   data/<table>.json        the rows of every table the app declares, as they are, one a line
  *   suite/grants.json        (whole install) the plans given: by the administrator or paid for,
  *                            to accounts and to organizations
  *   suite/billing.json       (whole install) who each account or organization is at the payment
@@ -65,6 +65,7 @@
  *   attachments only when their first bytes say image or PDF (as on upload),
  *   ceilings on every size, and a copy is applied once.
  */
+import { constants as bufferLimits } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Transform } from 'node:stream';
@@ -74,7 +75,7 @@ import { randomToken } from './crypto.js';
 import {
   HttpError, badRequest, notFound, conflict, forbidden, unauthorized, readJson, sendJson, int, isObject,
 } from './http.js';
-import { createZipWriter, openZip } from './zip.js';
+import { createZipWriter, openZip, deflatedEntry, deflateSlice, deflateSliceSync } from './zip.js';
 import { detectType, storedName } from './uploads.js';
 import { USERNAME } from './accounts.js';
 import { slugOf, KIND_NAME } from './organizations.js';
@@ -117,6 +118,28 @@ const MAX_USER_VALUE = 1024;
 const MAX_TEXT = 100_000;
 /** A pending import waits this long for its "apply"; then it goes. */
 const PENDING_MS = DAY;
+/**
+ * What an import takes unless the app says otherwise (the declaration's `limits`), by who brings the
+ * copy in: anyone with an account (`account`), or the administrator and the command line
+ * (`install`). Someone's own data is a few MB; these leave room for years of it and keep one upload
+ * from filling the memory.
+ */
+const IMPORT_LIMITS = Object.freeze({
+  // Bytes uploaded.
+  upload: { account: 512 * MB, install: 4096 * MB },
+  // Bytes of data once inflated, in all and per table.
+  data: { account: 64 * MB, install: 512 * MB },
+  entry: { account: 32 * MB, install: 256 * MB },
+  // Values in the data (rows, fields), counted before parsing: an empty row is
+  // three bytes of JSON and some sixty of memory, so bytes alone don't bound it.
+  values: { account: 2_000_000, install: 50_000_000 },
+  // Attachments in one copy.
+  files: { account: 20_000, install: 1_000_000 },
+  // Organizations in one copy: someone's own import makes one for each it doesn't map.
+  organizations: { account: 100, install: 1_000_000 },
+});
+/** The most bytes a table's JSON may have: it is parsed as one string, and V8 makes none longer. */
+const MAX_ENTRY = bufferLimits.MAX_STRING_LENGTH;
 const TOKEN = /^[\w-]{16,64}$/;
 
 const quote = (name) => `"${String(name).replaceAll('"', '""')}"`;
@@ -171,6 +194,7 @@ export function dataImportsSchema(d) {
  *              remap(prefs, { ids, current, created }) { … } },   // the ids its own keys hold
  *     planLimit: { feature: 'lists.max', count: (userId) => … },   // for someone's own import
  *     check({ user, counts, replaced, organizations }) { … },   // the app's other limits, for someone's own import
+ *     limits: { entry: { account: 96 * MB }, … },   // what an import takes, when it isn't enough (below)
  *     handOver(userId) { … },        // before someone's own data is erased or replaced: what others share passes on
  *     shared(userId) { … },          // what handOver would pass on, by name: said before "replace"
  *     after({ ids, rows, mode, user }) { … },  // every row in, inside the transaction: what only the app reads
@@ -211,6 +235,30 @@ export function dataImportsSchema(d) {
  * limit is cut at MAX_TEXT. Every value must be of its column's type, or the
  * copy is refused: text in TEXT, a number in INTEGER and REAL, a blob only in
  * BLOB (or a column without a type).
+ *
+ * **How big a copy comes in.** An import takes what IMPORT_LIMITS says; past it, 413
+ * `zip_too_large`. An export has no limit, so an app whose accounts can hold more than that raises
+ * them here, or people's own copies don't come back:
+ *
+ *   limits: {
+ *     entry: { account: 96 * MB },            // a table's JSON, in bytes
+ *     data: { account: 128 * MB },            // every table's together
+ *     values: { account: 8_000_000 },         // rows and fields, every table's together
+ *   }
+ *
+ * Each is `{ account, install }`, what someone's own import takes and what the administrator's and
+ * the command line's do; the one left out stays as it was (`install`, never under `account`). In a
+ * copy a row is its compact JSON on a line, and as many values as it has columns, and one more.
+ *
+ * They are as high as the most one account can hold, and no higher: the whole copy is in memory
+ * while it comes in, and its rows go in with the server answering nobody else. Measured with rows
+ * of 11 columns, 176 bytes each:
+ *
+ *   rows        JSON     values        memory    time
+ *   150,000     25 MB    1.8 million   0.3 GB    1.6 s
+ *   250,000     42 MB    3 million     0.4 GB    2.7 s
+ *   500,000     84 MB    6 million     0.7 GB    5 s
+ *   1,000,000   168 MB   12 million    1.3 GB    12 s
  *
  * A table renamed since copies were made says the names it had, `was: ['projects']`,
  * and a copy that has it under one of them still comes in. A column dropped since says so,
@@ -398,6 +446,7 @@ export function describeData(database, declaration = {}, { organizationRoles } =
   const userLimits = limitsOf(declaration.users?.limits, new Map(appColumns.map((c) => [c, true])), 'users', errors);
   const { prefs, ownPrefs, remap } = prefsOf(declaration.users, errors);
   const planLimit = planLimitOf(declaration.planLimit, errors);
+  const limits = importLimitsOf(declaration.limits, errors);
   const formerly = new Map();
   for (const table of tables) {
     for (const old of table.was) {
@@ -417,6 +466,7 @@ export function describeData(database, declaration = {}, { organizationRoles } =
     ownPrefs,
     remap,
     planLimit,
+    limits,
     check: typeof declaration.check === 'function' ? declaration.check : null,
     organizations,
   };
@@ -498,6 +548,46 @@ function planLimitOf(spec, errors) {
     return null;
   }
   return { feature: spec.feature, count: spec.count };
+}
+
+/** `given` ({ account, install }, or a number for both) over `base`: the install's never under the account's. */
+function byWho(given, base) {
+  if (given == null) return { ...base };
+  if (!isObject(given)) return { account: given, install: given };
+  const account = given.account ?? base.account;
+  return { account, install: given.install ?? Math.max(base.install, account) };
+}
+
+/**
+ * A declaration's `limits`, checked: what an import takes, as IMPORT_LIMITS has it. A mistake stops
+ * the start: found out when someone's copy doesn't come back, it is late.
+ */
+function importLimitsOf(spec, errors) {
+  if (spec == null) return {};
+  if (!isObject(spec)) {
+    errors.push('limits: an object, such as { entry: { account: 96 * 1024 * 1024 } }');
+    return {};
+  }
+  const before = errors.length;
+  for (const [name, given] of Object.entries(spec)) {
+    if (!Object.hasOwn(IMPORT_LIMITS, name)) errors.push(`limits.${name} is not a limit of an import (${Object.keys(IMPORT_LIMITS).join(', ')})`);
+    else if (!isObject(given) || !Object.keys(given).length) errors.push(`limits.${name}: { account, install }, or one of them`);
+    else {
+      for (const [who, value] of Object.entries(given)) {
+        if (!Object.hasOwn(IMPORT_LIMITS[name], who)) errors.push(`limits.${name}.${who}: { account, install }, or one of them`);
+        else if (!Number.isSafeInteger(value) || value < 1) errors.push(`limits.${name}.${who}: a whole number above zero`);
+      }
+    }
+  }
+  if (errors.length > before) return {};
+  const entry = byWho(spec.entry, IMPORT_LIMITS.entry);
+  const data = byWho(spec.data, IMPORT_LIMITS.data);
+  for (const who of ['account', 'install']) {
+    if (entry[who] > MAX_ENTRY) errors.push(`limits.entry.${who}: at most ${MAX_ENTRY}, the longest text that can be read`);
+    // Raised alone, it would change nothing: the copy would still be refused, for its whole.
+    else if (entry[who] > data[who]) errors.push(`limits.entry.${who} (${entry[who]}) is more than limits.data.${who} (${data[who]}), every table's together`);
+  }
+  return spec;
 }
 
 /** The columns of a public page's link (public-page.js): never in a copy (see describeData). */
@@ -704,80 +794,78 @@ function fits(value, affinity) {
  * concern that person were left out, per table: what is shared with other
  * people.
  */
-export function selectRows(model, rowsOf, inside, options = {}) {
-  const steps = selectingRows(model, rowsOf, inside, options);
-  for (;;) {
-    const { done, value } = steps.next();
-    if (done) return value;
-  }
-}
-
-/** Rows looked at between two pauses of selectingRows(): a few milliseconds of work. */
-const ROWS_AT_ONCE = 2000;
-
-/**
- * selectRows(), one step at a time: it yields after each table and every ROWS_AT_ONCE rows, so
- * whoever drives it can let the process answer others in between (an export), and
- * returns what selectRows() returns.
- */
-export function* selectingRows(model, rowsOf, inside, { account = null, organizations = () => false } = {}) {
+export function selectRows(model, rowsOf, inside, { account = null, organizations = () => false } = {}) {
   const kept = new Map();
   const ids = new Map();
   const leftOut = {};
+  const where = { ids, inside, organizations, account };
   for (const table of model.tables) {
     const rows = [];
     const keptIds = new Set();
     let left = 0;
-    let seen = 0;
     for (const source of rowsOf(table.name, ids)) {
-      if (++seen % ROWS_AT_ONCE === 0) yield;
       const row = { ...source };
-      let belongs = true;
-      let concerns = false;
-      for (const ref of table.refs) {
-        const value = row[ref.column];
-        // A reference to a later table is settled below, once that table is decided; whose a row
-        // of an account or a group is, by the pair (`owner`) after this.
-        if (value == null || ref.deferred || ref.owner) continue;
-        const isIn = ref.target === 'users' ? inside(value)
-          : ref.target === 'organizations' ? organizations(value) : ids.get(ref.target).has(value);
-        if (account != null && (ref.target === 'users' ? value === account : isIn && ref.required)) concerns = true;
-        if (isIn) continue;
-        if (ref.required) belongs = false;
-        else row[ref.column] = null;
-      }
-      if (table.owner) {
-        const whose = ownerOfRow(table, row);
-        if (whose?.user != null) {
-          if (account != null && whose.user === account) concerns = true;
-          if (!inside(whose.user)) belongs = false;
-          // An account's row that also names a group keeps it only when the group is in the copy.
-          else if (row[table.owner.organization] != null && !organizations(row[table.owner.organization])) {
-            row[table.owner.organization] = null;
-          }
-        } else if (whose?.organization == null || !organizations(whose.organization)) belongs = false;
-        else if (account != null) concerns = true;
-      }
-      if (belongs) {
-        rows.push(row);
-        if (table.keyed) keptIds.add(row.id);
-      } else if (concerns) {
-        left += 1;
-      }
+      const place = placeOf(table, row, where);
+      if (place === 'left') left += 1;
+      if (place !== 'in') continue;
+      rows.push(row);
+      if (table.keyed) keptIds.add(row.id);
     }
     kept.set(table.name, rows);
     ids.set(table.name, keptIds);
     if (left) leftOut[table.name] = left;
-    yield;
   }
   for (const table of model.tables) {
-    for (const ref of table.refs.filter((r) => r.deferred)) {
-      for (const row of kept.get(table.name)) {
-        if (row[ref.column] != null && !ids.get(ref.target).has(row[ref.column])) row[ref.column] = null;
-      }
-    }
+    const settle = settling(table, ids);
+    if (settle) for (const row of kept.get(table.name)) settle(row);
   }
   return { kept, leftOut };
+}
+
+/**
+ * Where a row goes: `in` the copy, `left` out of it though it concerns `account` (what is shared with
+ * other people), or `out`. `ids`: per earlier table, the ids kept. Empties in `row`, a copy of its
+ * own, the optional references that point outside.
+ */
+function placeOf(table, row, { ids, inside, organizations, account }) {
+  let belongs = true;
+  let concerns = false;
+  for (const ref of table.refs) {
+    const value = row[ref.column];
+    // A reference to a later table is settled once that table is decided (settling); whose a row
+    // of an account or a group is, by the pair (`owner`) after this.
+    if (value == null || ref.deferred || ref.owner) continue;
+    const isIn = ref.target === 'users' ? inside(value)
+      : ref.target === 'organizations' ? organizations(value) : ids.get(ref.target).has(value);
+    if (account != null && (ref.target === 'users' ? value === account : isIn && ref.required)) concerns = true;
+    if (isIn) continue;
+    if (ref.required) belongs = false;
+    else row[ref.column] = null;
+  }
+  if (table.owner) {
+    const whose = ownerOfRow(table, row);
+    if (whose?.user != null) {
+      if (account != null && whose.user === account) concerns = true;
+      if (!inside(whose.user)) belongs = false;
+      // An account's row that also names a group keeps it only when the group is in the copy.
+      else if (row[table.owner.organization] != null && !organizations(row[table.owner.organization])) {
+        row[table.owner.organization] = null;
+      }
+    } else if (whose?.organization == null || !organizations(whose.organization)) belongs = false;
+    else if (account != null) concerns = true;
+  }
+  return belongs ? 'in' : concerns ? 'left' : 'out';
+}
+
+/**
+ * What empties in a row the references to a later table, or to its own, that point at a row not
+ * kept; null for a table with none. `ids` has every table's by then.
+ */
+function settling(table, ids) {
+  const refs = table.refs.filter((r) => r.deferred);
+  return refs.length ? (row) => {
+    for (const ref of refs) if (row[ref.column] != null && !ids.get(ref.target).has(row[ref.column])) row[ref.column] = null;
+  } : null;
 }
 
 /**
@@ -819,27 +907,44 @@ export function ownership(model, rowsOf, { soleMember = () => null } = {}) {
   return counts;
 }
 
+/** Per table, how many rows a copy that was read brings, the empty ones left out. */
 const countsOf = (kept) => Object.fromEntries([...kept].filter(([, rows]) => rows.length).map(([name, rows]) => [name, rows.length]));
 
 /* ------------------------------ values in the file ----------------------------- */
 
+/** Rows looked at, and the characters of JSON they make, between two pauses of an export: a few milliseconds of work. */
+const ROWS_AT_ONCE = 2000;
+const TEXT_AT_ONCE = MB;
+
+/** How a copy writes rows: compact JSON, a row a line, for whoever opens the file. */
+const ROWS_OPEN = '[\n';
+const ROWS_NEXT = ',\n';
+const ROWS_CLOSE = '\n]';
+
 /**
- * The JSON of a table's rows in a copy, as `JSON.stringify(rows.map(map), null, 1)` writes it, byte
- * for byte, but a slice of rows at a time, letting the process answer others in between: a table
- * of tens of thousands of rows was one long stop.
+ * The JSON of rows in a copy: what `JSON.stringify(rows.map(map))` says, a row a line. A slice of
+ * rows at a time, letting the process answer others in between: a table of tens of thousands of rows
+ * was one long stop. Indented, a row took a quarter more of the bytes an import takes.
  */
 export async function jsonOfRows(rows, map = (row) => row) {
   if (!rows.length) return '[]';
   const parts = [];
   for (let i = 0; i < rows.length; i += ROWS_AT_ONCE) {
     if (i) await new Promise((resolve) => { setImmediate(resolve); });
-    for (const row of rows.slice(i, i + ROWS_AT_ONCE)) parts.push(` ${JSON.stringify(map(row), null, 1).replaceAll('\n', '\n ')}`);
+    for (const row of rows.slice(i, i + ROWS_AT_ONCE)) parts.push(JSON.stringify(map(row)));
   }
-  return `[\n${parts.join(',\n')}\n]`;
+  return `${ROWS_OPEN}${parts.join(ROWS_NEXT)}${ROWS_CLOSE}`;
 }
 
 /** A value as it goes into JSON: blobs (none of the apps has one today) as base64, which comes back only into a BLOB column. */
 const toJson = (value) => (value instanceof Uint8Array ? { $blob: Buffer.from(value).toString('base64') } : value);
+
+/** A row as a copy has it, without the columns that never travel (`omit`). */
+function rowForCopy(row, omit = new Map()) {
+  const out = {};
+  for (const [column, value] of Object.entries(row)) if (!omit.has(column)) out[column] = toJson(value);
+  return out;
+}
 
 /** A value from the file as SQLite takes it, or undefined when it isn't a plain value. */
 function fromJson(value) {
@@ -871,11 +976,20 @@ function countValues(bytes) {
 
 /**
  * A second connection to the database, read-only, for an export to read from while the app's own
- * goes on answering (prepareExportAsync): all, get, iterate, exec, columnsOf, close.
+ * goes on answering (prepareExportAsync): readerOn(), of its own.
  */
 function openReader(file) {
   const db = new DatabaseSync(file, { readOnly: true });
   db.exec('PRAGMA busy_timeout = 5000');
+  return readerOn(db);
+}
+
+/**
+ * What an export reads a connection with: all, get, iterate, exec, columnsOf, close. `iterate` is
+ * what the app's database (db.js) doesn't give: a statement of its own, a row at a time, so a big
+ * table never sits whole in memory.
+ */
+function readerOn(db) {
   return {
     all: (sql, ...params) => db.prepare(sql).all(...params),
     get: (sql, ...params) => db.prepare(sql).get(...params),
@@ -899,7 +1013,10 @@ export function withImportCeiling(limits = {}, mb = null) {
   const ceiling = mb * MB;
   const own = limits.upload || {};
   const lower = (value, fallback) => Math.min(Number(value ?? fallback), ceiling);
-  return { ...limits, upload: { ...own, account: lower(own.account, 512 * MB), install: lower(own.install, 4096 * MB) } };
+  return {
+    ...limits,
+    upload: { ...own, account: lower(own.account, IMPORT_LIMITS.upload.account), install: lower(own.install, IMPORT_LIMITS.upload.install) },
+  };
 }
 
 /**
@@ -916,6 +1033,9 @@ export function withImportCeiling(limits = {}, mb = null) {
  * @param {string[]} [options.roles]      the install's roles: an unknown one comes in as 'user'
  * @param {string} options.dataDir        pending imports wait in DATA_DIR/imports
  * @param {object} options.declaration    what the app's data is (see describeData)
+ * @param {object} [options.limits]       what an import takes (IMPORT_LIMITS, and `pending` and
+ *   `unreferenced`), over what the declaration says
+ * @param {number} [options.importMaxMb]  the install's ceiling on what an import takes over HTTP (withImportCeiling)
  * @param {string} [options.migrationScope]  where the app's migrations are recorded: `app` on its
  *   own, its id as a module of a host; a copy says how many it had, under `schema.app`
  * @param {(user) => void} [options.onErased]  once someone's data here is erased (a host forgets
@@ -926,7 +1046,7 @@ export function withImportCeiling(limits = {}, mb = null) {
 export function createPortability({
   database, accounts, uploads = null, entitlements = null, storage = null, live = null, audit = null, app, roles = ['admin', 'user'],
   baseUrl = null, authProvider = 'local', dataDir, declaration, log = console.log, clock = () => Date.now(),
-  limits = {}, migrationScope = 'app', onErased = null, organizations = null,
+  limits = {}, importMaxMb = null, migrationScope = 'app', onErased = null, organizations = null,
 }) {
   const model = describeData(database, declaration, { organizationRoles: organizations ? organizations.roles : null });
   const groups = model.organizations;
@@ -948,36 +1068,26 @@ export function createPortability({
     throw new HttpError(402, 'plan_limit', { feature, limit, current, plan: plan.id, plan_name: plan.name });
   }
   const importsDir = path.join(dataDir, 'imports');
-  // Ceilings by who brings the copy in: anyone with an account ('account'), or the
-  // administrator and the command line ('install'). Someone's own data is a few MB;
-  // these leave room for years of it and keep one upload from filling the memory.
-  const byWho = (value, account, install) => (isObject(value) ? { account, install, ...value }
-    : value != null ? { account: value, install: value } : { account, install });
+  // The app's own limits first, then those of whoever makes this, and the lower of them and the
+  // install's ceiling for what comes over HTTP.
+  const given = withImportCeiling({ ...model.limits, ...limits }, importMaxMb);
   const max = {
-    upload: { account: 512 * MB, install: 4096 * MB, ...(limits.upload || {}) },
-    // Bytes of data once inflated, in all and per file.
-    data: byWho(limits.data, 64 * MB, 512 * MB),
-    entry: byWho(limits.entry, 32 * MB, 256 * MB),
-    // Values in the data (rows, fields), counted before parsing: an empty row is
-    // three bytes of JSON and some sixty of memory, so bytes alone don't bound it.
-    values: byWho(limits.values, 2_000_000, 50_000_000),
-    // Attachments in one copy.
-    files: byWho(limits.files, 20_000, 1_000_000),
-    // Organizations in one copy: someone's own import makes one for each it doesn't map.
-    organizations: byWho(limits.organizations, 100, 1_000_000),
+    ...Object.fromEntries(Object.entries(IMPORT_LIMITS).map(([name, base]) => [name, byWho(given[name], base)])),
     // What every account's pending imports may take of the disk together (DATA_DIR/imports): a
     // full disk stops SQLite writing for everyone. The administrator's aren't counted.
-    pending: limits.pending ?? 2048 * MB,
+    pending: given.pending ?? 2048 * MB,
     // Bytes in a copy that none of its rows refers to (a zip made again, a folder's leftovers): past
     // this, the copy carries padding and is refused.
-    unreferenced: limits.unreferenced ?? 4 * MB,
+    unreferenced: given.unreferenced ?? 4 * MB,
   };
   const iso = () => new Date(clock()).toISOString();
   /** A query's rows from `from` (the database, or an export's own reader): one at a time where it can. */
   const rowsFrom = (from, sql, ...params) => (from.iterate ? from.iterate(sql, ...params) : from.all(sql, ...params));
-  const rowsOfDb = (name, ids, from = database) => {
+  /** The columns a query asks for: every one, or `columns`. */
+  const asked = (columns) => (columns ? columns.map(quote).join(', ') : '*');
+  const rowsOfDb = (name, ids, from = database, columns = null) => {
     const table = model.byName.get(name);
-    return rowsFrom(from, `SELECT * FROM ${quote(name)} ORDER BY ${table.key.map(quote).join(', ')}`);
+    return rowsFrom(from, `SELECT ${asked(columns)} FROM ${quote(name)} ORDER BY ${table.key.map(quote).join(', ')}`);
   };
 
   /**
@@ -988,7 +1098,7 @@ export function createPortability({
    * every table whole made one person's copy cost, in time with the server
    * stopped and in memory, as much as everybody's data.
    */
-  const rowsNear = (userIds, organizationIds = [], from = database) => (name, ids) => {
+  const rowsNear = (userIds, organizationIds = [], from = database) => (name, ids, columns = null) => {
     const table = model.byName.get(name);
     const where = [];
     const params = [];
@@ -999,7 +1109,7 @@ export function createPortability({
       params.push(JSON.stringify(ref.target === 'users' ? userIds
         : ref.target === 'organizations' ? organizationIds : [...ids.get(ref.target)]));
     }
-    return rowsFrom(from, `SELECT * FROM ${quote(name)} WHERE ${where.join(' OR ')}
+    return rowsFrom(from, `SELECT ${asked(columns)} FROM ${quote(name)} WHERE ${where.join(' OR ')}
       ORDER BY ${table.key.map(quote).join(', ')}`, ...params);
   };
 
@@ -1252,19 +1362,25 @@ export function createPortability({
   /**
    * Gathers a copy and returns what to write it with. Everything is read now,
    * in one read transaction: nothing else runs on this connection meanwhile,
-   * and a script writing from another process can't slip in halfway. The
-   * attachments are read while writing; one gone by then is counted as
-   * missing in the manifest instead of breaking the copy.
+   * and a script writing from another process can't slip in halfway. What is
+   * kept of it until it is written is each table already deflated
+   * (packingTables), never its rows. The attachments are read while writing;
+   * one gone by then is counted as missing in the manifest instead of
+   * breaking the copy.
    *
    * @param {object} options
    * @param {'account'|'install'} options.scope
    * @param {number} [options.userId]   whose, for an account's copy
    */
   function prepareExport(options) {
-    const steps = exporting(options, database, { transaction: true });
-    for (;;) {
-      const { done, value } = steps.next();
-      if (done) return value;
+    const steps = exporting(options, readerOn(database.db), { transaction: true });
+    try {
+      let step = steps.next();
+      while (!step.done) step = steps.next(step.value ? deflateSliceSync(step.value) : undefined);
+      return step.value;
+    } finally {
+      // Cut halfway, it still ends its transaction.
+      steps.return();
     }
   }
 
@@ -1289,11 +1405,11 @@ export function createPortability({
     try {
       reader.exec('BEGIN');
       const steps = exporting(options, reader, { transaction: false });
-      for (;;) {
-        const { done, value } = steps.next();
-        if (done) return value;
-        await new Promise((resolve) => { setImmediate(resolve); });
+      let step = steps.next();
+      while (!step.done) {
+        step = steps.next(await (step.value ? deflateSlice(step.value) : new Promise((resolve) => { setImmediate(resolve); })));
       }
+      return step.value;
     } finally {
       try { reader.exec('COMMIT'); } catch { /* a read transaction: nothing to keep */ }
       reader.close();
@@ -1301,16 +1417,89 @@ export function createPortability({
   }
 
   /**
-   * What an export reads, one step at a time (it yields between them): with `from` the database
-   * itself and `transaction`, in one read transaction of the app's connection (prepareExport); with
-   * a reader of its own, in that reader's (prepareExportAsync).
+   * The rows of a copy, every table's deflated as it is read: of the rows nothing stays, only the ids
+   * of those kept where another table points at them, and the paths of the files. A copy of the
+   * whole install that held its rows, and then each table's JSON, took ten times the size of the
+   * database in memory. `rowsOf(name, ids, columns)` gives a table's rows and `where` says whose are in
+   * (placeOf). It yields a slice's bytes, to be given them deflated (zip.js deflatedEntry), or nothing,
+   * between two slices of work, so whoever drives it can let the process answer others.
+   * → { entries, counts, leftOut, files }, each by table.
+   */
+  function* packingTables(rowsOf, where) {
+    const ids = new Map();
+    const pointedAt = new Set(model.tables.flatMap((table) => table.refs.map((ref) => ref.target)));
+    const packed = new Map();
+    /** The ids kept of a table whose rows wait for a later one's: read before them, and only what says whose they are. */
+    function* idsOf(table) {
+      const columns = [...new Set([...table.key, ...table.refs.map((ref) => ref.column)])];
+      let seen = 0;
+      for (const source of rowsOf(table.name, ids, columns)) {
+        if (placeOf(table, { ...source }, where) === 'in') ids.get(table.name).add(source.id);
+        if (++seen % ROWS_AT_ONCE === 0) yield;
+      }
+    }
+    function* pack(table, { keepIds }) {
+      const settle = settling(table, ids);
+      const entry = deflatedEntry();
+      const files = [];
+      let count = 0;
+      let left = 0;
+      let seen = 0;
+      let text = '';
+      for (const source of rowsOf(table.name, ids)) {
+        const row = { ...source };
+        const place = placeOf(table, row, where);
+        if (place === 'left') left += 1;
+        if (place === 'in') {
+          settle?.(row);
+          text += `${count ? ROWS_NEXT : ROWS_OPEN}${JSON.stringify(rowForCopy(row, table.omit))}`;
+          count += 1;
+          if (keepIds) ids.get(table.name).add(row.id);
+          if (table.file) files.push(row[table.file.path]);
+        }
+        if (++seen % ROWS_AT_ONCE && text.length < TEXT_AT_ONCE) continue;
+        if (text) {
+          const bytes = Buffer.from(text, 'utf8');
+          text = '';
+          entry.push(bytes, yield bytes);
+        } else yield;
+      }
+      if (count) {
+        const bytes = Buffer.from(`${text}${ROWS_CLOSE}`, 'utf8');
+        entry.push(bytes, yield bytes);
+      }
+      packed.set(table.name, { entry, count, left, files });
+    }
+    const waiting = [];
+    where = { ...where, ids };
+    for (const table of model.tables) {
+      const keepIds = table.keyed && pointedAt.has(table.name);
+      ids.set(table.name, new Set());
+      if (table.refs.some((ref) => ref.deferred)) {
+        if (keepIds) yield* idsOf(table);
+        waiting.push(table);
+      } else yield* pack(table, { keepIds });
+      yield;
+    }
+    for (const table of waiting) yield* pack(table, { keepIds: false });
+    // In the order declared, whatever order they were read in.
+    const each = (value) => Object.fromEntries(model.tables.map((table) => [table.name, value(packed.get(table.name))]).filter(([, v]) => v));
+    return {
+      entries: each((p) => (p.count ? p.entry : null)), counts: each((p) => p.count), leftOut: each((p) => p.left), files: each((p) => p.files),
+    };
+  }
+
+  /**
+   * What an export reads, one step at a time (it yields between them, and asks for each slice of
+   * a table deflated: packingTables): with `from` on the app's connection and `transaction`, in one
+   * read transaction of it (prepareExport); with a reader of its own, in that reader's
+   * (prepareExportAsync).
    */
   function* exporting({ scope, userId = null, run = null }, from, { transaction }) {
     if (!['account', 'install'].includes(scope)) throw new Error(`export: unknown scope ${scope}`);
     const userSql = `SELECT ${model.userColumns.map(quote).join(', ')} FROM users`;
     let users;
-    let kept;
-    let leftOut;
+    let tables;
     let grants = [];
     let billing = null;
     // With organizations: the groups, their memberships, and (whole install) the invitations waiting.
@@ -1347,8 +1536,9 @@ export function createPortability({
       const orgIds = new Set(orgs.map((o) => o.id));
       const inside = scope === 'install' ? () => true : (id) => id === userId;
       yield;
-      ({ kept, leftOut } = yield* selectingRows(model, scope === 'install' ? (name, ids) => rowsOfDb(name, ids, from) : rowsNear([userId], [...orgIds], from), inside,
-        { account: scope === 'account' ? userId : null, organizations: (id) => orgIds.has(id) }));
+      tables = yield* packingTables(
+        scope === 'install' ? (name, ids, columns) => rowsOfDb(name, ids, from, columns) : rowsNear([userId], [...orgIds], from),
+        { inside, organizations: (id) => orgIds.has(id), account: scope === 'account' ? userId : null });
       if (scope === 'install' && from.columnsOf('entitlement_grants').length) {
         // Every source, not only the administrator's: a paid plan moves with its account,
         // which the new install numbers anew.
@@ -1393,29 +1583,20 @@ export function createPortability({
 
     async function write(output) {
       const zip = createZipWriter(output, { now: () => new Date(clock()) });
-      const json = (value) => JSON.stringify(value, null, 1);
-      await zip.add('data/users.json', await jsonOfRows(users, (u) => Object.fromEntries(Object.entries(u).map(([k, v]) => [k, toJson(v)]))));
+      await zip.add('data/users.json', await jsonOfRows(users, (u) => rowForCopy(u)));
       if (orgs.length) {
-        await zip.add('data/organizations.json', json(orgs));
-        await zip.add('data/memberships.json', json(memberships));
+        await zip.add('data/organizations.json', await jsonOfRows(orgs));
+        await zip.add('data/memberships.json', await jsonOfRows(memberships));
       }
-      for (const table of model.tables) {
-        const rows = kept.get(table.name);
-        // A column the app omits never reaches the file, in any copy.
-        if (rows.length) {
-          await zip.add(`data/${table.name}.json`, await jsonOfRows(rows, (r) => Object.fromEntries(Object.entries(r)
-            .filter(([k]) => !table.omit.has(k)).map(([k, v]) => [k, toJson(v)]))));
-        }
-      }
-      if (grants.length) await zip.add('suite/grants.json', json(grants));
-      if (billing) await zip.add('suite/billing.json', json(billing));
-      if (invitations.length) await zip.add('suite/invitations.json', json(invitations));
-      if (suppressions.length) await zip.add('suite/mail-suppressions.json', json(suppressions));
+      for (const [name, entry] of Object.entries(tables.entries)) await zip.add(`data/${name}.json`, entry);
+      if (grants.length) await zip.add('suite/grants.json', await jsonOfRows(grants));
+      if (billing) await zip.add('suite/billing.json', JSON.stringify(billing));
+      if (invitations.length) await zip.add('suite/invitations.json', await jsonOfRows(invitations));
+      if (suppressions.length) await zip.add('suite/mail-suppressions.json', await jsonOfRows(suppressions));
       const files = { count: 0, bytes: 0, missing: 0 };
       const added = new Set();
       for (const table of model.tables.filter((t) => t.file)) {
-        for (const row of kept.get(table.name)) {
-          const stored = row[table.file.path];
+        for (const stored of tables.files[table.name]) {
           if (added.has(stored)) continue;
           // Only the plain relative paths uploads.js makes: anything else can't be named in a zip.
           const plain = typeof stored === 'string' && !stored.startsWith('/') && !stored.split(/[\\/]/).includes('..');
@@ -1441,12 +1622,12 @@ export function createPortability({
         ...(account ? { account: { id: account.id, username: account.username, display_name: account.display_name, email: account.email ?? null } } : {}),
         users: users.length,
         ...(orgs.length ? { organizations: orgs.length } : {}),
-        tables: countsOf(kept),
+        tables: tables.counts,
         files,
-        ...(scope === 'account' ? { left_out: leftOut } : {}),
+        ...(scope === 'account' ? { left_out: tables.leftOut } : {}),
       };
-      // Last, so what it says about the attachments is what really went in.
-      await zip.add('manifest.json', json(manifest));
+      // Last, so what it says about the attachments is what really went in; indented, for whoever opens it.
+      await zip.add('manifest.json', JSON.stringify(manifest, null, 1));
       await zip.finish();
       return manifest;
     }
@@ -1454,7 +1635,7 @@ export function createPortability({
     const day = createdAt.slice(0, 10);
     return {
       filename: `${app.id}-${account ? account.username : 'install'}-${day}.zip`,
-      counts: { users: users.length, ...countsOf(kept) },
+      counts: { users: users.length, ...tables.counts },
       // For the other modules of a host exported in the same run (`prepareExport({ run })`).
       ...(exportRun ? { run: exportRun } : {}),
       write,

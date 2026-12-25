@@ -1589,7 +1589,8 @@ Browser modules served at `/suite/`, no build, the same CSP everywhere (`script-
 - `tokens.css` with the design tokens of the Cronum style guide, so every app shares one look and
   each one keeps its accent.
 - `sw-core.js`, imported by each app's service worker: shell caching, network-first for code and
-  catalogs, never caching `/api`, `/mcp`, `/auth`, `/oauth`, `/version`. Its paths are read from
+  catalogs, never caching `/api`, `/mcp`, `/auth`, `/oauth`, `/version`; a new version is installed a
+  few files at a time, and whole or not at all (§21.5, v0.364.0 for an app on its own). Its paths are read from
   the worker's scope, so the same file serves a module of a host at `/tasks/` (§21).
 - `base.js` (v0.53.0): where the app is served from, read from the kit's own address: `/` on its
   own, `/tasks/` as a module of a host. The kit's requests go through its `at()`, and an app's
@@ -1889,7 +1890,7 @@ kit's), then Notes is built on it whole, then the others as they move to English
   `createApp` its `portable` declaration): someone's own copy (`GET /api/me/export`, the GDPR's
   portability) and the whole install's for the admin (`GET /api/admin/export`), as a zip anyone can
   open —`manifest.json` (format, id, app, version, the schema's migration numbers, scope, date,
-  counts, what was left out), `data/<table>.json` with the rows as they are, `suite/grants.json`
+  counts, what was left out), `data/<table>.json` with the rows as they are, one a line, `suite/grants.json`
   with the plans the admin gave, `files/<path>` with the attachments byte for byte—. The app
   declares its tables in creation order, which column points at which table or at `users`, and
   which column is a file; the suite does the rest. A row belongs to a copy when every NOT NULL
@@ -1911,7 +1912,13 @@ kit's), then Notes is built on it whole, then the others as they move to English
   duplicate id, an unknown table, a newer schema or another app's copy are refused; references
   outside the file go nowhere; attachments must be images or PDF by their first bytes; sizes have
   ceilings (entries inflated no further than they declare); in someone's own import no other
-  account or role is touched and the plan's limits hold. `tools/data-cli.js` does the same from
+  account or role is touched and the plan's limits hold. The export has no ceiling, so an app whose
+  accounts outgrow the import's raises them in its declaration (`limits`, v0.364.0): finite, checked
+  at the start, and as high as the most an account can hold, since a copy comes in whole in memory and
+  in one transaction. Going out, a table is read and deflated a slice at a time (v0.364.0, zip.js
+  `deflatedEntry`), in one read transaction, and only the ids that decide other tables' rows are kept;
+  a table with references to a later one, or to itself, is read once for its ids and packed after
+  the rest. `tools/data-cli.js` does the same from
   the command line, which is how a whole install moves without a browser or a proxy's upload limit.
   Someone can also **erase their own data** and keep the account (`POST /api/me/erase`, v0.61.0):
   first the app hands over what others share with them (the declaration's `handOver(userId)`: a
@@ -2663,7 +2670,8 @@ once for each worker, titled with that module's name. With it:
   next check (a navigation, the update notice's button, which no longer waits the whole handover
   for a worker that turned redundant). A 404, or no room on the device, leaves that file out as
   before. `.suite-hashes` is written only for a whole copy, and names only what it holds. An app on
-  its own installs as it always did.
+  its own installs the same way since 0.364.0: it asked for its whole shell at once (`addAll`), and one
+  file a proxy refused left it with no copy while the new worker took over.
 - **One version for the whole app**: `/version` and `/js/app-version.js` at the root are the
   host's version (`app`), its name and one fingerprint of the host's, the kit's and every module's
   files, the suite's texts and any module catalogs outside its public folder (each module's beside it, in `modules`). The worker's version is the same fingerprint, so a

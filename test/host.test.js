@@ -241,6 +241,9 @@ test('a host serves each module at its own path, with one sign-in, one database 
   // A module's copies count its own migrations, which a host keeps under its id.
   const alphaData = alpha.suite.portabilityFor({ tables: { alpha_items: { refs: { user_id: 'users' } } } });
   assert.equal(alphaData.schemaVersions().app, 1);
+  // What its declaration says an import takes counts here as it does on its own.
+  const raised = alpha.suite.portabilityFor({ tables: { alpha_items: { refs: { user_id: 'users' } } }, limits: { values: { account: 5_000_000 } } });
+  assert.deepEqual([raised.max.values.account, alphaData.max.values.account], [5_000_000, 2_000_000]);
   // Copies that carry organizations need the module in the host too: these modules don't use it.
   assert.throws(() => alpha.suite.portabilityFor({ tables: { alpha_items: { refs: { user_id: 'users' } } }, organizations: {} }),
     /organizations needs modules\.organizations/);
